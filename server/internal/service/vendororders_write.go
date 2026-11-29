@@ -254,6 +254,9 @@ func itemLinkable(it *domain.Item, b *domain.Batch) error {
 	if it.Unpurchasable != nil {
 		return Rule("item_not_purchasable", "Item %q is marked unpurchasable.", it.Name)
 	}
+	if it.External != nil {
+		return Rule("item_not_purchasable", "Item %q is marked as handled outside the system.", it.Name)
+	}
 	return nil
 }
 
@@ -790,6 +793,9 @@ func (s *VendorOrders) unplaceBlockers(ctx context.Context, o *domain.VendorOrde
 	for _, it := range items {
 		if it.Unpurchasable != nil {
 			out = append(out, Blocker{Type: "item", ID: it.ID.Hex(), Label: "#" + itoa(it.SeqNo) + " " + it.Name + " (unpurchasable)"})
+		}
+		if it.External != nil {
+			out = append(out, Blocker{Type: "item", ID: it.ID.Hex(), Label: "#" + itoa(it.SeqNo) + " " + it.Name + " (handled outside)"})
 		}
 	}
 	return out, nil

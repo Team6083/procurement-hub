@@ -209,7 +209,9 @@
     "orderDialog": "Vendor order",
     "unpurchasableHelp": "\"{{name}}\": the remaining quantity will not be bought. You can undo this later.",
     "reason": "Reason",
-    "tab": "To purchase"
+    "tab": "To purchase",
+    "external": "Mark as handled outside the system",
+    "externalHelp": "\"{{name}}\" will leave the queue and is handled outside the system. You can undo this later."
   },
   "send": {
     "title": "Add to a vendor order",

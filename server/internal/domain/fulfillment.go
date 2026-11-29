@@ -37,13 +37,14 @@ type LineView struct {
 type FulfillmentInput struct {
 	External      bool // review confirmed with purchaseOutside
 	Unpurchasable bool // item carries the unpurchasable mark
+	ItemExternal  bool // item carries the handled-outside mark
 	ToPurchaseQty int
 	Lines         []LineView // linked lines of non-cancelled orders
 }
 
 // DeriveFulfillment evaluates the §10.2 table top-down.
 func DeriveFulfillment(in FulfillmentInput) Fulfillment {
-	if in.External {
+	if in.External || in.ItemExternal {
 		return FulfillExternal
 	}
 	placed, draft := 0, 0

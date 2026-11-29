@@ -89,3 +89,23 @@ func TestHTTPCloseReopenLineAndSuggestions(t *testing.T) {
 		t.Errorf("line still closed: %v", ol)
 	}
 }
+
+// Mark an approved item as handled outside the system, see a rejected case, then undo.
+func TestHTTPItemExternalMark(t *testing.T) {
+	w := setup(t)
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	bid, items := w.confirmedBatch(t, "Round 1", "motor")
+	ip := w.path("/items/{}", items[0])
+	it := w.item(t, bid, items[0])
+	m := w.do(t, call{token: buyer, method: "POST", path: ip + "/external",
+		ifMatch: `"` + itoa(int(it["version"].(float64))) + `"`, body: map[string]any{"reason": "bought by the lab"}}).expect(200)
+	if got := m.String("fulfillment"); got != "external" {
+		t.Errorf("fulfillment = %s", got)
+	}
+	w.do(t, call{token: buyer, method: "POST", path: ip + "/external", ifMatch: m.ETag(), body: map[string]any{"reason": "again"}}).expect(422)
+	u := w.do(t, call{token: buyer, method: "POST", path: ip + "/external/undo", ifMatch: m.ETag(), body: map[string]any{"reason": "mistake"}}).expect(200)
+	if got := w.item(t, bid, items[0])["external"]; got != nil {
+		t.Errorf("external mark left: %v", got)
+	}
+	w.do(t, call{token: buyer, method: "POST", path: ip + "/external/undo", ifMatch: u.ETag(), body: map[string]any{"reason": "again"}}).expect(422)
+}

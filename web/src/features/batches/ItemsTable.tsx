@@ -127,6 +127,9 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
             {it.status === 'rejected' && it.review?.comment && (
               <Text textStyle="xs" fontWeight="normal" color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</Text>
             )}
+            {it.external?.reason && (
+              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</Text>
+            )}
             {it.unpurchasable?.reason && (
               <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</Text>
             )}

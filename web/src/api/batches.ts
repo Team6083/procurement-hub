@@ -109,8 +109,8 @@ export function useDeleteItem() {
   });
 }
 
-type ItemAction = 'withdraw' | 'resubmit' | 'force-reject' | 'unpurchasable' | 'unpurchasable/undo' | 'review/undo';
-const REASON_ACTIONS: ItemAction[] = ['force-reject', 'unpurchasable', 'unpurchasable/undo', 'review/undo'];
+type ItemAction = 'withdraw' | 'resubmit' | 'force-reject' | 'unpurchasable' | 'unpurchasable/undo' | 'external' | 'external/undo' | 'review/undo';
+const REASON_ACTIONS: ItemAction[] = ['force-reject', 'unpurchasable', 'unpurchasable/undo', 'external', 'external/undo', 'review/undo'];
 
 export function useItemAction() {
   const api = useApi();

@@ -160,7 +160,13 @@
     "resubmitNeedsNote": "You have not edited the item, so a reply is required.",
     "resubmitNoteLine": "Reply: {{note}}",
     "addRelated": "Add related item",
-    "relatedTo": "Related to #{{seq}}"
+    "relatedTo": "Related to #{{seq}}",
+    "external": "Mark as handled outside the system",
+    "externalHelp": "Mark {{name}} as handled outside the system? It will leave the purchasing queue and cannot be added to a vendor order. A reason is required.",
+    "externalReason": "Handled outside the system: {{reason}}",
+    "externalReasonLabel": "Reason",
+    "externalUndo": "Undo handled outside the system",
+    "externalUndoHelp": "Remove the handled-outside mark from {{name}}? A reason is required."
   },
   "totals": {
     "none": "No amounts.",
@@ -215,7 +221,9 @@
       "item_returned": "Item returned",
       "item_rejected": "Item rejected",
       "item_force_rejected": "Item force-rejected",
-      "item_unpurchasable": "Item marked unpurchasable"
+      "item_unpurchasable": "Item marked unpurchasable",
+      "item_external": "Item marked as handled outside the system",
+      "item_external_undone": "Handled-outside mark removed"
     }
   },
   "tasks": {

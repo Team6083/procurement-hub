@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Purchasers can mark a single approved item as handled outside the system (`POST /items/{id}/external` and `/external/undo`, with a required reason): it leaves the purchasing queue, counts as done for the batch, cannot be added to a vendor order, and the mark is refused while the item has vendor order lines or the unpurchasable mark.
 - Items' quantity can be edited directly in the batch's items table for items the caller may edit (same `PUT /items/{id}` and rules as the edit dialog).
 - Team admins may leave an item's `purpose` empty when adding or editing it; other members still must fill it (400 `invalid_request` otherwise).
 - The batches list shows the team column before the batch title.
