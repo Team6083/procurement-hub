@@ -184,8 +184,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List all teams (names are visible to every authenticated user)
-         * @description Returns every team as a summary. Not paginated: the response is `{items}` only.
+         * List the teams the caller can see
+         * @description Returns a summary of every team with `public` visibility, plus the teams the caller is a member of; system admins, purchasers and receivers get every team. Teams with `members` visibility are left out for everyone else. Not paginated: the response is `{items}` only.
          */
         get: operations["listTeams"];
         put?: never;
@@ -215,7 +215,8 @@ export interface paths {
          * @description The response shape depends on the caller. System admins and members of the team receive the full
          *     `Team` (with an `ETag` header, the only place the version is exposed besides the `version` field).
          *     All other authenticated users receive a `TeamSummary` without an `ETag` header. Distinguish the
-         *     two by the presence of `version` (only `Team` has it).
+         *     two by the presence of `version` (only `Team` has it). A team with `members` visibility is
+         *     `404` for callers who are not its members, system admins, purchasers or receivers.
          */
         get: operations["getTeam"];
         put?: never;
