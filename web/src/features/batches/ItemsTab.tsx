@@ -18,7 +18,7 @@ import { itemToForm, toItemRequest } from './itemForm';
 import { TO_PURCHASE, countsTowardEstimate, filterItems, type ItemFilters } from './filters';
 import { ReviewBar } from './ReviewBar';
 import {
-  canAdmin, canAddItem, canAddRelatedItem, canCopyItem, canDeleteItem, canForceReject, canMarkUnpurchasable, canModifyItem, canReview, canUndoReview, canUndoUnpurchasable,
+  canAdmin, canAddItem, canAddRelatedItem, canCopyItem, canDeleteItem, canForceReject, canMarkExternal, canMarkUnpurchasable, canModifyItem, canReview, canUndoExternal, canUndoReview, canUndoUnpurchasable,
   inPurchasing, isMember, showResubmit, type Caller,
 } from './rules';
 
@@ -57,10 +57,11 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   const [withdrawing, setWithdrawing] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState<Item | null>(null);
   const [unbuyable, setUnbuyable] = useState<Item | null>(null);
+  const [externalizing, setExternalizing] = useState<Item | null>(null);
   const [forcing, setForcing] = useState<Item | null>(null);
   const [deciding, setDeciding] = useState<{ item: Item; decision: 'return' | 'reject' } | null>(null);
   const review = useReview(batch.id);
-  const [undoing, setUndoing] = useState<{ item: Item; what: 'review' | 'unpurchasable' } | null>(null);
+  const [undoing, setUndoing] = useState<{ item: Item; what: 'review' | 'unpurchasable' | 'external' } | null>(null);
   const [copyFrom, setCopyFrom] = useState<Item | null>(null);
   const [relatedTo, setRelatedTo] = useState<Item | null>(null);
   const [resubmitting, setResubmitting] = useState<Item | null>(null);
@@ -115,6 +116,12 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
     if (canUndoUnpurchasable(it, batch, caller)) {
       out.push({ value: 'unpurchasable-undo', icon: <LuUndo2 />, label: t('item.unpurchasableUndo'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'unpurchasable' }); } });
     }
+    if (canMarkExternal(it, batch, caller)) {
+      out.push({ value: 'external', icon: <LuCheck />, label: t('item.external'), onSelect: () => { action.reset(); setExternalizing(it); } });
+    }
+    if (canUndoExternal(it, batch, caller)) {
+      out.push({ value: 'external-undo', icon: <LuUndo2 />, label: t('item.externalUndo'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'external' }); } });
+    }
     if (canUndoReview(it, batch, caller)) {
       out.push({ value: 'review-undo', icon: <LuUndo2 />, label: t('item.undoReview'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'review' }); } });
     }
@@ -134,6 +141,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   };
   const anyActions = items.some((i) => rowActions(i).length > 0);
 
+  const undoLabel = undoing?.what === 'review' ? t('item.undoReview') : undoing?.what === 'external' ? t('item.externalUndo') : t('item.unpurchasableUndo');
   return (
     <Stack gap="4">
       <FilterBar
@@ -243,13 +251,24 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       />
       <ReasonModal reasonLabel={t('common:undo.reason')}
         open={!!undoing}
-        title={undoing?.what === 'review' ? t('item.undoReview') : t('item.unpurchasableUndo')}
-        body={undoing?.what === 'review' ? t('item.undoReviewHelp', { name: undoing.item.name }) : t('item.unpurchasableUndoHelp', { name: undoing?.item.name })}
-        confirmLabel={undoing?.what === 'review' ? t('item.undoReview') : t('item.unpurchasableUndo')}
+        title={undoLabel}
+        body={undoing?.what === 'review' ? t('item.undoReviewHelp', { name: undoing.item.name }) : t(undoing?.what === 'external' ? 'item.externalUndoHelp' : 'item.unpurchasableUndoHelp', { name: undoing?.item.name })}
+        confirmLabel={undoLabel}
         loading={action.isPending}
         error={undoing ? action.error : null}
         onClose={() => setUndoing(null)}
-        onConfirm={(reason) => undoing && action.mutate({ item: undoing.item, action: undoing.what === 'review' ? 'review/undo' : 'unpurchasable/undo', reason }, { onSuccess: () => setUndoing(null) })}
+        onConfirm={(reason) => undoing && action.mutate({ item: undoing.item, action: undoing.what === 'review' ? 'review/undo' : `${undoing.what}/undo`, reason }, { onSuccess: () => setUndoing(null) })}
+      />
+      <ReasonModal
+        open={!!externalizing}
+        title={t('item.external')}
+        body={t('item.externalHelp', { name: externalizing?.name })}
+        reasonLabel={t('item.externalReasonLabel')}
+        confirmLabel={t('item.external')}
+        loading={action.isPending}
+        error={externalizing ? action.error : null}
+        onClose={() => setExternalizing(null)}
+        onConfirm={(reason) => externalizing && action.mutate({ item: externalizing, action: 'external', reason }, { onSuccess: () => setExternalizing(null) })}
       />
       <ReasonModal
         open={!!unbuyable}

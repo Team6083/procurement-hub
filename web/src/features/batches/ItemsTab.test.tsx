@@ -48,7 +48,7 @@ describe('ItemsTab unpurchasable action', () => {
     await showAllStatuses();
     // The rejected row has no action.
     expect(screen.getAllByRole('button', { name: 'More actions' })).toHaveLength(2);
-    expect(await openRowMenu(rowWith('Wheel'))).toEqual(['Mark unpurchasable']);
+    expect(await openRowMenu(rowWith('Wheel'))).toEqual(['Mark unpurchasable', 'Mark as handled outside the system']);
     await closeMenu();
     expect(await openRowMenu(rowWith('Gear'))).toEqual(['Undo unpurchasable']);
     await closeMenu();

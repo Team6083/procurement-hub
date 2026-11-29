@@ -27,6 +27,7 @@ export function PurchasingTab({ batch, items }: { batch: Batch; items: ItemWithL
         {safeHttpUrl(i.productUrl)
           ? <Link href={safeHttpUrl(i.productUrl)} target="_blank" rel="noopener noreferrer" color="fg" textUnderlineOffset="3px"><ClampedText text={`#${i.seqNo} ${i.name}`} /></Link>
           : <ClampedText text={`#${i.seqNo} ${i.name}`} />}
+        {i.external?.reason && <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.externalReason', { reason: i.external.reason })}</Text>}
         {i.unpurchasable?.reason && <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.unpurchasableReason', { reason: i.unpurchasable.reason })}</Text>}
       </>
     ) },

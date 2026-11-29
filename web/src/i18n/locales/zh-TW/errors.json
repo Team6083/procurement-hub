@@ -46,7 +46,11 @@
     "line_not_closable": "只有數量短少且沒有未處理問題的明細可以結案。",
     "line_not_matchable": "這筆明細不能對應到貨：廠商訂單尚未下單或這筆明細已結案。請先撤銷結案或改選其他明細。",
     "lookup_not_found": "找不到符合此 SKU 或網址的產品，請手動填寫。",
-    "lookup_disabled": "未啟用產品查詢。"
+    "lookup_disabled": "未啟用產品查詢。",
+    "item_has_order_lines": "這個品項已有廠商訂單明細，請先移除。",
+    "item_marked_unpurchasable": "這個品項已標記為無法採購，請先撤銷該標記。",
+    "item_already_external": "這個品項已標記為系統外處理。",
+    "item_not_external": "這個品項沒有系統外處理標記。"
   },
   "conflictKeptEdits": "你編輯時有人修改了此項目。你的修改已保留，未修改的欄位已更新為最新內容；請再次儲存以套用你的修改。",
   "order_not_placed": "只有已下單的訂單可以新增退款或補款，也只有已下單的訂單可以作廢費用與調整（草稿請直接刪除）。"

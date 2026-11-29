@@ -46,7 +46,11 @@
     "line_not_closable": "Only lines that are short and have no open problem can be closed.",
     "line_not_matchable": "That vendor order line cannot take deliveries: its order is not placed or the line is closed. Reopen the line or choose another one.",
     "lookup_not_found": "No product was found for that SKU or URL. You can fill in the item by hand.",
-    "lookup_disabled": "Product lookup is not enabled."
+    "lookup_disabled": "Product lookup is not enabled.",
+    "item_has_order_lines": "This item has vendor order lines. Remove them first.",
+    "item_marked_unpurchasable": "This item is marked unpurchasable. Undo that mark first.",
+    "item_already_external": "This item is already marked as handled outside the system.",
+    "item_not_external": "This item is not marked as handled outside the system."
   },
   "conflictKeptEdits": "Someone else changed this while you were editing. Your changes are kept and the fields you did not touch now show the latest values; save again to apply your changes.",
   "order_not_placed": "Refunds and extra charges can be added only to a placed order, and cost entries can be voided only on a placed order (delete them in a draft)."
