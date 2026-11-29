@@ -123,12 +123,12 @@ func (s *Batches) refreshItem(ctx context.Context, b *domain.Batch, it *domain.I
 		}
 	}
 	toPurchase := it.Quantity - planned
-	if toPurchase < 0 || it.Unpurchasable != nil {
+	if toPurchase < 0 || it.Unpurchasable != nil || it.External != nil {
 		toPurchase = 0
 	}
 	external := b.ReviewConfirmation != nil && b.ReviewConfirmation.PurchaseOutside
 	f := domain.DeriveFulfillment(domain.FulfillmentInput{
-		External: external, Unpurchasable: it.Unpurchasable != nil, ToPurchaseQty: toPurchase, Lines: views,
+		External: external, Unpurchasable: it.Unpurchasable != nil, ItemExternal: it.External != nil, ToPurchaseQty: toPurchase, Lines: views,
 	})
 	set := bson.D{
 		{Key: "fulfillment", Value: f}, {Key: "plannedQuantity", Value: planned}, {Key: "toPurchaseQuantity", Value: toPurchase},

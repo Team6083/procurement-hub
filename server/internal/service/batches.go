@@ -658,6 +658,9 @@ func (s *Batches) unconfirmBlockers(ctx context.Context, b *domain.Batch) ([]Blo
 		if it.Unpurchasable != nil {
 			out = append(out, Blocker{Type: "item", ID: it.ID.Hex(), Label: "#" + itoa(it.SeqNo) + " " + it.Name + " (unpurchasable)"})
 		}
+		if it.External != nil {
+			out = append(out, Blocker{Type: "item", ID: it.ID.Hex(), Label: "#" + itoa(it.SeqNo) + " " + it.Name + " (handled outside)"})
+		}
 		placed, err := s.placedLinesOf(ctx, it.ID)
 		if err != nil {
 			return nil, err

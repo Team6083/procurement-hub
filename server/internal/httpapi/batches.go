@@ -39,6 +39,8 @@ func (a *BatchesAPI) Mount(r chi.Router) {
 	r.Post("/items/{id}/force-reject", a.forceReject)
 	r.Post("/items/{id}/unpurchasable", a.unpurchasable)
 	r.Post("/items/{id}/unpurchasable/undo", a.undoUnpurchasable)
+	r.Post("/items/{id}/external", a.external)
+	r.Post("/items/{id}/external/undo", a.undoExternal)
 	r.Post("/items/{id}/review/undo", a.undoReview)
 	r.Post("/items/{id}/copy", a.copyItem)
 	r.Get("/me/tasks", a.tasks)
@@ -444,6 +446,14 @@ func (a *BatchesAPI) reasonItemAction(w http.ResponseWriter, r *http.Request, do
 	}
 	it, err := do(r.Context(), a.actor(r).Actor, id, ver, req.Reason)
 	respondItem(w, r, http.StatusOK, it, err)
+}
+
+func (a *BatchesAPI) external(w http.ResponseWriter, r *http.Request) {
+	a.reasonItemAction(w, r, a.Items.MarkExternal)
+}
+
+func (a *BatchesAPI) undoExternal(w http.ResponseWriter, r *http.Request) {
+	a.reasonItemAction(w, r, a.Items.UndoExternal)
 }
 
 func (a *BatchesAPI) undoUnpurchasable(w http.ResponseWriter, r *http.Request) {

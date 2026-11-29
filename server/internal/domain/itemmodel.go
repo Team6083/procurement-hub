@@ -29,6 +29,13 @@ type UnpurchasableMark struct {
 	Reason string        `bson:"reason" json:"reason"`
 }
 
+// ExternalMark records who marked an item as handled outside the system and why.
+type ExternalMark struct {
+	By     bson.ObjectID `bson:"by" json:"by"`
+	At     time.Time     `bson:"at" json:"at"`
+	Reason string        `bson:"reason" json:"reason"`
+}
+
 type LookupInfo struct {
 	Provider         string    `bson:"provider" json:"provider"`
 	FetchedAt        time.Time `bson:"fetchedAt" json:"fetchedAt"`
@@ -67,6 +74,8 @@ type Item struct {
 	Lookup       *LookupInfo `bson:"lookup" json:"lookup"`
 	// Unpurchasable is set while the purchaser has marked the item (spec §10.2).
 	Unpurchasable *UnpurchasableMark `bson:"unpurchasable,omitempty" json:"unpurchasable"`
+	// External is set while the purchaser has marked the item as handled outside the system.
+	External *ExternalMark `bson:"external,omitempty" json:"external"`
 	// Computed fields (spec §9.1); null/0 until the batch is review-confirmed.
 	Fulfillment        *Fulfillment   `bson:"fulfillment" json:"fulfillment"`
 	PlannedQuantity    int            `bson:"plannedQuantity" json:"plannedQuantity"`
