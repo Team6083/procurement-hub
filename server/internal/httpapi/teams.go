@@ -26,7 +26,8 @@ func (a *TeamsAPI) Mount(r chi.Router) {
 	r.Patch("/teams/{teamId}/subgroups/{id}", a.patchSubgroup)
 }
 
-// teamSummary is what non-members may see (names are public, spec §8.2).
+// teamSummary is what non-members may see of a team they can see (public teams; hiding members-only
+// teams deliberately differs from spec §8.2 until the spec is updated).
 type teamSummary struct {
 	ID          bson.ObjectID `json:"id"`
 	Slug        string        `json:"slug"`
@@ -49,7 +50,7 @@ func (a *TeamsAPI) teamParam(w http.ResponseWriter, r *http.Request) (bson.Objec
 }
 
 func (a *TeamsAPI) list(w http.ResponseWriter, r *http.Request) {
-	ts, err := a.Teams.List(r.Context())
+	ts, err := a.Teams.List(r.Context(), CallerFrom(r.Context()).Actor)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -96,12 +97,13 @@ func (a *TeamsAPI) get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	t, err := a.Teams.GetByID(r.Context(), id)
+	actor := CallerFrom(r.Context()).Actor
+	t, err := a.Teams.GetByID(r.Context(), actor, id)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	if !CallerFrom(r.Context()).Actor.CanSeeTeamInternals(t.ID) {
+	if !actor.CanSeeTeamInternals(t.ID) {
 		WriteJSON(w, http.StatusOK, summary(*t))
 		return
 	}

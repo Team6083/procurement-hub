@@ -231,6 +231,30 @@ test('a members-only batch is not found for a non-member (21.7)', async ({ brows
   await expect(oscar.getByRole('heading', { name: batchTitle })).toHaveCount(0);
 });
 
+test('a members-only team is hidden from a non-member (21.7)', async ({ browser }) => {
+  // Public by default: oscar sees the team on the home page.
+  const before = await as(browser, 'oscar', '/');
+  await expect(before.getByText(teamName, { exact: true })).toBeVisible();
+
+  const tara = await as(browser, 'tara', `/teams/${slug}/settings`);
+  await tara.getByLabel('Visibility').selectOption({ label: 'Members only' });
+  await tara.getByRole('button', { name: 'Save' }).click();
+  await expect(tara.getByText('Saved.', { exact: true })).toBeVisible();
+
+  // Wait for the list response itself: the heading renders before the teams have loaded.
+  const listResponse = (await as(browser, 'oscar')).waitForResponse((r) => r.url().endsWith('/api/v1/teams') && r.request().method() === 'GET');
+  const oscar = await as(browser, 'oscar', '/');
+  const res = await listResponse;
+  expect(res.status()).toBe(200);
+  const listed = (await res.json()) as { items?: { slug: string }[] } | { slug: string }[];
+  const teams = Array.isArray(listed) ? listed : (listed.items ?? []);
+  expect(teams.map((t) => t.slug)).not.toContain(slug);
+  await expect(oscar.getByText(teamName, { exact: true })).toHaveCount(0);
+
+  await as(browser, 'oscar', `/teams/${slug}`);
+  await expect(oscar.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
 test('removing the SSO group ends that membership but keeps a manual one (21.1)', async ({ browser }) => {
   const tara = await as(browser, 'tara', `/teams/${slug}/settings/members`);
   const bobRow = itemRow(tara, users.bob.name);

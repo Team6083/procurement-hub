@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Teams with `members` visibility are no longer listed by `GET /teams` or readable with `GET /teams/{teamId}` (404 `not_found`) for people who are not members, system admins, purchasers or receivers.
+
 ### Added
 
 - Items' quantity can be edited directly in the batch's items table for items the caller may edit (same `PUT /items/{id}` and rules as the edit dialog).

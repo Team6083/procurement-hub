@@ -198,6 +198,19 @@ func TestHTTPVisibility(t *testing.T) {
 	cur := w.do(t, call{token: w.adm, method: "GET", path: w.path("/teams/{}", w.teamID)}).expect(200)
 	w.do(t, call{token: w.adm, method: "PATCH", path: w.path("/teams/{}", w.teamID), ifMatch: cur.ETag(), body: map[string]any{"visibility": "members"}}).expect(200)
 
+	// The team itself is hidden from non-members too.
+	teamIn := func(token string) bool {
+		for _, it := range w.do(t, call{token: token, method: "GET", path: "/api/v1/teams"}).expect(200).Items() {
+			if it.(map[string]any)["id"] == w.teamID {
+				return true
+			}
+		}
+		return false
+	}
+	if teamIn(w.outsider) || !teamIn(w.mem) || !teamIn(w.adm) {
+		t.Error("members-only team must be listed for members and admins, not for the outsider")
+	}
+	w.do(t, call{token: w.outsider, method: "GET", path: w.path("/teams/{}", w.teamID)}).expect(404, "not_found")
 	w.do(t, call{token: w.outsider, method: "GET", path: bp}).expect(404, "not_found")
 	w.do(t, call{token: w.outsider, method: "GET", path: bp + "/items"}).expect(404, "not_found")
 	w.do(t, call{token: w.outsider, method: "GET", path: "/api/v1/audit?objectType=batch&objectId=" + id}).expect(404, "not_found")
