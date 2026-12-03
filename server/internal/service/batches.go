@@ -129,6 +129,9 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 	if err != nil {
 		return nil, mapStore(err)
 	}
+	if !actor.CanSeeTeam(t.ID, t.Visibility) {
+		return nil, ErrNotFound
+	}
 	if t.Archived {
 		return nil, Rule("team_archived", "Archived teams are read-only.")
 	}

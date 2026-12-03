@@ -230,6 +230,7 @@ export interface paths {
          *     `priorityLabels`. `archived` is system-admin only and must not be combined with other fields
          *     (400 `invalid_request`). Archived teams reject other edits with 422 `team_archived`.
          *     `priorityLabels` keys must be "1" to "5"; labels are at most 200 characters; the map replaces the stored one.
+         *     A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
          */
         patch: operations["patchTeam"];
         trace?: never;
@@ -252,6 +253,7 @@ export interface paths {
          * @description Returns 201 when the membership was created and 200 when an existing membership was updated.
          *     The body has the same shape as a `GET members` item; `ETag` is the membership version.
          *     This endpoint does not use `If-Match`.
+         *     A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
          */
         post: operations["addTeamMember"];
         delete?: never;
@@ -279,6 +281,7 @@ export interface paths {
          * Clear the manual role; delete the membership if no SSO role remains (team admin)
          * @description `If-Match` is the membership `version`. If the membership has no manual role the call fails with
          *     422 `member_managed_by_sso`. If an SSO role remains, the membership stays (and the call still returns 204).
+         *     A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
          */
         delete: operations["removeTeamMember"];
         options?: never;
@@ -290,6 +293,7 @@ export interface paths {
          *     active subgroup. Team admins may set it for anyone; a member may set only their own.
          *     Clearing the manual role of a member without an SSO role fails with 422 `member_no_role_source`.
          *     `If-Match` is the membership `version` (from `GET members` or the previous response).
+         *     A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
          */
         patch: operations["patchTeamMember"];
         trace?: never;
@@ -308,7 +312,7 @@ export interface paths {
         put?: never;
         /**
          * Add a subgroup (team admin)
-         * @description Returns the whole updated team. `aliases` are trimmed; empty and duplicate ones, and ones equal to the subgroup's own name, are dropped. Names and aliases are compared after Unicode case folding and NFC normalization. 409 `subgroup_name_conflict` (`details.value`: the clashing name or alias) when the name or an alias equals another subgroup's name or alias in the team (inactive subgroups included); 422 `team_archived` for archived teams.
+         * @description Returns the whole updated team. `aliases` are trimmed; empty and duplicate ones, and ones equal to the subgroup's own name, are dropped. Names and aliases are compared after Unicode case folding and NFC normalization. 409 `subgroup_name_conflict` (`details.value`: the clashing name or alias) when the name or an alias equals another subgroup's name or alias in the team (inactive subgroups included); 422 `team_archived` for archived teams. A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
          */
         post: operations["addSubgroup"];
         delete?: never;
@@ -337,7 +341,7 @@ export interface paths {
         head?: never;
         /**
          * Rename, edit aliases of and/or (de)activate a subgroup (team admin; subgroups are never deleted)
-         * @description Returns the whole updated team. `aliases` are cleaned as in `addSubgroup`; an alias equal to the subgroup's final name is dropped, so renaming a subgroup to one of its own aliases removes that alias. 409 `subgroup_name_conflict` (`details.value`: the clashing name or alias) when the name or an alias equals another subgroup's name or alias in the team (inactive subgroups included); 422 `team_archived` for archived teams.
+         * @description Returns the whole updated team. `aliases` are cleaned as in `addSubgroup`; an alias equal to the subgroup's final name is dropped, so renaming a subgroup to one of its own aliases removes that alias. 409 `subgroup_name_conflict` (`details.value`: the clashing name or alias) when the name or an alias equals another subgroup's name or alias in the team (inactive subgroups included); 422 `team_archived` for archived teams. A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
          */
         patch: operations["patchSubgroup"];
         trace?: never;
@@ -427,7 +431,8 @@ export interface paths {
         /**
          * Create a draft batch (team admin, propose=false) or propose one (any member)
          * @description A team admin with `propose=false` creates a `draft`; otherwise a team member creates a `proposed`
-         *     batch. Non-members get 403. Archived teams get 422 `team_archived`. `title` is required, at most 200 characters.
+         *     batch. Non-members get 403, or 404 for a team with `members` visibility they cannot see (as in `getTeam`).
+         *     Archived teams get 422 `team_archived`. `title` is required, at most 200 characters.
          */
         post: operations["createBatch"];
         delete?: never;

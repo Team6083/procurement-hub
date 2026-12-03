@@ -142,9 +142,9 @@ type TeamPatch struct {
 }
 
 func (s *Teams) Update(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, version int64, p TeamPatch) (*domain.Team, error) {
-	t, err := s.st.GetTeam(ctx, teamID)
+	t, err := s.GetByID(ctx, actor, teamID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, err
 	}
 	if !actor.CanAdminTeam(t.ID) {
 		return nil, ErrForbidden
@@ -218,12 +218,12 @@ func (s *Teams) applyTeamChange(ctx context.Context, actor authz.Actor, t *domai
 
 // SetArchived archives or unarchives a team (system admin only).
 func (s *Teams) SetArchived(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, version int64, archived bool) (*domain.Team, error) {
+	t, err := s.GetByID(ctx, actor, teamID)
+	if err != nil {
+		return nil, err
+	}
 	if !actor.IsSystemAdmin {
 		return nil, ErrForbidden
-	}
-	t, err := s.st.GetTeam(ctx, teamID)
-	if err != nil {
-		return nil, mapStore(err)
 	}
 	return s.applyTeamChange(ctx, actor, t, version,
 		bson.D{{Key: "archived", Value: archived}},
@@ -362,9 +362,9 @@ func (s *Teams) UpdateSubgroup(ctx context.Context, actor authz.Actor, teamID bs
 }
 
 func (s *Teams) writableTeamAdmin(ctx context.Context, actor authz.Actor, teamID bson.ObjectID) (*domain.Team, error) {
-	t, err := s.st.GetTeam(ctx, teamID)
+	t, err := s.GetByID(ctx, actor, teamID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, err
 	}
 	if !actor.CanAdminTeam(t.ID) {
 		return nil, ErrForbidden
