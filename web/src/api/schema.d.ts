@@ -127,7 +127,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a vendor (purchasers and system admins); deactivate with active=false
-         * @description A body that changes nothing after normalisation (trimmed name, blank and duplicate aliases removed,
+         * @description A body that changes nothing after normalization (trimmed name, blank and duplicate aliases removed,
          *     upper-cased currency; alias order counts) returns the stored vendor with 200 and the same `ETag`,
          *     without a write or audit event. A stale `If-Match` is still 409 `version_conflict`.
          */
@@ -172,7 +172,8 @@ export interface paths {
          *     With `If-Match` it replaces the existing rate (200). The base currency and unsupported currencies are 400.
          *     Every write schedules the `vendor_orders.recompute` job for the currency. A rate equal to the stored one
          *     as a decimal (`"0.50"` equals `"0.5"`) is not a write: 200 with the stored rate and the same `ETag`, no
-         *     audit event and no recompute; a stale `If-Match` is still 409 `version_conflict`.
+         *     audit event and no recompute, and `updatedAt`/`updatedBy` keep their stored values; a stale `If-Match`
+         *     is still 409 `version_conflict`.
          */
         put: operations["putReferenceRate"];
         post?: never;

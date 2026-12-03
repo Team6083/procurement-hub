@@ -39,6 +39,9 @@ func TestHTTPAssignmentsNoop(t *testing.T) {
 		t.Fatal("a real change must bump the version")
 	}
 	audits := w.auditCount(t, "batch", id)
+	if audits == 0 {
+		t.Fatal("expected audit events before the no-op")
+	}
 	same := map[string]any{"approvers": []string{w.memID, w.apprID, w.memID}, "purchasers": []string{}}
 	w.do(t, call{token: w.adm, method: "PUT", path: p, ifMatch: stale, body: same}).expect(409, "version_conflict")
 	r := w.do(t, call{token: w.adm, method: "PUT", path: p, ifMatch: b.ETag(), body: same}).expect(200)
@@ -103,4 +106,76 @@ func TestHTTPReferenceRateNoop(t *testing.T) {
 	if r.String("rateToBase") != "0.5" {
 		t.Errorf("no-op response rate: %s", r.Body)
 	}
+}
+
+// putEachChange PUTs each variant of base in turn (and base again after it),
+// expecting every variant to be a real change: a new ETag and, when objectType
+// is set, one more audit event. It returns the last ETag.
+func (w *world) putEachChange(t *testing.T, token, path, etag string, base map[string]any, variants map[string]func(map[string]any), objectType, objectID string) string {
+	t.Helper()
+	for name, change := range variants {
+		body := map[string]any{}
+		for k, v := range base {
+			body[k] = v
+		}
+		change(body)
+		before := w.auditCount(t, objectType, objectID)
+		r := w.do(t, call{token: token, method: "PUT", path: path, ifMatch: etag, body: body}).expect(200)
+		if r.ETag() == etag {
+			t.Errorf("%s: change kept the ETag %s", name, etag)
+		}
+		if objectType != "" && w.auditCount(t, objectType, objectID) != before+1 {
+			t.Errorf("%s: change recorded no audit event", name)
+		}
+		etag = w.do(t, call{token: token, method: "PUT", path: path, ifMatch: r.ETag(), body: base}).expect(200).ETag()
+	}
+	return etag
+}
+
+// Every field the assignments request sets is part of the comparison.
+func TestHTTPAssignmentsEachFieldChanges(t *testing.T) {
+	w := setup(t)
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	buyerID := w.do(t, call{token: buyer, method: "GET", path: "/api/v1/me"}).expect(200).String("id")
+	id, b := w.openBatch(t, "Each")
+	base := map[string]any{"approvers": []string{w.apprID}, "purchasers": []string{}}
+	w.putEachChange(t, w.adm, w.path("/batches/{}", id)+"/assignments", b.ETag(), base, map[string]func(map[string]any){
+		"approvers":  func(m map[string]any) { m["approvers"] = []string{w.apprID, w.memID} },
+		"purchasers": func(m map[string]any) { m["purchasers"] = []string{buyerID} },
+	}, "batch", id)
+}
+
+// Every field the vendor request sets is part of the comparison, including
+// alias order and the case of the name (stored as typed, only trimmed).
+func TestHTTPVendorEachFieldChanges(t *testing.T) {
+	w := setup(t)
+	base := map[string]any{"name": "Each Co", "aliases": []string{"E1", "E2"}, "defaultCurrency": "TWD",
+		"website": "https://each.example.org", "notes": "n", "active": true}
+	v := w.do(t, call{token: w.root, method: "POST", path: "/api/v1/vendors", body: base}).expect(201)
+	id := v.String("id")
+	w.putEachChange(t, w.root, w.path("/vendors/{}", id), v.ETag(), base, map[string]func(map[string]any){
+		"name":            func(m map[string]any) { m["name"] = "Each Co 2" },
+		"name case":       func(m map[string]any) { m["name"] = "EACH CO" },
+		"alias added":     func(m map[string]any) { m["aliases"] = []string{"E1", "E2", "E3"} },
+		"alias order":     func(m map[string]any) { m["aliases"] = []string{"E2", "E1"} },
+		"defaultCurrency": func(m map[string]any) { m["defaultCurrency"] = "JPY" },
+		"website":         func(m map[string]any) { m["website"] = "https://other.example.org" },
+		"notes":           func(m map[string]any) { m["notes"] = "m" },
+		"active":          func(m map[string]any) { m["active"] = false },
+	}, "vendor", id)
+}
+
+// Every field the role mapping request sets is part of the comparison.
+func TestHTTPRoleMappingEachFieldChanges(t *testing.T) {
+	w := setup(t)
+	base := map[string]any{"claim": "groups", "pattern": "/teams/*/members", "team": "$1", "role": "member", "enabled": true, "description": "d"}
+	created := w.do(t, call{token: w.root, method: "POST", path: "/api/v1/admin/role-mappings", body: base}).expect(201)
+	w.putEachChange(t, w.root, "/api/v1/admin/role-mappings/"+created.String("id"), created.ETag(), base, map[string]func(map[string]any){
+		"claim":       func(m map[string]any) { m["claim"] = "roles" },
+		"pattern":     func(m map[string]any) { m["pattern"] = "/teams/*/admins" },
+		"team":        func(m map[string]any) { m["team"] = "team-$1" },
+		"role":        func(m map[string]any) { m["role"] = "admin" },
+		"enabled":     func(m map[string]any) { m["enabled"] = false },
+		"description": func(m map[string]any) { m["description"] = "e" },
+	}, "", "")
 }
