@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -237,6 +238,7 @@ func TestHTTPHiddenTeamWrites(t *testing.T) {
 	sgID := sg.JSON()["subgroups"].([]any)[0].(map[string]any)["id"].(string)
 	ver := sg.ETag()
 	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"}) // sees every team, member of none
+	recv := w.userWithRoles(t, "recv", false, []string{"receiver"})    // likewise
 
 	writes := func(teamPath string) []call {
 		return []call{
@@ -255,17 +257,35 @@ func TestHTTPHiddenTeamWrites(t *testing.T) {
 		w.do(t, c).expect(404, "not_found")
 		c.token = buyer
 		w.do(t, c).expect(403, "forbidden")
+		c.token = recv
+		w.do(t, c).expect(403, "forbidden")
 	}
 	for _, c := range writes(w.path("/teams/{}", "000000000000000000000000")) {
 		c.token = w.outsider
 		w.do(t, c).expect(404, "not_found")
 	}
-	// A member who can see the team but is not its admin still gets 403.
+	// A member who can see the team but is not its admin still gets 403 on admin writes, and keeps
+	// the writes members may make.
 	w.do(t, call{token: w.mem, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"name": "Renamed"}}).expect(403, "forbidden")
 	w.do(t, call{token: w.mem, method: "POST", path: team + "/subgroups", ifMatch: ver, body: map[string]any{"name": "Software"}}).expect(403, "forbidden")
 	w.do(t, call{token: w.mem, method: "POST", path: team + "/members", body: map[string]any{"userId": w.apprID, "role": "admin"}}).expect(403, "forbidden")
+	memVer := ""
+	for _, it := range w.do(t, call{token: w.mem, method: "GET", path: team + "/members"}).expect(200).Items() {
+		if m := it.(map[string]any); m["userId"] == w.memID {
+			memVer = fmt.Sprintf(`"%v"`, m["version"])
+		}
+	}
+	w.do(t, call{token: w.mem, method: "PATCH", path: team + "/members/" + w.memID, ifMatch: memVer, body: map[string]any{"defaultSubgroupId": sgID}}).expect(200)
+	w.do(t, call{token: w.mem, method: "POST", path: team + "/batches", body: map[string]any{"title": "Please buy", "propose": true}}).expect(201)
 	// System admins are unaffected.
-	w.do(t, call{token: w.root, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"name": "Renamed"}}).expect(200)
+	ver = w.do(t, call{token: w.root, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"name": "Renamed"}}).expect(200).ETag()
+
+	// An archived hidden team is still 404 for outsiders, not 422 team_archived.
+	ver = w.do(t, call{token: w.root, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"archived": true}}).expect(200).ETag()
+	for _, c := range writes(team) {
+		c.token = w.outsider
+		w.do(t, c).expect(404, "not_found")
+	}
 }
 
 // Pagination rules of spec §16.1.
