@@ -1,7 +1,7 @@
 import { Box, Flex, HStack, Input, Link, Text } from '@chakra-ui/react';
 import { DataTable, InfoTip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
 import { ClampedText } from '../../components/ClampedText';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Item, Team } from '../../api/types';
 import { PersonAvatar } from '../../components/PersonAvatar';
@@ -29,22 +29,41 @@ interface Props {
   reviewAsIcon?: boolean;
   /** Items whose quantity can be edited in place; needs onQuantityChange. */
   canEditQuantity?: (item: Item) => boolean;
-  /** Called with a valid new quantity (a whole number of at least 1) when the user commits an inline edit. */
-  onQuantityChange?: (item: Item, quantity: number, onFail: () => void) => void;
+  /**
+   * Called with a valid new quantity (a whole number of at least 1) when the user commits an inline edit. The promise settles
+   * with the save: on failure the input shows the server's quantity again.
+   */
+  onQuantityChange?: (item: Item, quantity: number) => Promise<unknown>;
 }
 
-/** A quantity input inside the table: Enter or leaving the field saves, Escape reverts; invalid input is flagged and not sent. */
-function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number, onFail: () => void) => void }) {
+/**
+ * A quantity input inside the table: Enter or leaving the field saves, Escape reverts; invalid input is flagged and not sent.
+ * While a save is in flight, and until the saved version arrives, the input is disabled: a second edit would carry the old
+ * If-Match and conflict. An unsaved draft survives refreshes of the row unless the quantity itself changed.
+ */
+function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) => Promise<unknown> }) {
   const { t } = useTranslation('batches');
-  const [draft, setDraft] = useState(String(item.quantity));
+  // What the user typed; null shows the server's quantity. A change of that quantity drops the draft.
+  const [edit, setEdit] = useState<string | null>(null);
+  const [base, setBase] = useState(item.quantity);
+  if (base !== item.quantity) {
+    setBase(item.quantity);
+    setEdit(null);
+  }
+  const draft = edit ?? String(item.quantity);
+  // The version a save was sent from; `done` once the PUT returned. Saving lasts until the row shows a newer version.
+  const [saving, setSaving] = useState<{ from: number; done: boolean } | null>(null);
+  const busy = !!saving && (!saving.done || item.version === saving.from);
   const valid = /^[1-9]\d*$/.test(draft.trim());
-  // The last value sent: Enter then blur must not save twice (the second PUT would carry the old If-Match and conflict).
-  const sent = useRef<number | null>(null);
   const commit = () => {
     const q = Number(draft);
-    if (!valid || q === item.quantity || q === sent.current) return;
-    sent.current = q;
-    onCommit(q, () => { sent.current = null; setDraft(String(item.quantity)); });
+    if (busy || !valid || q === item.quantity) return;
+    const from = item.version;
+    setSaving({ from, done: false });
+    onCommit(q).then(
+      () => setSaving((s) => (s?.from === from ? { from, done: true } : s)),
+      () => { setSaving(null); setEdit(null); },
+    );
   };
   return (
     <Input
@@ -55,14 +74,16 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number, o
       inputMode="numeric"
       aria-label={`${t('item.quantity')}: #${item.seqNo} ${item.name}`}
       aria-invalid={!valid}
+      aria-busy={busy}
+      disabled={busy}
       title={valid ? undefined : t('validation.quantity')}
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => setEdit(e.target.value)}
       onClick={(e) => e.stopPropagation()}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') setDraft(String(item.quantity));
+        if (e.key === 'Escape') setEdit(null);
       }}
     />
   );
@@ -143,7 +164,7 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
     col('quantity', t('item.quantity'), (i) => i.quantity, {
       numeric: true,
       cell: (it) => (onQuantityChange && canEditQuantity?.(it)
-        ? <QuantityInput key={`${it.id}:${it.version}`} item={it} onCommit={(q, fail) => onQuantityChange(it, q, fail)} />
+        ? <QuantityInput key={it.id} item={it} onCommit={(q) => onQuantityChange(it, q)} />
         : it.quantity),
     }),
     // Unit price under the total: one money column instead of two.

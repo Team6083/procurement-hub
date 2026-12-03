@@ -11,22 +11,22 @@ interface Props {
    * to throw the edits away and show the latest version instead.
    */
   onDiscard?: () => void;
+  /** Replaces the generic invalid_request text, which points at highlighted fields, where there is no form to highlight. */
+  invalidText?: string | null;
 }
 
 /** Localized error box. For invalid_request the per-field server messages are listed too. */
-export function ErrorAlert({ error, onDiscard }: Props) {
+export function ErrorAlert({ error, onDiscard, invalidText }: Props) {
   const { t } = useTranslation();
   if (!error) return null;
-  const fields =
-    error instanceof ApiError && error.code === 'invalid_request'
-      ? Object.entries((error.details.fields ?? {}) as Record<string, unknown>)
-      : [];
+  const invalid = error instanceof ApiError && error.code === 'invalid_request';
+  const fields = invalid ? Object.entries((error.details.fields ?? {}) as Record<string, unknown>) : [];
   const keptEdits = !!onDiscard && isVersionConflict(error);
   return (
     <Alert.Root status="error" role="alert">
       <Alert.Indicator />
       <Alert.Content>
-        <Alert.Description>{keptEdits ? t('errors:conflictKeptEdits') : errorMessage(t, error)}</Alert.Description>
+        <Alert.Description>{keptEdits ? t('errors:conflictKeptEdits') : invalid && invalidText ? invalidText : errorMessage(t, error)}</Alert.Description>
         {fields.length > 0 && (
           <List.Root textStyle="sm" mt="1" ps="4">
             {fields.map(([k, v]) => (

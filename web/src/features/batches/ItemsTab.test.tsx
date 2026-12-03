@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
-import { batch, item, renderWithApi, team } from '../../test/fakeApi';
+import { apiError, batch, item, renderWithApi, team } from '../../test/fakeApi';
 import { chooseMenuItem, closeMenu, filterOptions, openRowMenu, rowWith, selectionBar } from '../../test/dataTable';
 import { ItemsTab } from './ItemsTab';
 import { callerFor } from './rules';
@@ -193,5 +193,50 @@ describe('ItemsTab review workspace', () => {
     expect(screen.getByText('Replace the worn drive wheel')).toBeTruthy();
     // Notes are marked by an info button; the text opens in its popover.
     expect(screen.getByLabelText('Notes: Black, 6 in')).toBeTruthy();
+  });
+});
+
+describe('ItemsTab inline quantity', () => {
+  const collecting = batch({ status: 'collecting' });
+  const rows = [item(1, { name: 'Wheel', quantity: 5 }), item(2, { name: 'Gear', quantity: 2 })];
+  const qty = (name: string) => within(rowWith(name)).getByRole<HTMLInputElement>('textbox');
+
+  it('reports a failed save even when another row is saved before it returns, and resends the value when retyped', async () => {
+    let wheelPuts = 0;
+    const { calls } = renderWithApi(<ItemsTab batch={collecting} team={team()} caller={caller()} items={rows} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
+      'PUT /items/i1': () => (++wheelPuts === 1 ? apiError(400, 'invalid_request', { fields: { purpose: 'required' } }) : item(1, { name: 'Wheel', quantity: 7, version: 2 })),
+      'PUT /items/i2': item(2, { name: 'Gear', quantity: 3, version: 2 }),
+    });
+    await act(async () => {
+      fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+      fireEvent.blur(qty('Wheel'));
+      fireEvent.change(qty('Gear'), { target: { value: '3' } });
+      fireEvent.keyDown(qty('Gear'), { key: 'Enter' });
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('#1 Wheel: the quantity was not saved because the item has invalid data.');
+    expect(alert.textContent).toContain('purpose: required');
+    expect(alert.textContent).not.toContain('highlighted');
+    await waitFor(() => expect(qty('Wheel').value).toBe('5'));
+    expect(qty('Wheel').disabled).toBe(false);
+    fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+    await act(async () => { fireEvent.blur(qty('Wheel')); });
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT' && c.path === '/items/i1')).toHaveLength(2));
+    // The next successful save clears the alert.
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('offers to resubmit a returned item saved inline', async () => {
+    const returned = item(1, { name: 'Wheel', quantity: 5, status: 'returned', review: { decision: 'returned', by: 'u2', at: '2026-01-01T00:00:00Z', comment: 'Too many', forced: false, atVersion: 1 } });
+    renderWithApi(<ItemsTab batch={reviewing} team={team()} caller={caller()} items={[returned]} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
+      'PUT /items/i1': { ...returned, quantity: 4, version: 2 },
+    });
+    fireEvent.change(qty('Wheel'), { target: { value: '4' } });
+    await act(async () => { fireEvent.blur(qty('Wheel')); });
+    expect(await screen.findByText('#1 Wheel was saved. Resubmit it to send it back to the approver.')).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resubmit' })); });
+    const dialog = await screen.findByRole('dialog');
+    // Edited since the return, so the reply is optional.
+    expect(within(dialog).getByText(/Optional because you edited the item/)).toBeTruthy();
   });
 });

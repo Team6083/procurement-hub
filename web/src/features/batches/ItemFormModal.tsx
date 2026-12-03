@@ -36,9 +36,11 @@ interface Props {
   resubmittable?: boolean;
   /** Team admins may leave the purpose empty; for other members it is required. */
   purposeOptional?: boolean;
+  /** Called after an existing item was saved. */
+  onSaved?: (saved: Item) => void;
 }
 
-function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, relatedTo, resubmittable, purposeOptional = false }: Omit<Props, 'open'>) {
+function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, relatedTo, resubmittable, purposeOptional = false, onSaved }: Omit<Props, 'open'>) {
   const { t } = useTranslation('batches');
   const meta = useMeta();
   const vendors = useVendors();
@@ -138,7 +140,11 @@ function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, related
     const body = { ...toItemRequest(v), ...(!item && relatedTo ? { relatedItemId: relatedTo.id } : {}), ...(!item && autoFilled.length > 0 ? { autoFilledFields: autoFilled, lookupProvider: LOOKUP_PROVIDER } : {}) };
     if (item) {
       patch.mutate({ item, body }, {
-        onSuccess: (saved) => (andResubmit ? resubmit.mutate({ item: saved, action: 'resubmit' }, { onSuccess: onClose }) : onClose()),
+        onSuccess: (saved) => {
+          onSaved?.(saved);
+          if (andResubmit) resubmit.mutate({ item: saved, action: 'resubmit' }, { onSuccess: onClose });
+          else onClose();
+        },
       });
     }
     else add.mutate(body, { onSuccess: onClose });
