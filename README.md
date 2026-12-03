@@ -232,4 +232,4 @@ The service follows the twelve-factor methodology with one exception, for the fr
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow and [SECURITY.md](SECURITY.md) to report a vulnerability. Notable changes are listed in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow and [SECURITY.md](SECURITY.md) to report a vulnerability.  Release notes and upgrade notes are on the [Releases](../../releases) page.
