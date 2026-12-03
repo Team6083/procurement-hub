@@ -6,6 +6,7 @@ package lookup
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/team6083/procurement-hub/server/internal/domain"
 )
@@ -18,6 +19,10 @@ var (
 	ErrTimeout = errors.New("lookup: timeout")
 	// ErrUpstream means the provider failed or could not be reached.
 	ErrUpstream = errors.New("lookup: upstream error")
+	// ErrRateLimited means the provider refused the request as over its rate
+	// limit. It wraps ErrUpstream, so callers that do not care treat it as an
+	// upstream failure.
+	ErrRateLimited = fmt.Errorf("%w: rate limited", ErrUpstream)
 )
 
 // LookupResult is what a provider found. Vendor is the provider's store name
@@ -32,8 +37,9 @@ type LookupResult struct {
 }
 
 // ProductLookupProvider looks up one product. It returns ErrNotFound when
-// there is no result, ErrTimeout on timeout and ErrUpstream (wrapped) for
-// other failures.
+// there is no result, ErrTimeout on timeout, ErrRateLimited (wrapped) when the
+// provider rate-limits the request and ErrUpstream (wrapped) for other
+// failures.
 type ProductLookupProvider interface {
 	Lookup(ctx context.Context, query string) (*LookupResult, error)
 }

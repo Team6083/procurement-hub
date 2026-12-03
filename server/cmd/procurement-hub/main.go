@@ -18,6 +18,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/config"
 	"github.com/team6083/procurement-hub/server/internal/httpapi"
 	"github.com/team6083/procurement-hub/server/internal/jobs"
+	"github.com/team6083/procurement-hub/server/internal/lookup"
 	"github.com/team6083/procurement-hub/server/internal/migrations"
 	"github.com/team6083/procurement-hub/server/internal/ops"
 	"github.com/team6083/procurement-hub/server/internal/service"
@@ -164,6 +165,7 @@ func serve() error {
 	handler, services := app.NewHandler(app.Deps{
 		Config: cfg, Store: st, Verifier: verifier, RoleMappings: rm,
 		Version: httpapi.Version{Version: version, Commit: commit, BuiltAt: builtAt}, Metrics: ops.NewHTTPMetrics(reg),
+		LookupMetrics: lookup.NewMetrics(reg),
 	})
 
 	host, _ := os.Hostname()
