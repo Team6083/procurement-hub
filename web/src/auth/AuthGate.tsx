@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { AuthProvider, useAuth } from 'react-oidc-context';
 import { withBase } from '../config';
 import { isCallbackPath, returnToFromState } from './oidc';
+import { signOut } from './signOut';
 import type { Session } from './session';
 
 /** Puts the browser back on the route sign-in started from, before the router mounts. */
@@ -93,6 +94,6 @@ export function useSession() {
   return {
     user: auth.user,
     // post_logout_redirect_uri comes from the UserManager settings (the app root).
-    logout: () => auth.signoutRedirect(),
+    logout: () => signOut(() => auth.signoutRedirect()),
   };
 }

@@ -100,10 +100,12 @@ export interface NewDelivery {
 }
 
 /** POST /deliveries: one box with its lines and any matches made on the spot. */
-export function useCreateDelivery() {
+/** POST /deliveries. `onSuccess` runs on the mutation itself, so it also runs when the page was left before the answer. */
+export function useCreateDelivery(onSuccess?: (d: Delivery) => void) {
   const api = useApi();
   return useGuardedMutation<NewDelivery, Delivery>({
     mutationFn: (body) => api.post<Delivery>('/deliveries', body),
+    onSuccess,
   });
 }
 

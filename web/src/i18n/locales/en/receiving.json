@@ -34,7 +34,7 @@
   },
   "draft": {
     "restored": "Draft restored",
-    "restoredHelp": "This box was not saved yet. It is kept in this browser until you save or discard it.",
+    "restoredHelp": "This box was not saved yet. Check the date before you save; the draft is kept in this browser until you save or discard it.",
     "discard": "Discard draft"
   },
   "box": {

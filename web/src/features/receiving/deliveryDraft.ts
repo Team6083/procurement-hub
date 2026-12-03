@@ -19,7 +19,8 @@ export interface DeliveryDraft {
 const VERSION = 1;
 const DEBOUNCE_MS = 400;
 
-export const draftKey = (userId: string) => `procurement-hub.deliveryDraft.${userId}`;
+const KEY_PREFIX = 'procurement-hub.deliveryDraft.';
+export const draftKey = (userId: string) => `${KEY_PREFIX}${userId}`;
 
 const stored = z.object({
   v: z.literal(VERSION),
@@ -91,6 +92,20 @@ export function writeDraft(userId: string, d: DeliveryDraft) {
 export function clearDraft(userId: string) {
   try {
     window.localStorage.removeItem(draftKey(userId));
+  } catch {
+    // Nothing to clear without storage.
+  }
+}
+
+/** Removes every user's draft from this browser, on an explicit sign-out (not on token expiry or a reload). */
+export function clearAllDrafts() {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k?.startsWith(KEY_PREFIX)) keys.push(k);
+    }
+    keys.forEach((k) => window.localStorage.removeItem(k));
   } catch {
     // Nothing to clear without storage.
   }

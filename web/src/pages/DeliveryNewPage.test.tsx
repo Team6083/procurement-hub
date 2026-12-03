@@ -150,4 +150,40 @@ describe('new delivery draft', () => {
     const body = calls.find((c) => c.method === 'POST')?.body as { lines: { matches?: unknown[] }[] };
     expect(body.lines[0]?.matches).toEqual([{ vendorOrderLineId: 'vol1', goodQuantity: 3, problemQuantity: 0 }]);
   });
+
+  it('is cleared when the save succeeds after the page was already left', async () => {
+    localStorage.setItem(draftKey('u1'), storedDraft());
+    const { calls, unmount } = open();
+    await screen.findByText('Draft restored');
+    fireEvent.click(screen.getByRole('button', { name: 'Save box' }));
+    unmount();
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(localStorage.getItem(draftKey('u1'))).toBeNull();
+  });
+
+  it('prunes stale picks on several lines in the same render', async () => {
+    const line = { sku: 'SRV-1', name: '', good: '5', problem: '0', problemType: '', problemNote: '', chosen: [{ vendorOrderLineId: 'gone', capacity: 4 }, { vendorOrderLineId: 'vol1', capacity: 9 }] };
+    localStorage.setItem(draftKey('u1'), storedDraft({ lines: [line, line] }));
+    const { calls } = open({ 'GET /purchasing/match-candidates': { items: [candidate()] } });
+    await waitFor(() => expect(screen.getAllByText('Gets 3 good, 0 with a problem')).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Save box' }));
+    await screen.findByText('Delivery page');
+    const body = calls.find((c) => c.method === 'POST')?.body as { lines: { matches?: unknown[] }[] };
+    const only = [{ vendorOrderLineId: 'vol1', goodQuantity: 3, problemQuantity: 0 }];
+    expect(body.lines.map((l) => l.matches)).toEqual([only, only]);
+  });
+
+  it('writes at once when the page is hidden or left, while still mounted', async () => {
+    open();
+    type(await source(), 'Hidden');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(localStorage.getItem(draftKey('u1'))).toContain('Hidden');
+    visibility.mockRestore();
+
+    type(await source(), 'Pagehide');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem(draftKey('u1'))).toContain('Pagehide');
+  });
 });

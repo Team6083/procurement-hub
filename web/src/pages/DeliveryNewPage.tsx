@@ -19,7 +19,6 @@ import { paths } from '../paths';
 function NewDelivery({ userId }: { userId: string }) {
   const { t } = useTranslation('receiving');
   const navigate = useNavigate();
-  const create = useCreateDelivery();
   // The draft left from an earlier visit, read once; restored lines get keys r0, r1, … so new ones (l1, …) never clash.
   const [restored] = useState(() => loadDraft(userId, (i) => `r${i}`));
   const [showRestored, setShowRestored] = useState(restored !== null);
@@ -31,6 +30,9 @@ function NewDelivery({ userId }: { userId: string }) {
   const [showErrors, setShowErrors] = useState(false);
   const draft = useMemo(() => ({ receivedAt, source, note, lines }), [receivedAt, source, note, lines]);
   const autosave = useDraftAutosave(userId, draft);
+  // The draft is dropped on the mutation, not in mutate's callback, which does not run once the page is left
+  // (a saved box must not come back as a draft); only the redirect depends on still being on the page.
+  const create = useCreateDelivery(() => autosave.stop());
 
   // Functional updates: several lines may drop stale matches in the same render.
   const update = (i: number) => (l: BoxLineDraft) => setLines((prev) => prev.map((x, j) => (j === i ? l : x)));
@@ -65,12 +67,7 @@ function NewDelivery({ userId }: { userId: string }) {
           };
         }),
       },
-      {
-        onSuccess: (d) => {
-          autosave.stop();
-          void navigate(paths.delivery(d.id));
-        },
-      },
+      { onSuccess: (d) => void navigate(paths.delivery(d.id)) },
     );
   };
 
