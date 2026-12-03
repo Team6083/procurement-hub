@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { useItems } from '../../api/batches';
 import i18n from '../../i18n';
 import { apiError, batch, item, renderWithApi, team } from '../../test/fakeApi';
 import { chooseMenuItem, closeMenu, filterOptions, openRowMenu, rowWith, selectionBar } from '../../test/dataTable';
@@ -226,10 +227,42 @@ describe('ItemsTab inline quantity', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('offers to resubmit a returned item saved inline', async () => {
+  it('keeps the error of one row when another row is saved later', async () => {
+    renderWithApi(<ItemsTab batch={collecting} team={team()} caller={caller()} items={rows} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
+      'PUT /items/i1': apiError(400, 'invalid_request', { fields: { purpose: 'required' } }),
+      'PUT /items/i2': item(2, { name: 'Gear', quantity: 3, version: 2 }),
+    });
+    fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+    await act(async () => { fireEvent.blur(qty('Wheel')); });
+    expect((await screen.findByRole('alert')).textContent).toContain('#1 Wheel');
+    fireEvent.change(qty('Gear'), { target: { value: '3' } });
+    await act(async () => { fireEvent.blur(qty('Gear')); });
+    await waitFor(() => expect(qty('Gear').readOnly).toBe(false));
+    expect(screen.getByRole('alert').textContent).toContain('#1 Wheel');
+  });
+
+  it('unlocks the input when the refetch after a save fails', async () => {
+    let gets = 0;
+    function Live() {
+      const { data } = useItems('b1');
+      return data ? <ItemsTab batch={collecting} team={team()} caller={caller()} items={data} nameOf={() => 'Alice'} defaultSubgroupId="g1" /> : null;
+    }
+    renderWithApi(<Live />, {
+      'GET /batches/b1/items': () => (++gets === 1 ? { items: rows } : apiError(500, 'internal_error')),
+      'PUT /items/i1': item(1, { name: 'Wheel', quantity: 7, version: 2 }),
+    });
+    await screen.findByRole('table');
+    fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+    await act(async () => { fireEvent.blur(qty('Wheel')); });
+    await waitFor(() => expect(gets).toBeGreaterThan(1));
+    await waitFor(() => expect(qty('Wheel').readOnly).toBe(false));
+  });
+
+  it('offers to resubmit a returned item saved inline, with the saved version', async () => {
     const returned = item(1, { name: 'Wheel', quantity: 5, status: 'returned', review: { decision: 'returned', by: 'u2', at: '2026-01-01T00:00:00Z', comment: 'Too many', forced: false, atVersion: 1 } });
-    renderWithApi(<ItemsTab batch={reviewing} team={team()} caller={caller()} items={[returned]} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
+    const { calls } = renderWithApi(<ItemsTab batch={reviewing} team={team()} caller={caller()} items={[returned]} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
       'PUT /items/i1': { ...returned, quantity: 4, version: 2 },
+      'POST /items/i1/resubmit': { ...returned, quantity: 4, status: 'pending', version: 3 },
     });
     fireEvent.change(qty('Wheel'), { target: { value: '4' } });
     await act(async () => { fireEvent.blur(qty('Wheel')); });
@@ -238,5 +271,7 @@ describe('ItemsTab inline quantity', () => {
     const dialog = await screen.findByRole('dialog');
     // Edited since the return, so the reply is optional.
     expect(within(dialog).getByText(/Optional because you edited the item/)).toBeTruthy();
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Resubmit' })); });
+    await waitFor(() => expect(calls.find((c) => c.path === '/items/i1/resubmit')?.headers).toMatchObject({ 'If-Match': '"2"' }));
   });
 });

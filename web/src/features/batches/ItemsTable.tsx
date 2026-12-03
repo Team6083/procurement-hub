@@ -31,14 +31,14 @@ interface Props {
   canEditQuantity?: (item: Item) => boolean;
   /**
    * Called with a valid new quantity (a whole number of at least 1) when the user commits an inline edit. The promise settles
-   * with the save: on failure the input shows the server's quantity again.
+   * with the save, after the refetch that follows it: on failure the input shows the server's quantity again.
    */
   onQuantityChange?: (item: Item, quantity: number) => Promise<unknown>;
 }
 
 /**
  * A quantity input inside the table: Enter or leaving the field saves, Escape reverts; invalid input is flagged and not sent.
- * While a save is in flight, and until the saved version arrives, the input is disabled: a second edit would carry the old
+ * While a save and its refetch are in flight the input is read-only (it keeps focus): a second edit would carry the old
  * If-Match and conflict. An unsaved draft survives refreshes of the row unless the quantity itself changed.
  */
 function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) => Promise<unknown> }) {
@@ -51,18 +51,15 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
     setEdit(null);
   }
   const draft = edit ?? String(item.quantity);
-  // The version a save was sent from; `done` once the PUT returned. Saving lasts until the row shows a newer version.
-  const [saving, setSaving] = useState<{ from: number; done: boolean } | null>(null);
-  const busy = !!saving && (!saving.done || item.version === saving.from);
+  const [busy, setBusy] = useState(false);
   const valid = /^[1-9]\d*$/.test(draft.trim());
   const commit = () => {
     const q = Number(draft);
     if (busy || !valid || q === item.quantity) return;
-    const from = item.version;
-    setSaving({ from, done: false });
+    setBusy(true);
     onCommit(q).then(
-      () => setSaving((s) => (s?.from === from ? { from, done: true } : s)),
-      () => { setSaving(null); setEdit(null); },
+      () => setBusy(false),
+      () => { setBusy(false); setEdit(null); },
     );
   };
   return (
@@ -75,15 +72,15 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
       aria-label={`${t('item.quantity')}: #${item.seqNo} ${item.name}`}
       aria-invalid={!valid}
       aria-busy={busy}
-      disabled={busy}
+      readOnly={busy}
       title={valid ? undefined : t('validation.quantity')}
       value={draft}
-      onChange={(e) => setEdit(e.target.value)}
+      onChange={(e) => { if (!busy) setEdit(e.target.value); }}
       onClick={(e) => e.stopPropagation()}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') setEdit(null);
+        if (e.key === 'Escape' && !busy) setEdit(null);
       }}
     />
   );

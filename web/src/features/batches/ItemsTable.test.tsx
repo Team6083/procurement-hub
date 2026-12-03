@@ -110,24 +110,27 @@ describe('ItemsTable', () => {
     expect(onQuantityChange).toHaveBeenCalledTimes(1);
   });
 
-  it('disables the input while a save is in flight and until the saved version arrives', async () => {
+  it('makes the input read-only, keeping focus, until the save and its refetch settle', async () => {
     let resolve!: () => void;
     const onQuantityChange = vi.fn(() => new Promise<void>((r) => { resolve = r; }));
     const bolt = items[0]!;
     const view = renderUI(<ItemsTable items={[bolt]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
     const input = screen.getByRole<HTMLInputElement>('textbox');
+    input.focus();
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.disabled).toBe(true);
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(input);
     // A second edit cannot go out with the old If-Match.
     fireEvent.change(input, { target: { value: '8' } });
     fireEvent.blur(input);
     expect(onQuantityChange).toHaveBeenCalledTimes(1);
-    await act(async () => { resolve(); });
-    // The PUT returned but the refetch has not: still the old version on screen.
-    expect(input.disabled).toBe(true);
+    expect(input.value).toBe('7');
+    // The refetch brings the saved version, then the save settles.
     view.rerender(<ItemsTable items={[{ ...bolt, quantity: 7, version: bolt.version + 1 }]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
-    expect(input.disabled).toBe(false);
+    await act(async () => { resolve(); });
+    expect(input.readOnly).toBe(false);
     expect(input.value).toBe('7');
   });
 
@@ -139,7 +142,7 @@ describe('ItemsTable', () => {
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.blur(input);
     await act(async () => { reject(); });
-    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(false);
     expect(input.value).toBe('4');
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.blur(input);

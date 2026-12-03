@@ -3,7 +3,8 @@ import { isVersionConflict } from './versioned';
 
 interface Options<TVars, TData> {
   mutationFn: (vars: TVars) => Promise<TData>;
-  onSuccess?: (data: TData, vars: TVars) => void;
+  /** May return a promise: the mutation (and mutateAsync) settles only after it. */
+  onSuccess?: (data: TData, vars: TVars) => unknown;
 }
 
 /**

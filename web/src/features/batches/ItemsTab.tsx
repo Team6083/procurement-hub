@@ -69,7 +69,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   const remove = useDeleteItem();
   const putItem = usePutItem();
   // The last failed inline quantity save, kept apart from putItem's state so a later save of another row cannot hide it.
-  // `after` is the number of saves started before it failed: only a save started later clears it.
+  // `after` is the number of saves started before it failed: only a later save of the same item clears it.
   const [qtyError, setQtyError] = useState<{ item: Item; error: unknown; after: number } | null>(null);
   const qtySaves = useRef(0);
   // A returned item saved inline: offer to resubmit it, as the edit dialog's "save and resubmit" does.
@@ -80,7 +80,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
     const saving = putItem.mutateAsync({ item, body: toItemRequest({ ...itemToForm(item), quantity: String(quantity) }) });
     saving.then(
       (saved) => {
-        setQtyError((e) => (e && n > e.after ? null : e));
+        setQtyError((e) => (e?.item.id === saved.id && n > e.after ? null : e));
         if (showResubmit(saved, batch, caller)) setSavedReturned(saved);
       },
       (error: unknown) => setQtyError({ item, error, after: qtySaves.current }),
@@ -89,6 +89,8 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   };
   const offer = savedReturned && items.find((i) => i.id === savedReturned.id);
   const resubmitOffer = offer && showResubmit(offer, batch, caller) ? (offer.version >= savedReturned.version ? offer : savedReturned) : null;
+  // Once the item is no longer returned (resubmitted elsewhere, rejected, gone), drop the offer so it cannot come back later.
+  if (savedReturned && !resubmitOffer) setSavedReturned(null);
   const internal = isMember(caller) || caller.isSystemAdmin;
 
   const visible = useMemo(() => {

@@ -86,7 +86,13 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 		nb := itemBody("a without purpose")
 		nb["purpose"] = purpose
 		v := w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: got.ETag(), body: nb}).expect(400, "invalid_request")
-		if f := v.JSON()["error"].(map[string]any)["details"].(map[string]any)["fields"].(map[string]any); f["purpose"] != "required" {
+		e, _ := v.JSON()["error"].(map[string]any)
+		d, _ := e["details"].(map[string]any)
+		f, ok := d["fields"].(map[string]any)
+		if !ok {
+			t.Fatalf("purpose %q: no field errors in %v", purpose, v.JSON())
+		}
+		if f["purpose"] != "required" {
 			t.Errorf("purpose %q: field errors = %v", purpose, f)
 		}
 	}
