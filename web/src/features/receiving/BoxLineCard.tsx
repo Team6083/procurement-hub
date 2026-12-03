@@ -1,5 +1,6 @@
 import { Alert, Box, Card, Checkbox, IconButton, Input, SimpleGrid, Skeleton, Stack, Text } from '@chakra-ui/react';
 import { TitleBar } from '@team6083/ui';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuTrash2 } from 'react-icons/lu';
 import { useMatchCandidates } from '../../api/deliveries';
@@ -57,6 +58,18 @@ export function BoxLineCard({ index, line, showErrors, onChange, onRemove }: Pro
   const problem = parseCount(line.problem) ?? 0;
   const { matches, left } = allocate(line.chosen, good, problem);
   const shown: Candidate[] = candidates.data ?? [];
+
+  // A restored draft may pick order lines that are no longer open or now lack a different amount: once the candidates
+  // for this SKU and name are in, keep only picks still among them, with their current capacity.
+  const fresh = candidates.data;
+  useEffect(() => {
+    if (!fresh || line.chosen.length === 0) return;
+    const kept = line.chosen.flatMap((s) => {
+      const c = fresh.find((x) => x.vendorOrderLineId === s.vendorOrderLineId);
+      return c ? [{ vendorOrderLineId: s.vendorOrderLineId, capacity: c.capacity }] : [];
+    });
+    if (kept.length !== line.chosen.length || kept.some((s, i) => s.capacity !== line.chosen[i]?.capacity)) onChange({ ...line, chosen: kept });
+  }, [fresh, line, onChange]);
   const toggle = (c: Candidate, on: boolean) =>
     set({ chosen: on ? [...line.chosen, { vendorOrderLineId: c.vendorOrderLineId, capacity: c.capacity }] : line.chosen.filter((s) => s.vendorOrderLineId !== c.vendorOrderLineId) });
 
