@@ -61,5 +61,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `PATCH /teams/{teamId}/subgroups/{id}` that changes nothing now returns 409 `version_conflict` when `If-Match` is stale, like the other writes, instead of 200.
 - Vendor names and aliases are compared with Unicode case folding and NFC normalization (so "ΟΔΟΣ" and "οδος", or a composed and a decomposed "é", clash), the same key as subgroups, instead of plain lower-casing. Vendor search (`GET /vendors?q=`) folds the same way, so "ss" finds "ß".
+- `PUT /batches/{id}/assignments`, `PUT /vendors/{id}`, `PUT /admin/role-mappings/{id}` and `PUT /reference-rates/{currency}` that change nothing (assignments in any order, a vendor after normalization, a rate equal as a decimal) now return the stored document with 200 and the same `ETag`, without a write, audit event or rate recompute, like the other writes; a stale `If-Match` is still 409 `version_conflict`.
 
 [Unreleased]: https://github.com/team6083/procurement-hub/commits/main
