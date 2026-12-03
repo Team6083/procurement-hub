@@ -112,7 +112,20 @@ func validName(n string) error {
 	return nil
 }
 
-func (s *Teams) List(ctx context.Context) ([]domain.Team, error) { return s.st.ListTeams(ctx) }
+// List returns the teams the actor may see; teams with members visibility are left out for others.
+func (s *Teams) List(ctx context.Context, actor authz.Actor) ([]domain.Team, error) {
+	all, err := s.st.ListTeams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Team, 0, len(all))
+	for _, t := range all {
+		if actor.CanSeeTeam(t.ID, t.Visibility) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
 
 func (s *Teams) GetBySlug(ctx context.Context, slug string) (*domain.Team, error) {
 	t, err := s.st.GetTeamBySlug(ctx, slug)
@@ -371,7 +384,14 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-func (s *Teams) GetByID(ctx context.Context, id bson.ObjectID) (*domain.Team, error) {
+// GetByID returns the team, or ErrNotFound when the actor may not see it.
+func (s *Teams) GetByID(ctx context.Context, actor authz.Actor, id bson.ObjectID) (*domain.Team, error) {
 	t, err := s.st.GetTeam(ctx, id)
-	return t, mapStore(err)
+	if err != nil {
+		return nil, mapStore(err)
+	}
+	if !actor.CanSeeTeam(t.ID, t.Visibility) {
+		return nil, ErrNotFound
+	}
+	return t, nil
 }

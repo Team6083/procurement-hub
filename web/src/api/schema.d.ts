@@ -184,8 +184,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List all teams (names are visible to every authenticated user)
-         * @description Returns every team as a summary. Not paginated: the response is `{items}` only.
+         * List the teams the caller can see
+         * @description Returns a summary of every team with `public` visibility, plus the teams the caller is a member of; system admins, purchasers and receivers get every team. Teams with `members` visibility are left out for everyone else. Not paginated: the response is `{items}` only.
          */
         get: operations["listTeams"];
         put?: never;
@@ -215,7 +215,8 @@ export interface paths {
          * @description The response shape depends on the caller. System admins and members of the team receive the full
          *     `Team` (with an `ETag` header, the only place the version is exposed besides the `version` field).
          *     All other authenticated users receive a `TeamSummary` without an `ETag` header. Distinguish the
-         *     two by the presence of `version` (only `Team` has it).
+         *     two by the presence of `version` (only `Team` has it). A team with `members` visibility is
+         *     `404` for callers who are not its members, system admins, purchasers or receivers.
          */
         get: operations["getTeam"];
         put?: never;
@@ -505,7 +506,7 @@ export interface paths {
          *     collecting, a future `deadline`; it returns 409 `invalid_transition` for a withdrawn proposal (use `restore_proposal`);
          *     `confirm_review` needs every item approved or rejected (422 `items_undecided`) and derives the status
          *     (`purchaseOutside` completes the batch); `unconfirm_review` needs `reason` and is blocked (409
-         *     `blocked_by_dependency`) while an item has a placed line or the unpurchasable mark; it removes draft vendor order
+         *     `blocked_by_dependency`) while an item has a placed line, the unpurchasable mark or the external mark; it removes draft vendor order
          *     lines of the batch's items. After confirmation the status is derived from item fulfillment.
          */
         post: operations["transitionBatch"];
@@ -540,7 +541,7 @@ export interface paths {
          *     none; no channel message). `relatedItemId` (optional, create only) must be an item of the same batch (400 `invalid_request`).
          *     Other batch statuses fail with 422 `batch_not_collecting`; non-members get 403; archived teams 422 `team_archived`.
          *     If `subgroupId` is empty the caller's default subgroup is used when active. Field errors are 400 `invalid_request`
-         *     (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required),
+         *     (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required unless the caller is a team admin, who may leave it empty),
          *     estimatedUnitPrice (non-negative, supported currency, and at most the currency's minor-unit fractional digits:
          *     ISO 4217, or the server's BASE_CURRENCY_DECIMALS for the base currency if set), productUrl (http/https), subgroupId (active subgroup).
          *     `autoFilledFields` and `lookupProvider` record product-lookup provenance and are only honoured on create.
@@ -725,6 +726,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/items/{id}/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an approved item as handled outside the system (purchasers)
+         * @description Requires a non-blank `reason`. The item must be `approved` in a review-confirmed batch that is not purchased outside
+         *     (409 `invalid_transition`). Rejected with 422 `item_has_order_lines` while it has draft or placed vendor order lines
+         *     (remove them first), `item_marked_unpurchasable` (undo that mark first) or `item_already_external`. The item leaves the
+         *     purchasing queue and its fulfillment becomes `external`; it cannot be added to a vendor order. The batch status is
+         *     re-derived in the same transaction. System admins have no implicit purchaser role (403).
+         */
+        post: operations["markItemExternal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{id}/external/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove the handled-outside mark (purchasers)
+         * @description Requires `reason`. 422 `item_not_external` when the item has no mark. Restores the remaining quantity to the queue.
+         */
+        post: operations["undoItemExternal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items/{id}/review/undo": {
         parameters: {
             query?: never;
@@ -877,7 +926,7 @@ export interface paths {
         /**
          * Create a draft vendor order, optionally with one line per item (purchasers)
          * @description The currency defaults to the vendor's default currency. Each item must be approved in a review-confirmed batch that is not purchased
-         *     outside and not marked unpurchasable (422 `item_not_purchasable`); the line quantity defaults to the item's remaining quantity.
+         *     outside and not marked unpurchasable or external (422 `item_not_purchasable`); the line quantity defaults to the item's remaining quantity.
          *     Takes no `If-Match`.
          */
         post: operations["createVendorOrder"];
@@ -1904,6 +1953,12 @@ export interface components {
                 at: string;
                 reason: string;
             } | null;
+            external: {
+                by: string;
+                /** Format: date-time */
+                at: string;
+                reason: string;
+            } | null;
             fulfillment: components["schemas"]["Fulfillment"] | null;
             plannedQuantity: number;
             toPurchaseQuantity: number;
@@ -1933,6 +1988,7 @@ export interface components {
             quantity: number;
             estimatedUnitPrice: components["schemas"]["Money"];
             priority: number;
+            /** @description Required (non-blank) unless the caller is a team admin, who may send an empty string. */
             purpose: string;
             notes?: string;
             /** @description http or https URL. */
@@ -2457,7 +2513,7 @@ export interface components {
          *     with_checkout cost entries that block a currency change (`entryNo` is the 1-based position among the non-voided cost entries, as in `Incomplete`).
          * @enum {string}
          */
-        ErrorCode: "invalid_request" | "invalid_if_match" | "unauthenticated" | "forbidden" | "missing_role" | "not_found" | "version_conflict" | "invalid_transition" | "payload_too_large" | "if_match_required" | "internal_error" | "upstream_unavailable" | "team_slug_taken" | "team_archived" | "subgroup_name_conflict" | "member_no_role_source" | "member_managed_by_sso" | "role_mapping_managed" | "batch_not_collecting" | "batch_not_reviewing" | "batch_closed" | "batch_item_limit" | "assignments_incomplete" | "deadline_required" | "deadline_not_in_future" | "no_pending_items" | "reason_required" | "item_not_editable" | "item_not_deletable" | "item_not_edited" | "item_not_reviewable" | "blocked_by_dependency" | "vendor_name_taken" | "items_undecided" | "line_quantity_exceeded" | "shared_cost_allocation_invalid" | "item_not_purchasable" | "item_already_on_order" | "order_not_draft" | "order_locked" | "line_locked" | "unit_price_required" | "order_has_no_lines" | "line_missing_price" | "order_not_placed" | "cost_entry_voided" | "line_not_closable" | "line_not_matchable" | "lookup_not_found" | "lookup_disabled" | "upstream_timeout" | "rate_limited" | "currency_change_blocked";
+        ErrorCode: "invalid_request" | "invalid_if_match" | "unauthenticated" | "forbidden" | "missing_role" | "not_found" | "version_conflict" | "invalid_transition" | "payload_too_large" | "if_match_required" | "internal_error" | "upstream_unavailable" | "team_slug_taken" | "team_archived" | "subgroup_name_conflict" | "member_no_role_source" | "member_managed_by_sso" | "role_mapping_managed" | "batch_not_collecting" | "batch_not_reviewing" | "batch_closed" | "batch_item_limit" | "assignments_incomplete" | "deadline_required" | "deadline_not_in_future" | "no_pending_items" | "reason_required" | "item_not_editable" | "item_not_deletable" | "item_not_edited" | "item_not_reviewable" | "blocked_by_dependency" | "vendor_name_taken" | "items_undecided" | "line_quantity_exceeded" | "shared_cost_allocation_invalid" | "item_not_purchasable" | "item_has_order_lines" | "item_marked_unpurchasable" | "item_already_external" | "item_not_external" | "item_already_on_order" | "order_not_draft" | "order_locked" | "line_locked" | "unit_price_required" | "order_has_no_lines" | "line_missing_price" | "order_not_placed" | "cost_entry_voided" | "line_not_closable" | "line_not_matchable" | "lookup_not_found" | "lookup_disabled" | "upstream_timeout" | "rate_limited" | "currency_change_blocked";
         VoidInfo: {
             reason: string;
             by: string;
@@ -2771,7 +2827,7 @@ export interface components {
          *     `batch_not_reviewing`, `batch_closed`, `assignments_incomplete`, `deadline_required`, `deadline_not_in_future`,
          *     `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
          *     `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
-         *     `item_not_purchasable`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
+         *     `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
          *     `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`.
          *     (`invalid_transition` and `subgroup_name_conflict` are business rules too but are returned as HTTP 409.)
          */
@@ -4280,6 +4336,110 @@ export interface operations {
         };
     };
     undoItemUnpurchasable: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Current resource version, as received in `ETag` (`"3"`, `W/"3"` or `3` are accepted).
+                 *     Missing header yields 428 `if_match_required`; a non-numeric or < 1 value yields 400 `invalid_if_match`;
+                 *     a stale version yields 409 `version_conflict`. (The handlers never return 412.)
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnpurchasableRequest"];
+            };
+        };
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`, `invalid_transition` or `blocked_by_dependency`. */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["XRequestID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            428: components["responses"]["IfMatchRequired"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    markItemExternal: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Current resource version, as received in `ETag` (`"3"`, `W/"3"` or `3` are accepted).
+                 *     Missing header yields 428 `if_match_required`; a non-numeric or < 1 value yields 400 `invalid_if_match`;
+                 *     a stale version yields 409 `version_conflict`. (The handlers never return 412.)
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnpurchasableRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated item */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict` or `invalid_transition`. */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["XRequestID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            428: components["responses"]["IfMatchRequired"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    undoItemExternal: {
         parameters: {
             query?: never;
             header: {

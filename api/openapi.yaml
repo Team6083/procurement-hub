@@ -282,8 +282,8 @@ paths:
   /teams:
     get:
       operationId: listTeams
-      summary: List all teams (names are visible to every authenticated user)
-      description: "Returns every team as a summary. Not paginated: the response is `{items}` only."
+      summary: List the teams the caller can see
+      description: "Returns a summary of every team with `public` visibility, plus the teams the caller is a member of; system admins, purchasers and receivers get every team. Teams with `members` visibility are left out for everyone else. Not paginated: the response is `{items}` only."
       responses:
         "200":
           description: OK
@@ -326,7 +326,8 @@ paths:
         The response shape depends on the caller. System admins and members of the team receive the full
         `Team` (with an `ETag` header, the only place the version is exposed besides the `version` field).
         All other authenticated users receive a `TeamSummary` without an `ETag` header. Distinguish the
-        two by the presence of `version` (only `Team` has it).
+        two by the presence of `version` (only `Team` has it). A team with `members` visibility is
+        `404` for callers who are not its members, system admins, purchasers or receivers.
       responses:
         "200":
           description: Full team or summary
@@ -790,7 +791,7 @@ paths:
         collecting, a future `deadline`; it returns 409 `invalid_transition` for a withdrawn proposal (use `restore_proposal`);
         `confirm_review` needs every item approved or rejected (422 `items_undecided`) and derives the status
         (`purchaseOutside` completes the batch); `unconfirm_review` needs `reason` and is blocked (409
-        `blocked_by_dependency`) while an item has a placed line or the unpurchasable mark; it removes draft vendor order
+        `blocked_by_dependency`) while an item has a placed line, the unpurchasable mark or the external mark; it removes draft vendor order
         lines of the batch's items. After confirmation the status is derived from item fulfillment.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -852,7 +853,7 @@ paths:
         none; no channel message). `relatedItemId` (optional, create only) must be an item of the same batch (400 `invalid_request`).
         Other batch statuses fail with 422 `batch_not_collecting`; non-members get 403; archived teams 422 `team_archived`.
         If `subgroupId` is empty the caller's default subgroup is used when active. Field errors are 400 `invalid_request`
-        (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required),
+        (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required unless the caller is a team admin, who may leave it empty),
         estimatedUnitPrice (non-negative, supported currency, and at most the currency's minor-unit fractional digits:
         ISO 4217, or the server's BASE_CURRENCY_DECIMALS for the base currency if set), productUrl (http/https), subgroupId (active subgroup).
         `autoFilledFields` and `lookupProvider` record product-lookup provenance and are only honoured on create.
@@ -1140,6 +1141,85 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /items/{id}/external:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    post:
+      operationId: markItemExternal
+      summary: Mark an approved item as handled outside the system (purchasers)
+      description: |
+        Requires a non-blank `reason`. The item must be `approved` in a review-confirmed batch that is not purchased outside
+        (409 `invalid_transition`). Rejected with 422 `item_has_order_lines` while it has draft or placed vendor order lines
+        (remove them first), `item_marked_unpurchasable` (undo that mark first) or `item_already_external`. The item leaves the
+        purchasing queue and its fulfillment becomes `external`; it cannot be added to a vendor order. The batch status is
+        re-derived in the same transaction. System admins have no implicit purchaser role (403).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnpurchasableRequest" }
+      responses:
+        "200":
+          description: Updated item
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`version_conflict` or `invalid_transition`."
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /items/{id}/external/undo:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    post:
+      operationId: undoItemExternal
+      summary: Remove the handled-outside mark (purchasers)
+      description: Requires `reason`. 422 `item_not_external` when the item has no mark. Restores the remaining quantity to the queue.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnpurchasableRequest" }
+      responses:
+        "200":
+          description: Item
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`version_conflict`, `invalid_transition` or `blocked_by_dependency`."
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /items/{id}/review/undo:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -1328,7 +1408,7 @@ paths:
       summary: "Create a draft vendor order, optionally with one line per item (purchasers)"
       description: |
         The currency defaults to the vendor's default currency. Each item must be approved in a review-confirmed batch that is not purchased
-        outside and not marked unpurchasable (422 `item_not_purchasable`); the line quantity defaults to the item's remaining quantity.
+        outside and not marked unpurchasable or external (422 `item_not_purchasable`); the line quantity defaults to the item's remaining quantity.
         Takes no `If-Match`.
       requestBody:
         required: true
@@ -2314,7 +2394,7 @@ components:
         `batch_not_reviewing`, `batch_closed`, `assignments_incomplete`, `deadline_required`, `deadline_not_in_future`,
         `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
         `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
-        `item_not_purchasable`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
+        `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
         `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`.
         (`invalid_transition` and `subgroup_name_conflict` are business rules too but are returned as HTTP 409.)
       headers:
@@ -2756,7 +2836,7 @@ components:
         autoFilledFields: { type: array, items: { type: string } }
     Item:
       type: object
-      required: [id, teamId, batchId, seqNo, requesterId, subgroupId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, notes, productUrl, status, review, firstReviewedAt, relatedItemId, resubmitNote, lookup, unpurchasable, fulfillment, plannedQuantity, toPurchaseQuantity, orderedQuantity, receivedQuantity, costBase, customFields, createdAt, updatedAt, version]
+      required: [id, teamId, batchId, seqNo, requesterId, subgroupId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, notes, productUrl, status, review, firstReviewedAt, relatedItemId, resubmitNote, lookup, unpurchasable, external, fulfillment, plannedQuantity, toPurchaseQuantity, orderedQuantity, receivedQuantity, costBase, customFields, createdAt, updatedAt, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -2791,6 +2871,15 @@ components:
                 at: { type: string, format: date-time }
                 reason: { type: string }
             - { type: "null" }
+        external:
+          oneOf:
+            - type: object
+              required: [by, at, reason]
+              properties:
+                by: { type: string }
+                at: { type: string, format: date-time }
+                reason: { type: string }
+            - { type: "null" }
         fulfillment: { oneOf: [{ $ref: "#/components/schemas/Fulfillment" }, { type: "null" }] }
         plannedQuantity: { type: integer }
         toPurchaseQuantity: { type: integer }
@@ -2814,7 +2903,7 @@ components:
         quantity: { type: integer, minimum: 1 }
         estimatedUnitPrice: { $ref: "#/components/schemas/Money" }
         priority: { type: integer, minimum: 1, maximum: 5 }
-        purpose: { type: string }
+        purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string." }
         notes: { type: string }
         productUrl: { type: string, description: http or https URL. }
         autoFilledFields: { type: array, items: { type: string } }
@@ -3381,6 +3470,10 @@ components:
         - line_quantity_exceeded
         - shared_cost_allocation_invalid
         - item_not_purchasable
+        - item_has_order_lines
+        - item_marked_unpurchasable
+        - item_already_external
+        - item_not_external
         - item_already_on_order
         - order_not_draft
         - order_locked

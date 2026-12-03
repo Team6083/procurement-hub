@@ -4,7 +4,7 @@ import { EmptyState, FilterBar, SelectionBar, type RowAction } from '@team6083/u
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuBan, LuCheck, LuCopy, LuPackageOpen, LuPencil, LuPlus, LuRotateCcw, LuSearchX, LuTrash2, LuUndo2, LuX } from 'react-icons/lu';
-import { useDeleteItem, useItemAction, useReview } from '../../api/batches';
+import { useDeleteItem, useItemAction, usePutItem, useReview } from '../../api/batches';
 import { useReferenceRates } from '../../api/vendors';
 import type { Batch, Item, Team } from '../../api/types';
 import { ErrorAlert } from '../../components/ErrorAlert';
@@ -14,10 +14,11 @@ import { EstimateSummary, useEstimateText } from './EstimateSummary';
 import { ResubmitDialog } from './ResubmitDialog';
 import { ItemFormModal } from './ItemFormModal';
 import { ItemsTable } from './ItemsTable';
+import { itemToForm, toItemRequest } from './itemForm';
 import { TO_PURCHASE, countsTowardEstimate, filterItems, type ItemFilters } from './filters';
 import { ReviewBar } from './ReviewBar';
 import {
-  canAddItem, canAddRelatedItem, canCopyItem, canDeleteItem, canForceReject, canMarkUnpurchasable, canModifyItem, canReview, canUndoReview, canUndoUnpurchasable,
+  canAdmin, canAddItem, canAddRelatedItem, canCopyItem, canDeleteItem, canForceReject, canMarkExternal, canMarkUnpurchasable, canModifyItem, canReview, canUndoExternal, canUndoReview, canUndoUnpurchasable,
   inPurchasing, isMember, showResubmit, type Caller,
 } from './rules';
 
@@ -56,15 +57,17 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   const [withdrawing, setWithdrawing] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState<Item | null>(null);
   const [unbuyable, setUnbuyable] = useState<Item | null>(null);
+  const [externalizing, setExternalizing] = useState<Item | null>(null);
   const [forcing, setForcing] = useState<Item | null>(null);
   const [deciding, setDeciding] = useState<{ item: Item; decision: 'return' | 'reject' } | null>(null);
   const review = useReview(batch.id);
-  const [undoing, setUndoing] = useState<{ item: Item; what: 'review' | 'unpurchasable' } | null>(null);
+  const [undoing, setUndoing] = useState<{ item: Item; what: 'review' | 'unpurchasable' | 'external' } | null>(null);
   const [copyFrom, setCopyFrom] = useState<Item | null>(null);
   const [relatedTo, setRelatedTo] = useState<Item | null>(null);
   const [resubmitting, setResubmitting] = useState<Item | null>(null);
   const action = useItemAction();
   const remove = useDeleteItem();
+  const putItem = usePutItem();
   const internal = isMember(caller) || caller.isSystemAdmin;
 
   const visible = useMemo(() => {
@@ -113,6 +116,12 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
     if (canUndoUnpurchasable(it, batch, caller)) {
       out.push({ value: 'unpurchasable-undo', icon: <LuUndo2 />, label: t('item.unpurchasableUndo'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'unpurchasable' }); } });
     }
+    if (canMarkExternal(it, batch, caller)) {
+      out.push({ value: 'external', icon: <LuCheck />, label: t('item.external'), onSelect: () => { action.reset(); setExternalizing(it); } });
+    }
+    if (canUndoExternal(it, batch, caller)) {
+      out.push({ value: 'external-undo', icon: <LuUndo2 />, label: t('item.externalUndo'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'external' }); } });
+    }
     if (canUndoReview(it, batch, caller)) {
       out.push({ value: 'review-undo', icon: <LuUndo2 />, label: t('item.undoReview'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'review' }); } });
     }
@@ -132,6 +141,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   };
   const anyActions = items.some((i) => rowActions(i).length > 0);
 
+  const undoLabel = undoing?.what === 'review' ? t('item.undoReview') : undoing?.what === 'external' ? t('item.externalUndo') : t('item.unpurchasableUndo');
   return (
     <Stack gap="4">
       <FilterBar
@@ -162,7 +172,10 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       {internal && batch.status === 'reviewing' && !canReview(batch, caller) && <Text color="fg.muted">{t('review.readOnly')}</Text>}
 
       <ErrorAlert error={!deciding && review.variables?.decisions[0]?.decision === 'approve' ? review.error : null} />
+      <ErrorAlert error={putItem.error} />
       <ItemsTable
+        canEditQuantity={(it) => canModifyItem(it, batch, caller)}
+        onQuantityChange={(item, quantity, onFail) => { putItem.reset(); putItem.mutate({ item, body: toItemRequest({ ...itemToForm(item), quantity: String(quantity) }) }, { onError: onFail }); }}
         items={visible}
         reviewAsIcon={inPurchasing(batch)}
         team={team}
@@ -187,7 +200,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         {internal && batch.status === 'reviewing' && <ReviewBar batch={batch} caller={caller} selected={decidable} onDone={clearSelection} />}
       </SelectionBar>
 
-      <ItemFormModal open={editing !== null} onClose={() => { setEditing(null); setCopyFrom(null); setRelatedTo(null); }} batch={batch} team={team} defaultSubgroupId={defaultSubgroupId} item={editing && editing !== 'new' ? editing : undefined} resubmittable={editing !== null && editing !== 'new' && showResubmit(editing, batch, caller)} prefill={editing === 'new' ? copyFrom ?? undefined : undefined} relatedTo={editing === 'new' ? relatedTo ?? undefined : undefined} />
+      <ItemFormModal purposeOptional={canAdmin(caller)} open={editing !== null} onClose={() => { setEditing(null); setCopyFrom(null); setRelatedTo(null); }} batch={batch} team={team} defaultSubgroupId={defaultSubgroupId} item={editing && editing !== 'new' ? editing : undefined} resubmittable={editing !== null && editing !== 'new' && showResubmit(editing, batch, caller)} prefill={editing === 'new' ? copyFrom ?? undefined : undefined} relatedTo={editing === 'new' ? relatedTo ?? undefined : undefined} />
       <ResubmitDialog item={resubmitting} loading={action.isPending} error={resubmitting ? action.error : null} onClose={() => setResubmitting(null)}
         onConfirm={(note) => resubmitting && action.mutate({ item: resubmitting, action: 'resubmit', note }, { onSuccess: () => setResubmitting(null) })} />
       <ReasonModal
@@ -238,13 +251,24 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       />
       <ReasonModal reasonLabel={t('common:undo.reason')}
         open={!!undoing}
-        title={undoing?.what === 'review' ? t('item.undoReview') : t('item.unpurchasableUndo')}
-        body={undoing?.what === 'review' ? t('item.undoReviewHelp', { name: undoing.item.name }) : t('item.unpurchasableUndoHelp', { name: undoing?.item.name })}
-        confirmLabel={undoing?.what === 'review' ? t('item.undoReview') : t('item.unpurchasableUndo')}
+        title={undoLabel}
+        body={undoing?.what === 'review' ? t('item.undoReviewHelp', { name: undoing.item.name }) : t(undoing?.what === 'external' ? 'item.externalUndoHelp' : 'item.unpurchasableUndoHelp', { name: undoing?.item.name })}
+        confirmLabel={undoLabel}
         loading={action.isPending}
         error={undoing ? action.error : null}
         onClose={() => setUndoing(null)}
-        onConfirm={(reason) => undoing && action.mutate({ item: undoing.item, action: undoing.what === 'review' ? 'review/undo' : 'unpurchasable/undo', reason }, { onSuccess: () => setUndoing(null) })}
+        onConfirm={(reason) => undoing && action.mutate({ item: undoing.item, action: undoing.what === 'review' ? 'review/undo' : `${undoing.what}/undo`, reason }, { onSuccess: () => setUndoing(null) })}
+      />
+      <ReasonModal
+        open={!!externalizing}
+        title={t('item.external')}
+        body={t('item.externalHelp', { name: externalizing?.name })}
+        reasonLabel={t('item.externalReasonLabel')}
+        confirmLabel={t('item.external')}
+        loading={action.isPending}
+        error={externalizing ? action.error : null}
+        onClose={() => setExternalizing(null)}
+        onConfirm={(reason) => externalizing && action.mutate({ item: externalizing, action: 'external', reason }, { onSuccess: () => setExternalizing(null) })}
       />
       <ReasonModal
         open={!!unbuyable}

@@ -91,8 +91,12 @@ func (s *Items) resolveVendor(ctx context.Context, in *ItemInput) error {
 	return nil
 }
 
-func (s *Items) validate(in ItemInput, t *domain.Team) error {
-	if errs := domain.ValidateItemFields(in.fields(), s.batches.supported, s.batches.cur); len(errs) > 0 {
+func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor) error {
+	errs := domain.ValidateItemFields(in.fields(), s.batches.supported, s.batches.cur)
+	if in.Purpose == "" && !actor.CanAdminTeam(t.ID) {
+		errs["purpose"] = "required"
+	}
+	if len(errs) > 0 {
 		return &ValidationError{Fields: errs}
 	}
 	if in.SubgroupID != "" {
@@ -249,7 +253,7 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 			}
 		}
 	}
-	if err := s.validate(in, t); err != nil {
+	if err := s.validate(in, t, actor); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
@@ -390,7 +394,7 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		return nil, ErrForbidden
 	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
-	if err := s.validate(in, t); err != nil {
+	if err := s.validate(in, t, actor); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
@@ -931,6 +935,86 @@ func (s *Items) setUnpurchasable(ctx context.Context, actor authz.Actor, b *doma
 		}
 		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, out, action, reason,
 			domain.AuditChange{Field: "unpurchasable", From: it.Unpurchasable != nil, To: mark}))
+	})
+	return out, err
+}
+
+// MarkExternal marks an approved item as handled outside the system: it leaves the purchasing queue and counts as done.
+func (s *Items) MarkExternal(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, reason string) (*domain.Item, error) {
+	it, b, err := s.purchasingGate(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return nil, Invalid("reason", "required")
+	}
+	return s.setExternal(ctx, actor, b, it, version, reason, true)
+}
+
+// UndoExternal removes the handled-outside mark.
+func (s *Items) UndoExternal(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, reason string) (*domain.Item, error) {
+	it, b, err := s.purchasingGate(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return nil, Invalid("reason", "required")
+	}
+	if it.External == nil {
+		return nil, Rule("item_not_external", "The item is not marked as handled outside the system.")
+	}
+	return s.setExternal(ctx, actor, b, it, version, reason, false)
+}
+
+func (s *Items) setExternal(ctx context.Context, actor authz.Actor, b *domain.Batch, it *domain.Item, version int64, reason string, mark bool) (*domain.Item, error) {
+	var out *domain.Item
+	err := s.st.WithTx(ctx, func(ctx context.Context) error {
+		if mark {
+			if it.External != nil {
+				return Rule("item_already_external", "The item is already marked as handled outside the system.")
+			}
+			if it.Unpurchasable != nil {
+				return Rule("item_marked_unpurchasable", "The item is marked unpurchasable; undo that mark first.")
+			}
+			lines, err := s.batches.linesOf(ctx, it.ID)
+			if err != nil {
+				return err
+			}
+			if len(lines) > 0 {
+				return Rule("item_has_order_lines", "The item has vendor order lines; remove them first.")
+			}
+		}
+		var val any
+		if mark {
+			val = domain.ExternalMark{By: actor.UserID, At: s.batches.now(), Reason: reason}
+		}
+		ni, err := s.st.UpdateItem(ctx, it.ID, version, bson.D{{Key: "external", Value: val}})
+		if err != nil {
+			return mapStore(err)
+		}
+		if err := s.batches.refreshItem(ctx, b, ni); err != nil {
+			return err
+		}
+		if out, err = s.st.GetItem(ctx, it.ID); err != nil {
+			return mapStore(err)
+		}
+		if err := s.st.BumpBatch(ctx, b.ID); err != nil {
+			return err
+		}
+		if err := s.batches.DeriveStatus(ctx, b.ID); err != nil {
+			return err
+		}
+		action := "item.external"
+		if !mark {
+			action = "item.external_undone"
+		}
+		if err := s.st.Emit(ctx, store.EventRecord{Type: "item.external", Actor: actor.UserID.Hex(), TeamID: b.TeamID, BatchID: b.ID, ObjectID: it.ID.Hex(), Undone: !mark}); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, out, action, reason,
+			domain.AuditChange{Field: "external", From: it.External != nil, To: mark}))
 	})
 	return out, err
 }

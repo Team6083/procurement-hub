@@ -2,7 +2,7 @@ import { Badge, Button, Dialog, HStack, Link, Stack, Text } from '@chakra-ui/rea
 import { DataTable, EmptyState, SelectionBar, type DataColumn, type RowAction } from '@team6083/ui';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBan, LuShoppingCart } from 'react-icons/lu';
+import { LuBan, LuCheck, LuShoppingCart } from 'react-icons/lu';
 import type { QueueGroup, QueueItem } from '../api/types';
 import { useItemAction } from '../api/batches';
 import { useQueue } from '../api/vendorOrders';
@@ -37,6 +37,7 @@ export function PurchasingPage() {
   const [sending, setSending] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
   const [marking, setMarking] = useState<QueueItem | null>(null);
+  const [externalizing, setExternalizing] = useState<QueueItem | null>(null);
   const unbuy = useItemAction();
 
   const groups = useMemo(() => queue.data ?? [], [queue.data]);
@@ -77,11 +78,18 @@ export function PurchasingPage() {
       cell: (i) => formatMoney(format(lineTotal({ quantity: i.toPurchaseQuantity, estimatedUnitPrice: i.estimatedUnitPrice })), i.estimatedUnitPrice.currency, i18n.language),
     },
   ];
-  const rowActions = (i: QueueItem): RowAction[] => [{
-    value: 'unbuy', icon: <LuBan />, danger: true,
-    label: skipsRemaining(i) ? t('queue.skipRemaining') : t('queue.unpurchasable'),
-    onSelect: () => { unbuy.reset(); setMarking(i); },
-  }];
+  const rowActions = (i: QueueItem): RowAction[] => {
+    const out: RowAction[] = [{
+      value: 'unbuy', icon: <LuBan />, danger: true,
+      label: skipsRemaining(i) ? t('queue.skipRemaining') : t('queue.unpurchasable'),
+      onSelect: () => { unbuy.reset(); setMarking(i); },
+    }];
+    // The backend refuses the mark while the item has order lines.
+    if (i.plannedQuantity === 0) {
+      out.push({ value: 'external', icon: <LuCheck />, label: t('queue.external'), onSelect: () => { unbuy.reset(); setExternalizing(i); } });
+    }
+    return out;
+  };
 
   return (
     <Stack gap="4">
@@ -126,6 +134,12 @@ export function PurchasingPage() {
         body={marking && t('queue.unpurchasableHelp', { name: marking.name })} reasonLabel={t('queue.reason')} confirmLabel={marking && skipsRemaining(marking) ? t('queue.skipRemaining') : t('queue.unpurchasable')}
         loading={unbuy.isPending} error={unbuy.error} onClose={() => setMarking(null)}
         onConfirm={(reason) => marking && unbuy.mutate({ item: marking, action: 'unpurchasable', reason }, { onSuccess: () => setMarking(null) })}
+      />
+      <ReasonModal
+        open={!!externalizing} title={t('queue.external')} body={externalizing && t('queue.externalHelp', { name: externalizing.name })}
+        reasonLabel={t('queue.reason')} confirmLabel={t('queue.external')}
+        loading={unbuy.isPending} error={externalizing ? unbuy.error : null} onClose={() => setExternalizing(null)}
+        onConfirm={(reason) => externalizing && unbuy.mutate({ item: externalizing, action: 'external', reason }, { onSuccess: () => setExternalizing(null) })}
       />
     </Stack>
   );

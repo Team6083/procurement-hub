@@ -62,6 +62,10 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 	if fields["quantity"] == nil || fields["estimatedUnitPrice"] == nil {
 		t.Errorf("field errors = %v", fields)
 	}
+	// Purpose is required for members; team admins may leave it empty.
+	np := itemBody("nopurpose")
+	np["purpose"] = ""
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: np}).expect(400, "invalid_request")
 	jp := itemBody("yen")
 	jp["estimatedUnitPrice"] = map[string]any{"amount": "100.5", "currency": "JPY"}
 	w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: jp}).expect(400, "invalid_request")
@@ -78,6 +82,10 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 	// System admins may edit any pending item while collecting, though they are not members.
 	got = w.do(t, call{token: w.root, method: "PUT", path: ip, ifMatch: got.ETag(), body: itemBody("a by sysadmin")}).expect(200)
 	w.do(t, call{token: w.appr, method: "PUT", path: ip, ifMatch: got.ETag(), body: edit}).expect(403, "forbidden")
+	got = w.do(t, call{token: w.adm, method: "PUT", path: ip, ifMatch: got.ETag(), body: np}).expect(200) // a team admin may leave the purpose empty
+	if got.String("purpose") != "" {
+		t.Errorf("purpose = %q", got.String("purpose"))
+	}
 
 	// Close collection -> reviewing; adding is no longer possible (except related items, spec §10.2).
 	batch := w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: w.do(t, call{token: w.adm, method: "GET", path: bp}).ETag(), body: map[string]any{"action": "close"}}).expect(200)
@@ -190,6 +198,19 @@ func TestHTTPVisibility(t *testing.T) {
 	cur := w.do(t, call{token: w.adm, method: "GET", path: w.path("/teams/{}", w.teamID)}).expect(200)
 	w.do(t, call{token: w.adm, method: "PATCH", path: w.path("/teams/{}", w.teamID), ifMatch: cur.ETag(), body: map[string]any{"visibility": "members"}}).expect(200)
 
+	// The team itself is hidden from non-members too.
+	teamIn := func(token string) bool {
+		for _, it := range w.do(t, call{token: token, method: "GET", path: "/api/v1/teams"}).expect(200).Items() {
+			if it.(map[string]any)["id"] == w.teamID {
+				return true
+			}
+		}
+		return false
+	}
+	if teamIn(w.outsider) || !teamIn(w.mem) || !teamIn(w.adm) {
+		t.Error("members-only team must be listed for members and admins, not for the outsider")
+	}
+	w.do(t, call{token: w.outsider, method: "GET", path: w.path("/teams/{}", w.teamID)}).expect(404, "not_found")
 	w.do(t, call{token: w.outsider, method: "GET", path: bp}).expect(404, "not_found")
 	w.do(t, call{token: w.outsider, method: "GET", path: bp + "/items"}).expect(404, "not_found")
 	w.do(t, call{token: w.outsider, method: "GET", path: "/api/v1/audit?objectType=batch&objectId=" + id}).expect(404, "not_found")

@@ -173,6 +173,15 @@ export function canUndoUnpurchasable(it: Pick<Item, 'status' | 'unpurchasable'>,
   return !c.archived && c.isPurchaser && inPurchasing(b) && it.status === 'approved' && !!it.unpurchasable;
 }
 
+/** Mirrors backend MarkExternal: purchasers only, approved item of a review-confirmed batch, nothing ordered, no other mark. */
+export function canMarkExternal(it: Pick<Item, 'status' | 'unpurchasable' | 'external' | 'plannedQuantity'>, b: Pick<Batch, 'reviewConfirmation'>, c: Caller): boolean {
+  return !c.archived && c.isPurchaser && inPurchasing(b) && it.status === 'approved' && !it.unpurchasable && !it.external && it.plannedQuantity === 0;
+}
+
+export function canUndoExternal(it: Pick<Item, 'status' | 'external'>, b: Pick<Batch, 'reviewConfirmation'>, c: Caller): boolean {
+  return !c.archived && c.isPurchaser && inPurchasing(b) && it.status === 'approved' && !!it.external;
+}
+
 /** Undo a review decision: the reviewer who made it, or a team admin, before the review is confirmed. */
 export function canUndoReview(it: Pick<Item, 'status' | 'review'>, b: Pick<Batch, 'status'>, c: Caller): boolean {
   if (c.archived || b.status !== 'reviewing' || !it.review) return false;

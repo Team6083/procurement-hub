@@ -29,6 +29,14 @@ func (a Actor) IsTeamAdmin(team bson.ObjectID) bool { return a.TeamRole(team) ==
 // CanAdminTeam: team admins and system admins.
 func (a Actor) CanAdminTeam(team bson.ObjectID) bool { return a.IsSystemAdmin || a.IsTeamAdmin(team) }
 
+// CanSeeTeam: a team with members visibility is hidden (listed nowhere, 404 on read) from everyone
+// except its members, system admins and purchasers/receivers, who need team names for the order
+// lines and approved items they read across teams. This rule deliberately differs from spec §8.2
+// (all signed-in users see team names) until the spec is updated.
+func (a Actor) CanSeeTeam(team bson.ObjectID, vis domain.Visibility) bool {
+	return vis == domain.VisibilityPublic || a.IsSystemAdmin || a.IsPurchaser || a.IsReceiver || a.IsMember(team)
+}
+
 // CanSeeTeamInternals: settings, members and channels are visible to members
 // and system admins only.
 func (a Actor) CanSeeTeamInternals(team bson.ObjectID) bool {
