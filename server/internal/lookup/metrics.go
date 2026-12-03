@@ -17,6 +17,10 @@ const (
 	ReasonRateLimited   = "rate_limited"
 )
 
+// durationBuckets are the default buckets plus 15 s and 30 s, so lookups that
+// run into LOOKUP_TIMEOUT (default 10 s) do not all land in +Inf.
+var durationBuckets = append(append([]float64{}, prometheus.DefBuckets...), 15, 30)
+
 // Metrics are the product lookup metrics.
 type Metrics struct {
 	duration prometheus.Histogram
@@ -29,7 +33,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		duration: prometheus.NewHistogram(prometheus.HistogramOpts{
 			Name:    "procurement_hub_lookup_duration_seconds",
 			Help:    "Duration of completed product lookups through the provider (found, not found or failed).",
-			Buckets: prometheus.DefBuckets,
+			Buckets: durationBuckets,
 		}),
 		failures: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "procurement_hub_lookup_failures_total",
