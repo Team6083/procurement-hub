@@ -53,6 +53,9 @@ func TestPartfinder(t *testing.T) {
 	if _, err := serve(t, 500, `boom`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrUpstream) {
 		t.Errorf("500: %v", err)
 	}
+	if _, err := serve(t, 429, `slow down`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrRateLimited) || !errors.Is(err, ErrUpstream) {
+		t.Errorf("429 is rate limited and still an upstream error: %v", err)
+	}
 	if _, err := serve(t, 200, `{}`, time.Second).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrTimeout) {
 		t.Errorf("timeout: %v", err)
 	}

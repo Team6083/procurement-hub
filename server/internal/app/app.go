@@ -20,13 +20,14 @@ import (
 
 // Deps are the collaborators the HTTP application needs.
 type Deps struct {
-	Config       *config.Config
-	Store        *store.Store
-	Verifier     httpapi.TokenVerifier
-	RoleMappings *service.RoleMappings
-	Version      httpapi.Version
-	Metrics      *ops.HTTPMetrics // optional
-	Logger       *slog.Logger     // access log; nil means slog.Default()
+	Config        *config.Config
+	Store         *store.Store
+	Verifier      httpapi.TokenVerifier
+	RoleMappings  *service.RoleMappings
+	Version       httpapi.Version
+	Metrics       *ops.HTTPMetrics // optional
+	LookupMetrics *lookup.Metrics  // optional
+	Logger        *slog.Logger     // access log; nil means slog.Default()
 }
 
 // App holds the services background jobs share with the HTTP handlers.
@@ -73,6 +74,7 @@ func NewHandler(d Deps) (http.Handler, *App) {
 	if cfg.LookupProvider == "partfinder" {
 		provider = &lookup.Partfinder{BaseURL: cfg.PartfinderURL, DefaultCurrency: cfg.PartfinderPriceCurrency, Timeout: cfg.LookupTimeout}
 	}
+	provider = lookup.Instrument(provider, d.LookupMetrics)
 	lookups := service.NewLookups(provider, st, domain.Currencies{Base: cfg.BaseCurrency, BaseDecimals: cfg.BaseCurrencyDecimals})
 
 	r.Route("/api/v1", func(r chi.Router) {
