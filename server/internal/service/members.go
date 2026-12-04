@@ -214,8 +214,17 @@ func (s *Teams) auditManual(ctx context.Context, actor authz.Actor, teamID, user
 	return s.audit.Record(ctx, domain.AuditEvent{
 		Actor: actor.UserID.Hex(), TeamIDs: []bson.ObjectID{teamID}, ObjectType: "membership", ObjectID: userID.Hex(),
 		Action:  "membership.manual_role_set",
-		Changes: []domain.AuditChange{{Field: "manualRole", From: string(from), To: string(to)}},
+		Changes: []domain.AuditChange{{Field: "manualRole", From: roleOrNil(from), To: roleOrNil(to)}},
 	})
+}
+
+// roleOrNil is the audit value of a role: RoleNone ("no role") is recorded as
+// null, the "no value" of every membership audit event.
+func roleOrNil(r domain.Role) any {
+	if r == domain.RoleNone {
+		return nil
+	}
+	return string(r)
 }
 
 // auditDefaultSubgroup records a default subgroup change as its own event (a

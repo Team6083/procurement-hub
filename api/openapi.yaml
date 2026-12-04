@@ -3362,6 +3362,7 @@ components:
         reason: { type: string }
     AuditChange:
       type: object
+      description: One changed field. `null` in `from` or `to` means "no value" (for example no role or no default subgroup).
       required: [field, from, to]
       properties:
         field: { type: string }
