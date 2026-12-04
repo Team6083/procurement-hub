@@ -242,6 +242,38 @@ func TestHTTPVisibility(t *testing.T) {
 	w.do(t, call{token: w.outsider, method: "GET", path: bp}).expect(200)
 }
 
+// GET /batches?teamId= on a team the caller cannot see is empty like an unknown team, even when the
+// team has a public batch, which the unfiltered list still shows (#96).
+func TestHTTPHiddenTeamBatchFilter(t *testing.T) {
+	w := setup(t)
+	id, _ := w.openBatch(t, "Hidden filter round")
+	bp := w.path("/batches/{}", id)
+	cur := w.do(t, call{token: w.adm, method: "GET", path: w.path("/teams/{}", w.teamID)}).expect(200)
+	w.do(t, call{token: w.adm, method: "PATCH", path: w.path("/teams/{}", w.teamID), ifMatch: cur.ETag(), body: map[string]any{"visibility": "members"}}).expect(200)
+
+	count := func(token, query string) int {
+		return len(w.do(t, call{token: token, method: "GET", path: "/api/v1/batches" + query}).expect(200).Items())
+	}
+	filtered := "?teamId=" + w.teamID
+	if n := count(w.outsider, filtered); n != 0 {
+		t.Errorf("hidden team without a public batch: outsider sees %d", n)
+	}
+	b := w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200)
+	w.do(t, call{token: w.adm, method: "PATCH", path: bp, ifMatch: b.ETag(), body: map[string]any{"visibilityOverride": "public"}}).expect(200)
+	if n := count(w.outsider, filtered); n != 0 {
+		t.Errorf("hidden team with a public batch: outsider sees %d", n)
+	}
+	if n := count(w.outsider, "?teamId=0123456789abcdef01234567"); n != 0 {
+		t.Errorf("unknown team: outsider sees %d", n)
+	}
+	if n := count(w.outsider, ""); n != 1 {
+		t.Errorf("unfiltered list: outsider sees %d, want the public batch", n)
+	}
+	if n := count(w.mem, filtered); n != 1 {
+		t.Errorf("member with the filter sees %d", n)
+	}
+}
+
 // Team writes on a members-only team: 404 for callers who cannot see it (like a missing team), 403
 // for callers who can see it but lack the permission.
 func TestHTTPHiddenTeamWrites(t *testing.T) {

@@ -665,7 +665,13 @@ paths:
         above 100 clamp to 100; a non-numeric or < 1 `limit` yields 400 `invalid_request`. A malformed `teamId` or
         `cursor` yields 400 `invalid_request`. The cursor is opaque. `status` is passed through unvalidated (unknown values match nothing).
       parameters:
-        - { name: teamId, in: query, schema: { type: string } }
+        - name: teamId
+          in: query
+          description: |
+            Only batches of this team. A team the caller cannot see (a `members`-visibility team they are not a member of)
+            is treated like an unknown team: the page is empty, even when that team has batches with `visibilityOverride: public`.
+            Without this filter such public batches are listed.
+          schema: { type: string }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/BatchStatus" } }
         - { name: q, in: query, description: Free-text search., schema: { type: string } }
         - { $ref: "#/components/parameters/Limit" }
