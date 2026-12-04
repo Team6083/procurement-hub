@@ -27,7 +27,7 @@ x-backend: &backend
     PURCHASER_ROLES: procurement-hub-api:purchaser
     RECEIVER_ROLES: procurement-hub-api:receiver
     ALLOWED_ROLES: procurement-hub-api:user
-    # The purchasing tests buy in USD and pay some costs in the base currency (spec section 21.5).
+    # The purchasing tests buy in USD and pay some costs in the base currency.
     BASE_CURRENCY: TWD
     SUPPORTED_CURRENCIES: TWD,USD
     # Test-only key; never reuse it anywhere else.
@@ -112,7 +112,7 @@ services:
       keycloak:
         condition: service_healthy
 
-  # The "newly deployed" backend of spec section 21.8: same database, same
+  # The "newly deployed" backend for the update banner test: same database, same
   # configuration, different commit. It loads no ROLE_MAPPINGS_FILE so it never
   # races `serve` over the managed rules.
   serve-next:

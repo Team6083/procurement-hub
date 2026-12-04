@@ -1,4 +1,4 @@
-// Package migrations holds the versioned data migrations (spec §13.2),
+// Package migrations holds the versioned data migrations,
 // including index creation. `procurement-hub migrate` applies them; `serve`
 // only checks that they have all been applied.
 package migrations
@@ -257,7 +257,7 @@ func (r *Runner) acquire(ctx context.Context, lease, poll time.Duration, log *sl
 	return release, nil
 }
 
-// Check backs serve's "migrations" readiness check (spec §13.2, §18.2): it
+// Check backs serve's "migrations" readiness check: it
 // fails while any registered migration is unrecorded. Once everything has
 // been seen applied it stops querying, since migrations are never undone.
 type Check struct {

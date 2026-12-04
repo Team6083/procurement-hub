@@ -22,7 +22,7 @@ const (
 	BatchCancelled        BatchStatus = "cancelled"
 )
 
-// cancellable: before review confirmation (spec §10.1).
+// cancellable: before review confirmation.
 func (s BatchStatus) cancellable() bool {
 	return s == BatchDraft || s == BatchCollecting || s == BatchReviewing
 }
@@ -58,11 +58,11 @@ type Assignments struct {
 	Purchasers []bson.ObjectID `bson:"purchasers" json:"purchasers"`
 }
 
-// Complete is true when there is at least one approver (spec §10.1).
+// Complete is true when there is at least one approver.
 // Purchasers are optional.
 func (a Assignments) Complete() bool { return len(a.Approvers) > 0 }
 
-// ReviewConfirmation records the manual review confirmation (spec §9.1).
+// ReviewConfirmation records the manual review confirmation.
 type ReviewConfirmation struct {
 	By              bson.ObjectID `bson:"by" json:"by"`
 	At              time.Time     `bson:"at" json:"at"`
@@ -89,7 +89,7 @@ type Batch struct {
 	CreatedAt          time.Time           `bson:"createdAt" json:"createdAt"`
 	UpdatedAt          time.Time           `bson:"updatedAt" json:"updatedAt"`
 	Version            int64               `bson:"version" json:"version"`
-	// CostBase is the computed batch cost (spec §11 step 9), set when served;
+	// CostBase is the computed batch cost, set when served;
 	// CostIncomplete is true when some placed item's cost is not computable.
 	CostBase       *Decimal `bson:"-" json:"costBase"`
 	CostIncomplete bool     `bson:"-" json:"costIncomplete"`
@@ -145,7 +145,7 @@ var (
 	ErrItemsUndecided        = errors.New("items_undecided")
 )
 
-// ApplyAction evaluates a manual batch transition (spec §10.1). Permission
+// ApplyAction evaluates a manual batch transition. Permission
 // checks and blocker checks that need other collections happen in the service
 // layer; this only enforces state and guards.
 func ApplyAction(from BatchStatus, in ActionInput) (ActionResult, error) {

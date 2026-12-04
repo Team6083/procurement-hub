@@ -14,7 +14,7 @@ type indexSpec struct {
 	keys   bson.D
 	unique bool
 	// partial restricts the index to documents where the field exists
-	// (partial unique indexes for optional values, spec §9.2).
+	// (partial unique indexes for optional values).
 	partial string
 }
 
@@ -26,7 +26,7 @@ func asc(fields ...string) bson.D {
 	return d
 }
 
-// indexes0001 are the indexes of spec §9.2 (the readAt TTL index is separate).
+// indexes0001 are the initial indexes (the readAt TTL index is separate).
 // There is no data to convert (the project had no real data when the
 // migrations were squashed), so this migration only creates indexes; each
 // milestone adds its own indexes here.

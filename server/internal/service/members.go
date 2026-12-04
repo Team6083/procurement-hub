@@ -91,7 +91,7 @@ type MemberPatch struct {
 }
 
 // UpdateMember lets team admins set manual role / any default subgroup, and
-// lets a member set only their own default subgroup (spec §8.3).
+// lets a member set only their own default subgroup.
 func (s *Teams) UpdateMember(ctx context.Context, actor authz.Actor, teamID, userID bson.ObjectID, version int64, p MemberPatch) (*domain.Membership, error) {
 	t, err := s.GetByID(ctx, actor, teamID)
 	if err != nil {
@@ -180,7 +180,7 @@ func (s *Teams) setDefaultSubgroup(ctx context.Context, id bson.ObjectID, sg str
 }
 
 // RemoveMember clears the manual role. The SSO part cannot be removed by team
-// admins (spec §7.5): if an SSO role remains the membership stays.
+// admins: if an SSO role remains the membership stays.
 func (s *Teams) RemoveMember(ctx context.Context, actor authz.Actor, teamID, userID bson.ObjectID, version int64) error {
 	if _, err := s.writableTeamAdmin(ctx, actor, teamID); err != nil {
 		return err

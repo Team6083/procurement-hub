@@ -21,7 +21,7 @@ type namedCheck struct {
 	fn   CheckFunc
 }
 
-// Readiness backs /readyz (spec §18.2): ready only while not shutting down
+// Readiness backs /readyz: ready only while not shutting down
 // and every registered check passes. Components register named checks with
 // Add (e.g. "mongodb", "oidc", and later "migrations").
 type Readiness struct {

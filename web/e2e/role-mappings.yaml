@@ -1,4 +1,4 @@
-# Managed role-mapping rules for the e2e environment (spec section 7.4). The
+# Managed role-mapping rules for the e2e environment. The
 # tests create Keycloak groups /teams/<slug>/members and /teams/<slug>/admins.
 rules:
   - id: e2e-team-members

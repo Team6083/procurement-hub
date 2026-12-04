@@ -5,7 +5,7 @@
 #     --build-arg VERSION=1.2.3 --build-arg COMMIT="$(git rev-parse HEAD)" \
 #     --build-arg BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
 #
-# The Go version lives only in go.mod (spec section 5.1). CI and the release
+# The Go version lives only in go.mod. CI and the release
 # workflow always pass it as GO_VERSION; the default below is a fallback for
 # plain local builds, and CI fails if it differs from go.mod.
 ARG GO_VERSION=1.26.11

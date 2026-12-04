@@ -13,7 +13,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/ops"
 )
 
-// Version identifies the running build (spec §6.3).
+// Version identifies the running build.
 type Version struct {
 	Version string // empty for builds that are not a release tag
 	Commit  string
@@ -38,7 +38,7 @@ func VersionHeaders(v Version) func(http.Handler) http.Handler {
 	}
 }
 
-// CORS allows only the configured exact origins (spec §7.2). No credentials.
+// CORS allows only the configured exact origins. No credentials.
 func CORS(origins []string) func(http.Handler) http.Handler {
 	allowed := make(map[string]bool, len(origins))
 	for _, o := range origins {
@@ -65,7 +65,7 @@ func CORS(origins []string) func(http.Handler) http.Handler {
 	}
 }
 
-// MaxBody limits JSON request bodies (spec §18). CSV import routes override.
+// MaxBody limits JSON request bodies. CSV import routes override.
 func MaxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +76,7 @@ func MaxBody(n int64) func(http.Handler) http.Handler {
 }
 
 // Recover turns a handler panic into 500 internal_error without details and
-// logs the panic with its stack (spec §16.1). Install it inside ops.Instrument
+// logs the panic with its stack. Install it inside ops.Instrument
 // so the request still gets its access log line with status 500.
 // http.ErrAbortHandler is re-panicked: it is net/http's way to abort a
 // response deliberately.

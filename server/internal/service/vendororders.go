@@ -16,7 +16,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
-// VendorOrders serves vendor orders, their lines and cost entries (spec §10.3, §11).
+// VendorOrders serves vendor orders, their lines and cost entries.
 type VendorOrders struct {
 	st        *store.Store
 	audit     *audit.Log
@@ -28,13 +28,13 @@ func NewVendorOrders(st *store.Store, a *audit.Log, b *Batches, supported []stri
 	return &VendorOrders{st: st, audit: a, batches: b, supported: supported}
 }
 
-// privileged reports whether the caller reads every order (spec §8.2).
+// privileged reports whether the caller reads every order.
 func privileged(a authz.Actor) bool { return a.IsPurchaser || a.IsReceiver || a.IsSystemAdmin }
 
 // ---- visibility ----
 
 // lineAccess decides which lines a regular user sees: lines of their own teams
-// and lines whose batch they can read (spec §8.2).
+// and lines whose batch they can read.
 type lineAccess struct {
 	s       *VendorOrders
 	ctx     context.Context
@@ -532,7 +532,7 @@ type QueueGroup struct {
 
 type QueueFilter struct{ VendorID, TeamID, BatchID bson.ObjectID }
 
-// Queue is the purchasing overview (spec §16.2): purchasers only. Items are grouped
+// Queue is the purchasing overview: purchasers only. Items are grouped
 // by GroupByVendor, the same rule /me/tasks uses.
 func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilter) ([]QueueGroup, error) {
 	if !actor.IsPurchaser {

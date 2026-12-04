@@ -8,7 +8,7 @@ import { paths } from '../paths';
 
 /**
  * /admin/*: the Admin section for system admins (vendors, reference rates, role mappings as tabs). Purchasers have
- * the vendor list at /purchasing/vendors, a tab of Purchasing; everyone may read the reference rates (spec 17.1); the rest is forbidden.
+ * the vendor list at /purchasing/vendors, a tab of Purchasing; everyone may read the reference rates; the rest is forbidden.
  */
 export function AdminLayout() {
   const { t } = useTranslation();

@@ -49,7 +49,7 @@ function Form({ deliveryId, line, candidates, onClose }: { deliveryId: string; l
   const sumGood = parsed.reduce((s, p) => s + (p.good ?? 0), 0);
   const sumProblem = parsed.reduce((s, p) => s + (p.problem ?? 0), 0);
   const tooMany = sumGood > line.goodQuantity || sumProblem > line.problemQuantity;
-  // Over-delivery (spec 10.4, 17.2): a line takes at most what it lacks; the rest stays pending instead of failing.
+  // Over-delivery: a line takes at most what it lacks; the rest stays pending instead of failing.
   const matches: MatchRequest[] = [];
   let over = false;
   for (const { r, good, problem } of parsed) {
@@ -126,7 +126,7 @@ function Loader({ deliveryId, line, onClose }: { deliveryId: string; line: Deliv
   return <Form deliveryId={deliveryId} line={line} candidates={suggestions.data} onClose={onClose} />;
 }
 
-/** The matches of one delivery line, opened on the system's suggested split (spec 17.2) and saved all or nothing. */
+/** The matches of one delivery line, opened on the system's suggested split and saved all or nothing. */
 export function MatchEditor({ deliveryId, line, onClose }: { deliveryId: string; line: DeliveryLine | null; onClose: () => void }) {
   const { t } = useTranslation('receiving');
   return (

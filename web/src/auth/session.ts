@@ -17,7 +17,7 @@ export interface SessionDeps {
   location?: () => string;
 }
 
-/** Glue between the UserManager and code outside React (the API client). Spec section 7.1. */
+/** Glue between the UserManager and code outside React (the API client). */
 export function createSession(manager: Manager, deps: SessionDeps = {}) {
   const now = deps.now ?? Date.now;
   const location = deps.location ?? (() => currentRoute());

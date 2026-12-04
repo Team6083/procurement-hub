@@ -365,7 +365,7 @@ func (s *Store) DeleteRoleMappingVersioned(ctx context.Context, id string, expec
 }
 
 // SyncManagedRoleMappings upserts the given managed rules and deletes managed
-// rules that are no longer present (spec §7.4). A rule's version is 1 when
+// rules that are no longer present. A rule's version is 1 when
 // first loaded and increases whenever the file changes its content.
 func (s *Store) SyncManagedRoleMappings(ctx context.Context, rules []domain.RoleMapping) error {
 	ids := bson.A{}

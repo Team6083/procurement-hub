@@ -144,7 +144,7 @@ func (r ruleReq) mapping() domain.RoleMapping {
 	return domain.RoleMapping{Claim: r.Claim, Pattern: r.Pattern, Team: r.Team, Role: r.Role, Enabled: r.Enabled, Description: r.Description}
 }
 
-// putRule replaces all editable fields (omitted fields are cleared, spec §16.1).
+// putRule replaces all editable fields (omitted fields are cleared).
 func (a *MeAPI) putRule(w http.ResponseWriter, r *http.Request) {
 	ver, e := ifMatch(r)
 	if e != nil {

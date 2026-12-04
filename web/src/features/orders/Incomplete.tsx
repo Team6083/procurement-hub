@@ -2,7 +2,7 @@ import { Alert, List } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
 import type { OrderTotals } from '../../api/types';
 
-/** Why an order's amounts cannot be computed, listed next to the amounts (spec section 11). */
+/** Why an order's amounts cannot be computed, listed next to the amounts. */
 export function IncompleteReasons({ totals, currency }: { totals: OrderTotals; currency: string }) {
   const { t } = useTranslation('purchasing');
   if (totals.incomplete.length === 0) return null;

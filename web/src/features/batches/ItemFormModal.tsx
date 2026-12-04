@@ -30,7 +30,7 @@ interface Props {
   item?: Item;
   /** A withdrawn item whose content prefills a new item (copy as new item). */
   prefill?: Item;
-  /** A returned item the new item relates to (spec §10.2): sent as relatedItemId. */
+  /** A returned item the new item relates to: sent as relatedItemId. */
   relatedTo?: Item;
   /** The edited item is returned to its requester in a batch under review: offer "save and resubmit". */
   resubmittable?: boolean;
@@ -63,7 +63,7 @@ function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, related
   // A returned item can only be resubmitted once it was edited after the return (the server refuses otherwise).
   const needsEdit = !!(item && resubmittable && !isEditedSinceReturn(item) && !form.formState.isDirty);
   const label = (k: string) => priorityLabel(team?.priorityLabels, k as '1', (x) => t(`teams:priority.default.${x}`));
-  // Product lookup (spec 14.3): fills empty fields, asks before overwriting, marks what it filled until edited.
+  // Product lookup: fills empty fields, asks before overwriting, marks what it filled until edited.
   const api = useApi();
   const lookupEnabled = meta.data?.lookupEnabled === true;
   const [lookupBusy, setLookupBusy] = useState(false);

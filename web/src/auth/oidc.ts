@@ -6,12 +6,12 @@ export interface SigninState {
   returnTo: string;
 }
 
-/** Router path of the OIDC callback (spec section 7.1), relative to the base path. */
+/** Router path of the OIDC callback, relative to the base path. */
 export const CALLBACK_PATH = '/auth/callback';
 
 /**
  * Public client, Authorization Code flow with PKCE (oidc-client-ts always uses S256 for the
- * code flow). Spec section 7.1:
+ * code flow):
  * - tokens live in memory only (userStore = InMemoryWebStorage); a full reload signs in again
  *   through the IdP's SSO session. The state store keeps the library default (sessionStorage):
  *   it only holds the PKCE verifier and SigninState across the redirect, never tokens.
@@ -33,7 +33,7 @@ export function createUserManager(config: AppConfig, origin = window.location.or
 
 /**
  * oidc-client-ts falls back to a hidden iframe (prompt=none) when the user has no refresh token.
- * Spec section 7.1 renews with the refresh token only, so that fallback is refused here.
+ * The app renews with the refresh token only, so that fallback is refused here.
  */
 export class RefreshOnlyUserManager extends UserManager {
   override async signinSilent(args?: SigninSilentArgs): Promise<User | null> {

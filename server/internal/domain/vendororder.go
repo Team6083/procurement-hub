@@ -6,7 +6,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// OrderStatus is the status of a vendor order (spec §10.3).
+// OrderStatus is the status of a vendor order.
 type OrderStatus string
 
 const (
@@ -22,7 +22,7 @@ type Cancellation struct {
 	At     time.Time     `bson:"at" json:"at"`
 }
 
-// OrderTotals is the computed money summary of an order (spec §11).
+// OrderTotals is the computed money summary of an order.
 type OrderTotals struct {
 	LinesC    *Decimal `bson:"linesC" json:"linesC"`
 	CheckoutC *Decimal `bson:"checkoutC" json:"checkoutC"`
@@ -37,7 +37,7 @@ type OrderTotals struct {
 	Incomplete        []Incomplete `bson:"incomplete" json:"incomplete"`
 }
 
-// VendorOrder is a purchase at one vendor (spec §9.1).
+// VendorOrder is a purchase at one vendor.
 type VendorOrder struct {
 	ID                bson.ObjectID   `bson:"_id,omitempty" json:"id"`
 	Number            int             `bson:"number" json:"number"`
@@ -74,7 +74,7 @@ type Closure struct {
 	At            time.Time      `bson:"at" json:"at"`
 }
 
-// VendorOrderLine is one purchased line (spec §9.1). Version is internal.
+// VendorOrderLine is one purchased line. Version is internal.
 type VendorOrderLine struct {
 	ID             bson.ObjectID  `bson:"_id,omitempty" json:"id"`
 	VendorOrderID  bson.ObjectID  `bson:"vendorOrderId" json:"vendorOrderId"`
@@ -114,7 +114,7 @@ type Void struct {
 	At     time.Time     `bson:"at" json:"at"`
 }
 
-// LineStatusInput is what the §10.3 line status table needs.
+// LineStatusInput is what the line status derivation needs.
 type LineStatusInput struct {
 	Order       OrderStatus
 	Closure     *Closure
@@ -124,7 +124,7 @@ type LineStatusInput struct {
 	OpenProblem int
 }
 
-// DeriveLineStatus evaluates the §10.3 table top-down.
+// DeriveLineStatus returns the first status whose condition holds, checked top-down.
 func DeriveLineStatus(in LineStatusInput) LineStatus {
 	expected := in.Quantity - in.ReturnedQty
 	switch {
@@ -144,7 +144,7 @@ func DeriveLineStatus(in LineStatusInput) LineStatus {
 	return LineOrdered
 }
 
-// ---- delivery records the line quantities are derived from (spec §9.1) ----
+// ---- delivery records the line quantities are derived from ----
 
 // Problem types and resolution actions.
 const (
@@ -195,7 +195,7 @@ type LineProblem struct {
 	Version           int64          `bson:"version" json:"version"`
 }
 
-// LineQuantities are the computed quantity fields of a line (spec §9.1).
+// LineQuantities are the computed quantity fields of a line.
 type LineQuantities struct{ Received, OpenProblem, Returned int }
 
 // ComputeQuantities derives a line's quantities from its non-voided matches
@@ -223,7 +223,7 @@ func ComputeQuantities(matches []DeliveryMatch, problems []LineProblem) LineQuan
 	return q
 }
 
-// Order progress values (spec §10.3).
+// Order progress values.
 const (
 	ReceivingNone    = "none"
 	ReceivingPartial = "partial"
@@ -243,7 +243,7 @@ type OrderProgress struct {
 }
 
 // DeriveOrderProgress computes receivingState, accountingState and completed
-// from the line statuses and the order totals (spec §10.3).
+// from the line statuses and the order totals.
 func DeriveOrderProgress(order OrderStatus, lines []LineStatus, t OrderTotals) OrderProgress {
 	if order != OrderPlaced {
 		return OrderProgress{}

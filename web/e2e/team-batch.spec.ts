@@ -4,7 +4,7 @@ import { addItem, expectBatchStatus, itemRow, localInputInDays, openRowMenu, sel
 import { runId, users, type UserKey } from './support/env';
 import { addToGroup, ensureTeamGroup, removeFromGroup } from './support/keycloak';
 
-// One story through spec section 21 items 1, 3 and 4 (without CSV and email) and 7: a team with
+// One story (without CSV and email): a team with
 // SSO-mapped members, a proposed batch that is opened, collected, reviewed and ordered, and the
 // visibility rules for a non-member. The steps depend on each other, so they run in order.
 test.describe.configure({ mode: 'serial' });
@@ -50,7 +50,7 @@ test.afterAll(async () => {
   for (const s of sessions.values()) await s.context.close();
 });
 
-test('system admin creates a team and assigns its first admin (21.1)', async ({ browser }) => {
+test('system admin creates a team and assigns its first admin', async ({ browser }) => {
   const page = await as(browser, 'sysadmin', '/');
   await page.getByRole('button', { name: 'Create team' }).click();
   const dialog = page.getByRole('dialog', { name: 'Create team' });
@@ -67,7 +67,7 @@ test('system admin creates a team and assigns its first admin (21.1)', async ({ 
   await expect(itemRow(tara, users.tara.name)).toContainText('Admin');
 });
 
-test('group-based role mapping makes users members on their next token (21.1)', async ({ browser }) => {
+test('group-based role mapping makes users members on their next token', async ({ browser }) => {
   membersGroup = await ensureTeamGroup(slug, 'members');
   for (const u of ['alice', 'bob', 'carol'] as const) {
     await addToGroup(users[u].username, membersGroup);
@@ -127,7 +127,7 @@ test('another member adds an item while collecting', async ({ browser }) => {
   await expect(page.getByRole('row')).toHaveCount(4); // header + 3 items
 });
 
-test('a non-member reads a public batch but cannot change it (21.7)', async ({ browser }) => {
+test('a non-member reads a public batch but cannot change it', async ({ browser }) => {
   const page = await as(browser, 'oscar', batchPath);
   await expectBatchStatus(page, 'Collecting');
   await expect(itemRow(page, items.cable.name)).toBeVisible();
@@ -168,7 +168,7 @@ async function decide(page: Page, itemName: string, decision: 'approve' | 'retur
   await expect(page.getByRole('row').filter({ hasText: 'Pending' })).toHaveCount(pendingAfter);
 }
 
-test('the reviewer approves, returns and rejects; the batch stays in review (21.4)', async ({ browser }) => {
+test('the reviewer approves, returns and rejects; the batch stays in review', async ({ browser }) => {
   const page = await as(browser, 'carol', batchPath);
   // A reviewer's Items table opens on the pending filter.
   await expect(page.getByRole('button', { name: /^Filter\s*1$/ })).toBeVisible();
@@ -185,7 +185,7 @@ test('the reviewer approves, returns and rejects; the batch stays in review (21.
   await expectBatchStatus(page, 'Reviewing');
 });
 
-test('the requester edits and resubmits the returned item; its approval and the review confirmation move the batch to purchasing (21.4)', async ({ browser }) => {
+test('the requester edits and resubmits the returned item; its approval and the review confirmation move the batch to purchasing', async ({ browser }) => {
   const page = await as(browser, 'alice', batchPath);
   const row = itemRow(page, items.servo.name);
   await expect(row).toContainText('Returned: Which model? Add the SKU.');
@@ -216,7 +216,7 @@ test('the requester edits and resubmits the returned item; its approval and the 
   await expect(itemRow(carol, items.cable.name)).toContainText('Rejected');
 });
 
-test('a members-only batch is not found for a non-member (21.7)', async ({ browser }) => {
+test('a members-only batch is not found for a non-member', async ({ browser }) => {
   const tara = await as(browser, 'tara', batchPath);
   await tara.getByRole('button', { name: 'Edit' }).click();
   const dialog = tara.getByRole('dialog', { name: 'Edit batch' });
@@ -231,7 +231,7 @@ test('a members-only batch is not found for a non-member (21.7)', async ({ brows
   await expect(oscar.getByRole('heading', { name: batchTitle })).toHaveCount(0);
 });
 
-test('a members-only team is hidden from a non-member (21.7)', async ({ browser }) => {
+test('a members-only team is hidden from a non-member', async ({ browser }) => {
   // Public by default: oscar sees the team on the home page.
   const before = await as(browser, 'oscar', '/');
   await expect(before.getByText(teamName, { exact: true })).toBeVisible();
@@ -255,7 +255,7 @@ test('a members-only team is hidden from a non-member (21.7)', async ({ browser 
   await expect(oscar.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });
 
-test('removing the SSO group ends that membership but keeps a manual one (21.1)', async ({ browser }) => {
+test('removing the SSO group ends that membership but keeps a manual one', async ({ browser }) => {
   const tara = await as(browser, 'tara', `/teams/${slug}/settings/members`);
   const bobRow = itemRow(tara, users.bob.name);
   await bobRow.getByRole('button', { name: 'More actions' }).click();

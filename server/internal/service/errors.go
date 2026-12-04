@@ -37,7 +37,7 @@ func Invalid(field, msg string) *ValidationError {
 	return &ValidationError{Fields: map[string]string{field: msg}}
 }
 
-// Blocker names one object that stops an undo (spec §10 intro, §10.5).
+// Blocker names one object that stops an undo.
 type Blocker struct {
 	Type  string `json:"type"`
 	ID    string `json:"id"`

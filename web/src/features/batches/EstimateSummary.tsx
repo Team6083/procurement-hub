@@ -6,7 +6,7 @@ import type { Item, ReferenceRate } from '../../api/types';
 import { formatMoney } from '../money';
 import { estimate } from './estimates';
 
-/** Per-currency totals, base-currency estimate, and a separate "no rate" bucket (spec §11), as Totals under the table. */
+/** Per-currency totals, base-currency estimate, and a separate "no rate" bucket, as Totals under the table. */
 export function EstimateSummary({ items, rates, hint }: { items: Item[]; rates: Pick<ReferenceRate, 'currency' | 'rateToBase'>[]; hint?: string }) {
   const { t } = useTranslation('batches');
   const meta = useMeta();

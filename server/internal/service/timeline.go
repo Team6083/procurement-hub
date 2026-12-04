@@ -23,12 +23,12 @@ func NewTimeline(st *store.Store, a *audit.Log, b *Batches, i *Items, o *VendorO
 	return &Timeline{st: st, audit: a, batches: b, items: i, orders: o}
 }
 
-// accountingActions are order-level money changes, summarised for regular users (spec §8.2).
+// accountingActions are order-level money changes, summarised for regular users.
 var accountingActions = map[string]bool{
 	"vendor_order.updated": true, "vendor_order.cost_entry_added": true, "vendor_order.cost_entry_updated": true, "vendor_order.cost_entry_deleted": true, "vendor_order.cost_entry_voided": true,
 }
 
-// visible filters a page of events to what the caller may read (spec §8.2):
+// visible filters a page of events to what the caller may read:
 // delivery events only for purchasers, receivers and system admins; vendor
 // order events per line, with order-level money changes reduced to a summary.
 func (s *Timeline) visible(ctx context.Context, actor authz.Actor, pg *audit.Page) *audit.Page {
@@ -65,7 +65,7 @@ func (s *Timeline) visible(ctx context.Context, actor authz.Actor, pg *audit.Pag
 }
 
 // ForBatch returns a page of the batch timeline, including its items' events,
-// to anyone who can read the batch (spec §8.3).
+// to anyone who can read the batch.
 func (s *Timeline) ForBatch(ctx context.Context, actor authz.Actor, batchID, after bson.ObjectID, limit int, newestFirst bool) (*audit.Page, error) {
 	if _, _, err := s.batches.load(ctx, actor, batchID); err != nil {
 		return nil, err

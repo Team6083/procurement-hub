@@ -98,10 +98,10 @@ func TestRunFreshThenNoop(t *testing.T) {
 			t.Errorf("%s appliedAt = %#v", m.ID, rec["appliedAt"])
 		}
 	}
-	// A sample of §9.2 indexes, including the unique and TTL ones.
+	// A sample of the initial indexes, including the unique and TTL ones.
 	if !indexNames(t, st.DB, "users")["sub_1"] || !indexNames(t, st.DB, "jobs")["key_1"] ||
 		!indexNames(t, st.DB, "notifications")["readAt_ttl"] || !indexNames(t, st.DB, "auditEvents")["objectType_1_objectId_1_at_1"] {
-		t.Error("expected §9.2 indexes missing")
+		t.Error("expected initial indexes missing")
 	}
 	if p, err := migrations.Pending(ctx, st.DB, all); err != nil || len(p) != 0 {
 		t.Fatalf("Pending = %v, %v", p, err)
@@ -133,7 +133,7 @@ func TestRerunPartiallyAppliedMigration(t *testing.T) {
 		t.Fatalf("applied %v, err %v", applied, err)
 	}
 	// Index creation was idempotent: no duplicates or errors, same set.
-	if n := len(indexNames(t, st.DB, "items")); n != 5 { // _id + 4 from §9.2
+	if n := len(indexNames(t, st.DB, "items")); n != 5 { // _id + 4 from indexes0001
 		t.Errorf("items has %d indexes, want 5", n)
 	}
 }
@@ -247,7 +247,7 @@ func TestLeaseExpiryAndWait(t *testing.T) {
 	}
 }
 
-// serve's readiness (spec §13.2, §18.2, §21.9): /readyz is 503 naming the
+// serve's readiness: /readyz is 503 naming the
 // migrations check until migrate has run, then 200 without a restart.
 func TestReadinessUntilMigrated(t *testing.T) {
 	st := mongotest.EmptyStore(t, "ph_mig")

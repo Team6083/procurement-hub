@@ -24,7 +24,7 @@ type SyncChange struct {
 }
 
 // PlanMembershipSync computes the membership changes that make every SSO role
-// match `desired` (teamID → role), per spec §7.5 step 3:
+// match `desired` (teamID → role):
 //   - existing memberships get ssoRole = desired or none;
 //   - desired teams without a membership are created;
 //   - memberships left with neither source are deleted.

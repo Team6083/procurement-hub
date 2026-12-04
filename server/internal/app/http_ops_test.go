@@ -76,7 +76,7 @@ func TestHTTPCommonHeadersOnPreflight(t *testing.T) {
 	}
 }
 
-// Spec §18.2: until OIDC discovery loads, authenticated operations answer
+// Until OIDC discovery loads, authenticated operations answer
 // 503 upstream_unavailable (not 401, which would make the SPA re-login), a
 // missing token is still 401, and /meta needs no IdP. Once discovery loads
 // the same token works.

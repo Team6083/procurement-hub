@@ -8,7 +8,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// MatchState is the computed matching progress of a delivery line (spec §9.1).
+// MatchState is the computed matching progress of a delivery line.
 type MatchState string
 
 const (
@@ -18,7 +18,7 @@ const (
 	MatchNotNeeded MatchState = "not_needed"
 )
 
-// Delivery is one box that arrived (spec §9.1).
+// Delivery is one box that arrived.
 type Delivery struct {
 	ID         bson.ObjectID `bson:"_id,omitempty" json:"id"`
 	Number     int           `bson:"number" json:"number"`

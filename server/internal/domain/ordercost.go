@@ -8,7 +8,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Vendor order cost calculation of spec §11. Everything here is a pure
+// Vendor order cost calculation. Everything here is a pure
 // function; amounts are computed exactly (big.Rat) and rounded once, with the
 // largest remainder method, to the base currency's minor unit.
 
@@ -55,7 +55,7 @@ type OrderCostInput struct {
 	Rates map[string]decimal.Decimal
 }
 
-// Why an order's amounts could not be computed (spec §11, "算不出來的情況").
+// Why an order's amounts could not be computed.
 const (
 	IncompleteNoLines           = "no_lines"
 	IncompleteMissingPrice      = "line_missing_price"
@@ -124,7 +124,7 @@ type OrderCost struct {
 	Incomplete []Incomplete
 }
 
-// InvariantHolds reports netBase == Σ line totalBase (spec §11 step 9); true
+// InvariantHolds reports netBase == Σ line totalBase; true
 // for incomplete orders, which have no amounts.
 func (c OrderCost) InvariantHolds() bool {
 	if c.NetBase == nil {
@@ -321,7 +321,7 @@ func splitAmong(n int, idx []int, manual map[int]*big.Rat, entryAmount, total *b
 	return out
 }
 
-// CalcOrderCost implements spec §11 steps 1 to 9 for one order. Every value is
+// CalcOrderCost computes the costs of one order (steps 1 to 9 below). Every value is
 // null on its own as soon as one of its inputs is missing: a line's lineC needs
 // only its unit price, the order-currency totals need every line priced, the
 // factor and the line costs/shares need the totals and a conversion, and the
@@ -569,7 +569,7 @@ func SumPlaced(totals []*decimal.Decimal) CostSum {
 }
 
 // BatchCost sums item costs; only items with placed lines count, so items
-// without any neither add to the total nor make it null (spec §11 step 9).
+// without any neither add to the total nor make it null.
 func BatchCost(items []CostSum) CostSum {
 	var vals []*decimal.Decimal
 	for _, it := range items {

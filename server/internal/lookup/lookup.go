@@ -1,5 +1,5 @@
 // Package lookup fetches product details for a SKU or product URL from an
-// external provider (spec §14). The contract other providers implement is in
+// external provider. The contract other providers implement is in
 // docs/product-lookup.md.
 package lookup
 

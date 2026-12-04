@@ -80,8 +80,8 @@ type ResolveInput struct {
 	Note   string
 }
 
-// checkInequality verifies the §10.3 quantity inequality for a line as it
-// would be with the given problem replaced (nil = unresolved copy of p).
+// checkInequality verifies the quantity inequality (received + open problems +
+// returned ≤ quantity) for a line as it would be with the given problem replaced (nil = unresolved copy of p).
 func (s *Deliveries) checkInequality(ctx context.Context, l *domain.VendorOrderLine, replace *domain.LineProblem) error {
 	ms, err := s.st.ActiveMatchesByLines(ctx, []bson.ObjectID{l.ID})
 	if err != nil {

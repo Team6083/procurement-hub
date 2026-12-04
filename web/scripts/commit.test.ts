@@ -14,7 +14,7 @@ describe('resolveCommit', () => {
   });
 });
 
-describe('production commit requirement (spec §6.3)', () => {
+describe('production commit requirement', () => {
   it('detects production builds from NODE_ENV or CI', () => {
     expect(requiresCommit({})).toBe(false);
     expect(requiresCommit({ NODE_ENV: 'development' })).toBe(false);

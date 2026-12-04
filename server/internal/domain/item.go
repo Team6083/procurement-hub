@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// ItemStatus is the review-side status of an item (spec §10.2). Purchasing
+// ItemStatus is the review-side status of an item. Purchasing
 // progress lives in Fulfillment.
 type ItemStatus string
 

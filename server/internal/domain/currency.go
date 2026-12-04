@@ -17,8 +17,8 @@ var isoMinorUnits = map[string]int{
 	"CLF": 4, "UYW": 4,
 }
 
-// Currencies resolves the number of fractional digits allowed per currency
-// (spec §9): the base currency uses BASE_CURRENCY_DECIMALS when set,
+// Currencies resolves the number of fractional digits allowed per currency:
+// the base currency uses BASE_CURRENCY_DECIMALS when set,
 // everything else uses ISO 4217.
 type Currencies struct {
 	Base         string

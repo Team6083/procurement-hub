@@ -5,7 +5,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 )
 
-// MetricPrefix starts every application metric name (spec §18.2).
+// MetricPrefix starts every application metric name.
 const MetricPrefix = "procurement_hub_"
 
 // NewRegistry returns a registry with the Go runtime and process collectors.

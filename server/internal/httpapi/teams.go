@@ -26,8 +26,8 @@ func (a *TeamsAPI) Mount(r chi.Router) {
 	r.Patch("/teams/{teamId}/subgroups/{id}", a.patchSubgroup)
 }
 
-// teamSummary is what non-members may see of a team they can see (public teams; hiding members-only
-// teams deliberately differs from spec §8.2 until the spec is updated).
+// teamSummary is what non-members may see of a team they can see (public teams; members-only teams
+// are hidden from them).
 type teamSummary struct {
 	ID          bson.ObjectID `json:"id"`
 	Slug        string        `json:"slug"`

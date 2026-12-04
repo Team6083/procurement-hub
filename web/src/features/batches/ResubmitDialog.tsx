@@ -18,7 +18,7 @@ interface Props {
 function Inner({ item, loading, error, onConfirm }: Omit<Props, 'onClose'> & { item: Item }) {
   const { t } = useTranslation('batches');
   const [note, setNote] = useState('');
-  // Without an edit since the return, the reply is what lets the item go back to review (spec §10.2).
+  // Without an edit since the return, the reply is what lets the item go back to review.
   const needsNote = !isEditedSinceReturn(item);
   const blocked = needsNote && note.trim() === '';
   return (

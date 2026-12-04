@@ -12,7 +12,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
-// MaxItemsPerBatch caps non-withdrawn items in one batch (spec §9.1). It is a
+// MaxItemsPerBatch caps non-withdrawn items in one batch. It is a
 // variable only so tests can lower it.
 var MaxItemsPerBatch = 5000
 
@@ -117,8 +117,8 @@ func (s *Items) event(actor string, b *domain.Batch, it *domain.Item, action str
 	}
 }
 
-// PurchaserItem is the item projection purchasers and receivers get (spec
-// §8.2): name, SKU, vendor, quantity, estimated unit price, purpose, priority,
+// PurchaserItem is the item projection purchasers and receivers get: name, SKU,
+// vendor, quantity, estimated unit price, purpose, priority,
 // product link, requester, team and batch. No notes, review or lookup data.
 type PurchaserItem struct {
 	ID                 bson.ObjectID     `json:"id"`
@@ -153,10 +153,9 @@ type ItemView struct {
 }
 
 // List returns a batch's items to anyone who can read the batch. Every linked
-// line is visible to them because they can read the batch (spec §8.2).
+// line is visible to them because they can read the batch.
 // For a purchaser or receiver who cannot otherwise read a review-confirmed
-// batch the result is []PurchaserItem: approved items, purchasing fields only
-// (spec §8.2).
+// batch the result is []PurchaserItem: approved items, purchasing fields only.
 func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.ObjectID) (any, error) {
 	_, _, restricted, err := s.batches.loadRestrictable(ctx, actor, batchID)
 	if err != nil {
@@ -195,7 +194,7 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 
 // Add creates an item: team members, while the batch is `proposed` (proposer
 // only) or `collecting`; while it is `reviewing`, requesters who currently have
-// a returned item in it and team admins (spec §8.3, §10.2).
+// a returned item in it and team admins.
 func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput) (*domain.Item, error) {
 	b, t, err := s.batches.load(ctx, actor, batchID)
 	if err != nil {
@@ -309,8 +308,8 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 }
 
 // notifyAddedDuringReview emits item.added_during_review to the batch's
-// explicitly assigned approvers, or to the team's admins when there are none
-// (spec §12.2). No channel message.
+// explicitly assigned approvers, or to the team's admins when there are none.
+// No channel message.
 func (s *Items) notifyAddedDuringReview(ctx context.Context, actor authz.Actor, b *domain.Batch, t *domain.Team, it *domain.Item) error {
 	recipients := b.Assignments.Approvers
 	if len(recipients) == 0 {
@@ -349,7 +348,7 @@ func (s *Items) loadItem(ctx context.Context, actor authz.Actor, id bson.ObjectI
 	return it, b, t, nil
 }
 
-// addedDuringReview derives "added while the batch is reviewing" (spec §10.2)
+// addedDuringReview derives "added while the batch is reviewing"
 // instead of storing it: a never-reviewed pending item created after the batch
 // entered its current `reviewing` status. Such items can only be withdrawn.
 func addedDuringReview(it *domain.Item, b *domain.Batch) bool {
@@ -357,8 +356,8 @@ func addedDuringReview(it *domain.Item, b *domain.Batch) bool {
 		it.CreatedAt.After(b.StatusChangedAt)
 }
 
-// canModify implements "edit/withdraw own item" and the team-admin override
-// (spec §8.3). System admins hold every Team-admin permission (§8.1).
+// canModify implements "edit/withdraw own item" and the team-admin override.
+// System admins hold every Team-admin permission.
 func canModify(actor authz.Actor, it *domain.Item, b *domain.Batch) bool {
 	if it.RequesterID == actor.UserID {
 		switch {
@@ -367,7 +366,7 @@ func canModify(actor authz.Actor, it *domain.Item, b *domain.Batch) bool {
 		case it.Status == domain.ItemReturned && b.Status == domain.BatchReviewing:
 			return true
 		case addedDuringReview(it, b):
-			// Added during review: withdraw only (spec §10.2).
+			// Added during review: withdraw only.
 			return true
 		}
 	}
@@ -480,14 +479,15 @@ func (s *Items) Withdraw(ctx context.Context, actor authz.Actor, id bson.ObjectI
 	return s.transitionItem(ctx, actor.UserID.Hex(), b, it, version, domain.EvWithdraw, "item.withdrawn", "", nil)
 }
 
-// canDelete reports whether the actor may delete the item (spec §10.2): the
+// canDelete reports whether the actor may delete the item: the
 // requester for their own item, a team admin for any. Whether the item
 // qualifies at all is itemDeletable.
 func canDelete(actor authz.Actor, it *domain.Item, b *domain.Batch) bool {
 	return it.RequesterID == actor.UserID || actor.CanAdminTeam(b.TeamID)
 }
 
-// itemDeletable is the "never reviewed" rule of spec §10.2.
+// itemDeletable is the "never reviewed" rule: a pending item that was never reviewed, in a draft,
+// proposed or collecting batch.
 func itemDeletable(it *domain.Item, b *domain.Batch) bool {
 	switch b.Status {
 	case domain.BatchDraft, domain.BatchProposed, domain.BatchCollecting:
@@ -499,7 +499,7 @@ func itemDeletable(it *domain.Item, b *domain.Batch) bool {
 
 // Delete removes an item that was never reviewed (hard delete, no undo). The
 // audit event keeps the full pre-delete content; seqNo is not reused and no
-// notification is sent (spec §10.2).
+// notification is sent.
 func (s *Items) Delete(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) error {
 	it, b, t, err := s.loadItem(ctx, actor, id)
 	if err != nil {
@@ -538,7 +538,7 @@ func (s *Items) Delete(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 }
 
 // Resubmit sends a returned item back to review. The requester must have
-// edited it since it was returned or give a non-blank reply note (spec §10.2).
+// edited it since it was returned or give a non-blank reply note.
 func (s *Items) Resubmit(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, note string) (*domain.Item, error) {
 	it, b, t, err := s.loadItem(ctx, actor, id)
 	if err != nil {
@@ -603,7 +603,7 @@ func (s *Items) transitionItemSet(ctx context.Context, actor string, b *domain.B
 			domain.AuditChange{Field: "status", From: string(it.Status), To: string(to)})); err != nil {
 			return err
 		}
-		return s.st.BumpBatch(ctx, b.ID) // review actions exclude confirm_review (spec §10)
+		return s.st.BumpBatch(ctx, b.ID) // review actions exclude confirm_review
 	})
 	return out, err
 }
@@ -743,7 +743,7 @@ func (s *Items) ForceReject(ctx context.Context, actor authz.Actor, id bson.Obje
 }
 
 // UndoReview returns an approved, rejected or returned item to pending
-// before the review is confirmed (spec §10.2, §10.5). The reviewer who made
+// before the review is confirmed. The reviewer who made
 // the decision and team admins may undo.
 func (s *Items) UndoReview(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, reason string) (*domain.Item, error) {
 	it, b, t, err := s.loadItem(ctx, actor, id)
@@ -795,8 +795,8 @@ func (s *Items) UndoReview(ctx context.Context, actor authz.Actor, id bson.Objec
 	return out, err
 }
 
-// Copy creates a new pending item in the same batch from a withdrawn one
-// (spec §10.2): the requester or a team admin, while the batch accepts items.
+// Copy creates a new pending item in the same batch from a withdrawn one:
+// the requester or a team admin, while the batch accepts items.
 func (s *Items) Copy(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) (*domain.Item, error) {
 	it, _, t, err := s.loadItem(ctx, actor, id)
 	if err != nil {
@@ -827,7 +827,7 @@ func (s *Items) purchasingGate(ctx context.Context, actor authz.Actor, id bson.O
 		return nil, nil, ErrForbidden
 	}
 	// Purchasers work on any review-confirmed batch without the team
-	// visibility check (spec §8.2, §8.3).
+	// visibility check.
 	it, err := s.st.GetItem(ctx, id)
 	if err != nil {
 		return nil, nil, mapStore(err)
@@ -846,7 +846,7 @@ func (s *Items) purchasingGate(ctx context.Context, actor authz.Actor, id bson.O
 }
 
 // MarkUnpurchasable marks an approved item as not buyable, or "don't buy the
-// remaining quantity" when it already has placed lines (spec §10.2).
+// remaining quantity" when it already has placed lines.
 func (s *Items) MarkUnpurchasable(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, reason string) (*domain.Item, error) {
 	it, b, err := s.purchasingGate(ctx, actor, id)
 	if err != nil {
@@ -859,7 +859,7 @@ func (s *Items) MarkUnpurchasable(ctx context.Context, actor authz.Actor, id bso
 	return s.setUnpurchasable(ctx, actor, b, it, version, reason, true)
 }
 
-// UndoUnpurchasable removes the mark (spec §10.5).
+// UndoUnpurchasable removes the mark.
 func (s *Items) UndoUnpurchasable(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, reason string) (*domain.Item, error) {
 	it, b, err := s.purchasingGate(ctx, actor, id)
 	if err != nil {
@@ -899,7 +899,7 @@ func (s *Items) setUnpurchasable(ctx context.Context, actor authz.Actor, b *doma
 			if len(blockers) > 0 {
 				return &BlockedError{Blockers: blockers}
 			}
-			// The mark means "do not purchase the rest" (spec §10.2); with nothing left to purchase it would only hide
+			// The mark means "do not purchase the rest"; with nothing left to purchase it would only hide
 			// received or closed progress behind "unpurchasable".
 			if it.ToPurchaseQuantity <= 0 {
 				return Rule("invalid_transition", "Nothing is left to purchase for this item.")
@@ -1027,7 +1027,7 @@ func itoa(i int) string { return strconvItoa(i) }
 
 // requireReviewing re-reads the batch inside the caller's transaction and
 // fails unless it is still under review (guards review actions against a
-// concurrent confirm_review, spec §10 intro).
+// concurrent confirm_review).
 func (s *Items) requireReviewing(ctx context.Context, batchID bson.ObjectID) error {
 	cur, err := s.st.GetBatch(ctx, batchID)
 	if err != nil {

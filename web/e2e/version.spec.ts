@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openAs } from './support/app';
 import { API_NEXT_URL, API_URL, runId } from './support/env';
 
-// Spec section 21.8: a tab of the old frontend stays open while a backend with another commit
+// A tab of the old frontend stays open while a backend with another commit
 // is deployed. serve-next (e2e/docker-compose.yml) is that backend: same database and
 // configuration, built with a different commit. Rerouting the tab's API calls to it is the
 // deployment from the tab's point of view.

@@ -12,7 +12,7 @@ import (
 )
 
 // NextCounter atomically allocates the next system-wide number of a series
-// ("vendorOrder", "delivery"; spec §9.1).
+// ("vendorOrder", "delivery").
 func (s *Store) NextCounter(ctx context.Context, name string) (int, error) {
 	var c struct {
 		Seq int `bson:"seq"`
@@ -131,7 +131,7 @@ func (s *Store) UpdateVendorOrder(ctx context.Context, id bson.ObjectID, version
 }
 
 // OrdersToRecompute lists non-cancelled orders a reference rate change for the
-// currency can affect (spec §11): orders in that currency without a charged
+// currency can affect: orders in that currency without a charged
 // amount, and orders with a non-voided separate entry in that currency that
 // has no actual base amount.
 func (s *Store) OrdersToRecompute(ctx context.Context, currency string) ([]bson.ObjectID, error) {
@@ -249,7 +249,7 @@ func (s *Store) LinesByIDs(ctx context.Context, ids []bson.ObjectID) ([]domain.V
 }
 
 // LinesToClose lists placed, unclosed lines that have received something but
-// not everything and have no open problem (spec §16.2).
+// not everything and have no open problem.
 func (s *Store) LinesToClose(ctx context.Context) ([]domain.VendorOrderLine, error) {
 	return s.findLines(ctx, bson.D{
 		{Key: "status", Value: domain.LinePartiallyReceived}, {Key: "closure", Value: nil},

@@ -47,8 +47,8 @@ func sortedIDs(set map[bson.ObjectID]bool) []bson.ObjectID {
 
 // recomputeOrder is the single write path of an order: given the order as the
 // caller changed it in memory (and the line/cost entry documents already
-// written), it recomputes line quantities and statuses (§10.3), resets the
-// allocation of draft cost entries whose teams or lines are gone, runs the §11
+// written), it recomputes line quantities and statuses, resets the
+// allocation of draft cost entries whose teams or lines are gone, runs the cost
 // calculation, persists the order with a version bump, then refreshes the
 // linked items and re-derives their batches. It must run inside the caller's
 // transaction. The second result lists the cost entries reset to "all".
@@ -128,7 +128,7 @@ func (s *Batches) recomputeOrder(ctx context.Context, o *domain.VendorOrder, opt
 		l.ExpectedQty = l.Quantity - q.Returned
 	}
 
-	// Money (spec §11). A cancelled order keeps lineC and the order-currency totals; every base-currency value is cleared below.
+	// Money. A cancelled order keeps lineC and the order-currency totals; every base-currency value is cleared below.
 	var cost domain.OrderCost
 	var costEntries []int // indexes into entries of the entries the calculation saw (not voided)
 	{
@@ -319,8 +319,8 @@ func derefID(id *bson.ObjectID) bson.ObjectID {
 }
 
 // refreshLinked recomputes the computed purchasing fields of items and
-// re-derives their batches' status (spec §10.1, §10.2). Each batch is bumped so
-// the write conflicts with review-confirmation changes (spec §10 intro).
+// re-derives their batches' status. Each batch is bumped so
+// the write conflicts with review-confirmation changes.
 func (s *Batches) refreshLinked(ctx context.Context, itemIDs []bson.ObjectID) error {
 	batchSeen := map[bson.ObjectID]bool{}
 	var order []bson.ObjectID

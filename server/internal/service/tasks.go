@@ -37,13 +37,13 @@ type CountTask struct {
 }
 
 // OwnedCountTask is a counter that also reports how many of the counted things
-// belong to vendor orders the caller owns (spec §16.2).
+// belong to vendor orders the caller owns.
 type OwnedCountTask struct {
 	Count int `json:"count"`
 	Mine  int `json:"mine"`
 }
 
-// MyTasks is the "my tasks" payload (spec §16.2). Role-specific parts are nil
+// MyTasks is the "my tasks" payload. Role-specific parts are nil
 // for callers without the role.
 type MyTasks struct {
 	ProposalsToHandle []BatchTask

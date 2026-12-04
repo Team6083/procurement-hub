@@ -84,7 +84,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &re):
 		status := http.StatusUnprocessableEntity
 		if re.Code == "invalid_transition" || re.Code == "subgroup_name_conflict" {
-			status = http.StatusConflict // spec §16.1
+			status = http.StatusConflict
 		}
 		e := NewError(status, re.Code, re.Message)
 		if re.Details != nil {
@@ -104,7 +104,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // page is the cursor-paginated list envelope for lists that grow without
-// bound (spec §16.1): batches, audit timelines, notifications.
+// bound: batches, audit timelines, notifications.
 type page[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *string `json:"nextCursor"`
@@ -139,7 +139,7 @@ const (
 	maxLimit     = 100
 )
 
-// parseLimit implements spec §16.1: default 50, values above 100 clamp to 100,
+// parseLimit: default 50, values above 100 clamp to 100,
 // non-numeric or < 1 is 400 invalid_request with details.fields.limit.
 func parseLimit(r *http.Request) (int, *APIError) {
 	v := r.URL.Query().Get("limit")

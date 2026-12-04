@@ -11,7 +11,7 @@ import { StatusBadge } from '../components/StatusBadge';
 
 /**
  * /teams/:slug/*: the team's section. Tabs: Overview for everyone who can see the team, Members for members, and
- * Subgroups and Settings for team admins (spec 17.1 keeps their URLs under /settings).
+ * Subgroups and Settings for team admins (their URLs stay under /settings).
  */
 export function TeamShell() {
   const { t } = useTranslation('teams');

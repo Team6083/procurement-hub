@@ -34,7 +34,7 @@ func Higher(a, b Role) Role {
 	return a
 }
 
-// EffectiveRole is the higher of the SSO and manual role sources (spec §7.5).
+// EffectiveRole is the higher of the SSO and manual role sources.
 func EffectiveRole(sso, manual Role) Role { return Higher(sso, manual) }
 
 type Claim string
@@ -44,7 +44,7 @@ const (
 	ClaimRoles  Claim = "roles"
 )
 
-// RoleMapping maps a token claim value to a team role (spec §7.4).
+// RoleMapping maps a token claim value to a team role.
 type RoleMapping struct {
 	ID          string `bson:"_id" json:"id"`
 	Claim       Claim  `bson:"claim" json:"claim"`
@@ -134,7 +134,7 @@ func (m RoleMapping) Match(value string) (team string, ok bool) {
 }
 
 // DesiredSSORoles evaluates enabled rules against the principal's claim values
-// and returns teamSlug → highest matched role (spec §7.5 steps 1–2).
+// and returns teamSlug → highest matched role.
 func DesiredSSORoles(rules []RoleMapping, groups, roles []string) map[string]Role {
 	out := map[string]Role{}
 	for _, r := range rules {

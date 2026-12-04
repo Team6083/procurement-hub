@@ -1,7 +1,7 @@
 /** Addresses of the e2e environment (e2e/docker-compose.yml). */
 export const WEB_URL = 'http://localhost:18173';
 export const API_URL = 'http://localhost:18080';
-/** The second backend, built with a different commit (spec section 21.8). */
+/** The second backend, built with a different commit. */
 export const API_NEXT_URL = 'http://localhost:18081';
 /** Keycloak as seen from the test runner (the browser uses http://keycloak:18180). */
 export const KEYCLOAK_URL = 'http://localhost:18180';

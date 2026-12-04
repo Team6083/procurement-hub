@@ -1,5 +1,5 @@
 // Builds the Cloudflare static-assets `_headers` file (CSP and other hardening headers) from the
-// validated runtime config (spec section 6.2). The API and OIDC origins are only known from
+// validated runtime config. The API and OIDC origins are only known from
 // APP_CONFIG, so the policy cannot be a static file in public/. Pure: no I/O.
 
 // Cloudflare Web Analytics (auto-injected beacon script and its reporting endpoint).

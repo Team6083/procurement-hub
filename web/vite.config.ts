@@ -5,13 +5,13 @@ import { resolveCommitStrict } from './scripts/commit.mjs';
 const TEST_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
 export default defineConfig(({ command, mode }) => ({
-  // Only for deployments under a sub-path, e.g. VITE_BASE_PATH=/procurement/ (spec section 6.2).
+  // Only for deployments under a sub-path, e.g. VITE_BASE_PATH=/procurement/.
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react()],
   define: {
     // The dev server has no build to identify, so the footer shows "dev" (an "unknown" commit); tests get a fixed SHA
     // so they do not depend on a git checkout. Production builds (vite build, NODE_ENV=production, CI) fail when no
-    // commit can be determined (spec §6.3).
+    // commit can be determined.
     __APP_COMMIT__: JSON.stringify(
       process.env.VITEST
         ? TEST_COMMIT

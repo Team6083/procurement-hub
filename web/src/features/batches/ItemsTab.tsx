@@ -127,7 +127,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
     if (canModifyItem(it, batch, caller)) {
       out.push({ value: 'edit', icon: <LuPencil />, label: t('common:actions.edit'), onSelect: () => setEditing(it) });
     }
-    // Never-reviewed items are deleted; the rest keep the withdraw flow (spec §10.2).
+    // Never-reviewed items are deleted; the rest keep the withdraw flow.
     if (canDeleteItem(it, batch, caller)) {
       out.push({ value: 'delete', icon: <LuTrash2 />, label: t('item.delete'), danger: true, onSelect: () => { remove.reset(); setDeleting(it); } });
     } else if (canModifyItem(it, batch, caller)) {
@@ -169,10 +169,8 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
     <Stack gap="4">
       <FilterBar
         mb="0"
-        // The popover sits beside the button so it does not cover the table. The button grows a count badge as filters are set,
-        // which would move a popover anchored to its right edge: give the button the same width with and without the badge.
+        // The popover sits beside the button so it does not cover the table; FilterBar keeps it in place while the button's count badge appears.
         positioning={{ placement: 'right-start' }}
-        css={{ '& [data-scope="popover"][data-part="trigger"]': { minW: '7rem', justifyContent: 'center' } }}
         search={{ value: search, onChange: setSearch, placeholder: t('filters.searchItems') }}
         activeCount={activeCount}
         onClear={clearFilters}

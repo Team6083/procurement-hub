@@ -136,7 +136,7 @@ func TestHTTPAuthentication(t *testing.T) {
 	}
 }
 
-// ALLOWED_ROLES (spec §7.3): checked after token validation and before the
+// ALLOWED_ROLES: checked after token validation and before the
 // user is provisioned or role mappings are synced.
 func TestHTTPAllowedRoles(t *testing.T) {
 	t.Run("unset allows everyone", func(t *testing.T) {
@@ -391,7 +391,7 @@ func TestHTTPTeams(t *testing.T) {
 		t.Errorf("search results = %d", n)
 	}
 
-	// /me: locale is null until chosen (spec §0); partial update with If-Match.
+	// /me: locale is null until chosen; partial update with If-Match.
 	me := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/me"}).expect(200)
 	if loc, ok := me.JSON()["locale"]; !ok || loc != nil {
 		t.Errorf("new user locale = %v (present %v), want null", loc, ok)

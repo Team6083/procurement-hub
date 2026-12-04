@@ -11,8 +11,8 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
-// LookupFound is a provider result with the store mapped to the vendor list
-// (spec §14.2). VendorID is nil when no active vendor matches; VendorName is
+// LookupFound is a provider result with the store mapped to the vendor list.
+// VendorID is nil when no active vendor matches; VendorName is
 // then the store name as the provider reported it.
 type LookupFound struct {
 	Name       string

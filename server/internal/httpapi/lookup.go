@@ -16,10 +16,10 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/service"
 )
 
-// lookupRatePerMinute is the per-user limit of GET /lookup (spec §14.1).
+// lookupRatePerMinute is the per-user limit of GET /lookup.
 const lookupRatePerMinute = 30
 
-// LookupAPI serves GET /api/v1/lookup (spec §14.1).
+// LookupAPI serves GET /api/v1/lookup.
 type LookupAPI struct {
 	Lookups *service.Lookups
 

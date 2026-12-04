@@ -38,7 +38,7 @@ function sumBy(items: PricedItem[]): Map<string, Dec> {
 const toList = (m: Map<string, Dec>): CurrencyAmount[] =>
   [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, d]) => ({ currency, amount: format(d) }));
 
-/** Per-currency totals plus a base-currency estimate (spec §11); rate-less currencies go to `noRate`. */
+/** Per-currency totals plus a base-currency estimate; rate-less currencies go to `noRate`. */
 export function estimate(items: PricedItem[], rates: RateLike[], baseCurrency: string): Estimate {
   const sums = sumBy(items);
   let base = ZERO;

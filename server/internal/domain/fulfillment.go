@@ -1,6 +1,6 @@
 package domain
 
-// Fulfillment is the derived purchasing progress of an approved item (spec §10.2).
+// Fulfillment is the derived purchasing progress of an approved item.
 type Fulfillment string
 
 const (
@@ -14,7 +14,7 @@ const (
 	FulfillOrdered           Fulfillment = "ordered"
 )
 
-// LineStatus is the computed status of a vendor order line (spec §10.3).
+// LineStatus is the computed status of a vendor order line.
 type LineStatus string
 
 const (
@@ -42,7 +42,7 @@ type FulfillmentInput struct {
 	Lines         []LineView // linked lines of non-cancelled orders
 }
 
-// DeriveFulfillment evaluates the §10.2 table top-down.
+// DeriveFulfillment returns the first value whose condition holds, checked top-down.
 func DeriveFulfillment(in FulfillmentInput) Fulfillment {
 	if in.External || in.ItemExternal {
 		return FulfillExternal
@@ -90,7 +90,7 @@ func DeriveFulfillment(in FulfillmentInput) Fulfillment {
 }
 
 // DeriveBatchStatus gives the status of a review-confirmed batch from the
-// fulfillment of its approved items (spec §10.1).
+// fulfillment of its approved items.
 func DeriveBatchStatus(approved []Fulfillment) BatchStatus {
 	if len(approved) == 0 {
 		return BatchCompleted

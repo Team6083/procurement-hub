@@ -1,4 +1,4 @@
-// Package authz implements permission checks (spec §8). Everything here is a
+// Package authz implements permission checks. Everything here is a
 // pure function of an Actor and the object being accessed.
 package authz
 
@@ -12,7 +12,7 @@ import (
 type Actor struct {
 	UserID        bson.ObjectID
 	IsSystemAdmin bool
-	// IsPurchaser / IsReceiver are global roles from the current token (spec §8.1);
+	// IsPurchaser / IsReceiver are global roles from the current token;
 	// system admins do not hold them implicitly.
 	IsPurchaser bool
 	IsReceiver  bool
@@ -31,8 +31,7 @@ func (a Actor) CanAdminTeam(team bson.ObjectID) bool { return a.IsSystemAdmin ||
 
 // CanSeeTeam: a team with members visibility is hidden (listed nowhere, 404 on read) from everyone
 // except its members, system admins and purchasers/receivers, who need team names for the order
-// lines and approved items they read across teams. This rule deliberately differs from spec §8.2
-// (all signed-in users see team names) until the spec is updated.
+// lines and approved items they read across teams. Other signed-in users do not see the team's name.
 func (a Actor) CanSeeTeam(team bson.ObjectID, vis domain.Visibility) bool {
 	return vis == domain.VisibilityPublic || a.IsSystemAdmin || a.IsPurchaser || a.IsReceiver || a.IsMember(team)
 }
@@ -44,7 +43,7 @@ func (a Actor) CanSeeTeamInternals(team bson.ObjectID) bool {
 }
 
 // BatchRole is a per-batch assignment role. Only approvers are batch-scoped;
-// purchasing and receiving are global roles (spec §8.1).
+// purchasing and receiving are global roles.
 type BatchRole string
 
 const BatchApprover BatchRole = "approver"
@@ -66,13 +65,13 @@ func contains(ids []bson.ObjectID, id bson.ObjectID) bool {
 }
 
 // HasBatchRole: explicit approvers, plus team admins who implicitly hold the
-// approver role in their team (spec §8.1). System admins do not implicitly act.
+// approver role in their team. System admins do not implicitly act.
 func (a Actor) HasBatchRole(team bson.ObjectID, as Assignments, r BatchRole) bool {
 	return a.IsTeamAdmin(team) || contains(as.Approvers, a.UserID)
 }
 
 // CanConfirmReview: explicit approvers and everyone holding the Team-admin
-// permission, which includes system admins (spec §8.1, §8.3).
+// permission, which includes system admins.
 func (a Actor) CanConfirmReview(team bson.ObjectID, as Assignments) bool {
 	return a.CanAdminTeam(team) || contains(as.Approvers, a.UserID)
 }
@@ -83,7 +82,7 @@ func IsExplicitApprover(userID bson.ObjectID, as Assignments) bool {
 	return contains(as.Approvers, userID)
 }
 
-// EffectiveVisibility = batch override ?? team visibility (spec §8.2).
+// EffectiveVisibility = batch override ?? team visibility.
 func EffectiveVisibility(team domain.Visibility, override domain.Visibility) domain.Visibility {
 	if override != "" {
 		return override

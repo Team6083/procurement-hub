@@ -1,4 +1,4 @@
-// Package auth verifies bearer tokens and builds the request principal (spec §7).
+// Package auth verifies bearer tokens and builds the request principal.
 package auth
 
 import (
@@ -26,7 +26,7 @@ type Principal struct {
 	IssuedAt          time.Time
 	IsSystemAdmin     bool
 	// IsPurchaser/IsReceiver come from PURCHASER_ROLES / RECEIVER_ROLES and are
-	// global; system admins do not implicitly hold them (spec §8.1).
+	// global; system admins do not implicitly hold them.
 	IsPurchaser bool
 	IsReceiver  bool
 }
@@ -96,7 +96,7 @@ type RoleLists struct{ Admin, Purchaser, Receiver []string }
 
 // PrincipalFromClaims builds a Principal from decoded claims. Roles holds the
 // realm roles (bare names, from realm_access.roles) followed by client roles
-// ("<client id>:<role>", spec §7.3). The principal is a system admin if any
+// ("<client id>:<role>"). The principal is a system admin if any
 // adminRoles entry is among them.
 func PrincipalFromClaims(claims map[string]any, groupsClaim string, rl RoleLists) (*Principal, error) {
 	str := func(k string) string { s, _ := claims[k].(string); return s }
@@ -122,7 +122,7 @@ func PrincipalFromClaims(claims map[string]any, groupsClaim string, rl RoleLists
 }
 
 // realmRoles returns realm_access.roles. Names containing ":" are dropped:
-// that notation is reserved for client roles (spec §7.3), so such a realm
+// that notation is reserved for client roles, so such a realm
 // role could otherwise be mistaken for "<client id>:<role>".
 func realmRoles(claims map[string]any) []string {
 	var out []string
@@ -150,7 +150,7 @@ func HasAnyRole(roles, entries []string) bool {
 }
 
 // HasAccess reports whether the principal may use the service at all
-// (ALLOWED_ROLES, spec §7.3): an empty list means unrestricted; otherwise a
+// (ALLOWED_ROLES): an empty list means unrestricted; otherwise a
 // system admin or anyone holding one of the allowed roles passes.
 func (p *Principal) HasAccess(allowedRoles []string) bool {
 	return len(allowedRoles) == 0 || p.IsSystemAdmin || HasAnyRole(p.Roles, allowedRoles)
@@ -167,7 +167,7 @@ type VerifierConfig struct {
 	ReceiverRoles  []string
 	ClockSkew      time.Duration
 	// SigningAlgs is the signature algorithm allowlist; empty means
-	// DefaultSigningAlgs. The token header never widens it (spec §7.2).
+	// DefaultSigningAlgs. The token header never widens it.
 	SigningAlgs []string
 }
 
@@ -200,8 +200,7 @@ func signingAlgs(cfg []string) ([]string, error) {
 // Verifier validates access tokens against the issuer's JWKS. It is created
 // before OIDC discovery has succeeded: until Discover (or Run) loads the
 // discovery document, Verify returns ErrNotReady and Ready fails, so an
-// unreachable IdP makes the service unready rather than stopping it
-// (spec §18.2).
+// unreachable IdP makes the service unready rather than stopping it.
 type Verifier struct {
 	cfg  VerifierConfig
 	algs []string

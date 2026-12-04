@@ -8,7 +8,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// Cost entry types, settlements, sources and allocation modes (spec §9.1).
+// Cost entry types, settlements, sources and allocation modes.
 const (
 	CostShipping   = "shipping"
 	CostFee        = "fee"
@@ -46,7 +46,7 @@ type ManualAmount struct {
 	Amount Decimal       `bson:"amount" json:"amount"`
 }
 
-// Allocation says which lines a cost entry is split over (spec §9.1).
+// Allocation says which lines a cost entry is split over.
 type Allocation struct {
 	Mode    string          `bson:"mode" json:"mode"`
 	TeamIDs []bson.ObjectID `bson:"teamIds,omitempty" json:"teamIds,omitempty"`
@@ -54,7 +54,7 @@ type Allocation struct {
 	Amounts []ManualAmount  `bson:"amounts,omitempty" json:"amounts,omitempty"`
 }
 
-// CostEntry is money on a vendor order other than the goods (spec §9.1).
+// CostEntry is money on a vendor order other than the goods.
 type CostEntry struct {
 	ID               bson.ObjectID `bson:"_id,omitempty" json:"id"`
 	VendorOrderID    bson.ObjectID `bson:"vendorOrderId" json:"vendorOrderId"`
@@ -94,7 +94,7 @@ func badEntry(field, msg string) error { return &EntryError{Field: field, Messag
 func badAlloc(msg string) error        { return &AllocationError{Message: msg} }
 
 // NeedsPlacedOrder reports whether the type can only be added once the order
-// is placed (spec §9.1: refund and extra_charge).
+// is placed (refund and extra_charge).
 func NeedsPlacedOrder(typ string) bool { return typ == CostRefund || typ == CostExtra }
 
 // Normalize fills defaults: an empty allocation means all lines, a blank
@@ -114,7 +114,7 @@ func (e *CostEntry) Normalize() {
 
 // Validate checks everything that does not need the order's lines: signs per
 // type, settlement and currency rules, the refund method, the note rule and
-// the shape of the allocation (spec §9.1). Digits of the amounts are checked
+// the shape of the allocation. Digits of the amounts are checked
 // by the caller, who knows the currencies. Call Normalize first.
 func (e *CostEntry) Validate(orderCurrency string) error {
 	if !costTypes[e.Type] {
@@ -231,7 +231,7 @@ type AllocLine struct {
 
 // CheckAllocationScope verifies that the teams or lines an allocation names
 // exist on the order: every named team has a line, every named line belongs to
-// the order (spec §9.1).
+// the order.
 func CheckAllocationScope(a Allocation, lines []AllocLine) error {
 	teams, ids := map[bson.ObjectID]bool{}, map[bson.ObjectID]bool{}
 	for _, l := range lines {

@@ -151,7 +151,7 @@ function LinesToClose({ canPurchase, baseDigits }: { canPurchase: boolean; baseD
 export function ReceivingPage() {
   const { isPurchaser: canPurchase, isSystemAdmin } = useAccess();
   const baseDigits = currencyFractionDigits(useBaseCurrency()) ?? 2;
-  // Receivers see only the matching worklist (spec 17.1); problems and closing are the purchasers' (admins read them).
+  // Receivers see only the matching worklist; problems and closing are the purchasers' (admins read them).
   const purchasingView = canPurchase || isSystemAdmin;
   return (
     <Stack gap="6">

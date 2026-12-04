@@ -174,7 +174,7 @@ func TestHTTPDeliveryFlow(t *testing.T) {
 }
 
 // Two boxes matched at the same time to a line that cannot take both: exactly
-// one succeeds, the other gets 422 line_quantity_exceeded (spec §10).
+// one succeeds, the other gets 422 line_quantity_exceeded.
 func TestHTTPConcurrentMatchesRespectLineQuantity(t *testing.T) {
 	w := setup(t)
 	f := w.placedOrder(t)

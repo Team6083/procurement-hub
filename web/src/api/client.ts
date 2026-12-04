@@ -9,7 +9,7 @@ export interface ApiClientOptions {
   renew: () => Promise<string | undefined>;
   /** Called when authentication cannot be recovered (starts signinRedirect). */
   onAuthFailure: () => void | Promise<void>;
-  /** Called when the API answers 403 missing_role: the user lacks ALLOWED_ROLES (spec section 7.1). */
+  /** Called when the API answers 403 missing_role: the user lacks ALLOWED_ROLES. */
   onMissingRole?: () => void;
   /** The fetch to use; the app passes useCommitCheckedFetch(), which flags a newer server build and refuses writes then. */
   fetchImpl?: typeof fetch;

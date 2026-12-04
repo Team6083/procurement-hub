@@ -16,7 +16,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
-// Identity provisions users just-in-time and syncs SSO memberships (spec §7.3, §7.5).
+// Identity provisions users just-in-time and syncs SSO memberships.
 type Identity struct {
 	st    *store.Store
 	audit *audit.Log

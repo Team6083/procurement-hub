@@ -21,5 +21,5 @@ export function parseConfig(raw: unknown): AppConfig {
   return result.data;
 }
 
-/** Loads config.json (relative to the base path) before the app starts and shows the config error page if it fails. Spec section 6.2. */
+/** Loads config.json (relative to the base path) before the app starts and shows the config error page if it fails. */
 export const { RuntimeConfigProvider, useRuntimeConfig } = createRuntimeConfig<AppConfig>({ parse: parseConfig, basePath: BASE_PATH });

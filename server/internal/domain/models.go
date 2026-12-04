@@ -31,13 +31,13 @@ type User struct {
 	Username    string        `bson:"username" json:"username"`
 	Email       string        `bson:"email" json:"email"`
 	DisplayName string        `bson:"displayName" json:"displayName"`
-	// Locale is nil until the user chooses one (spec §0): clients then follow
+	// Locale is nil until the user chooses one: clients then follow
 	// the browser language; server-side rendering (notifications) must fall
 	// back to the team locale or en.
 	Locale            *Locale                     `bson:"locale,omitempty" json:"locale"`
 	NotificationPrefs map[string]NotificationPref `bson:"notificationPrefs,omitempty" json:"notificationPrefs"`
 	// RoleSnapshot is refreshed on role-mapping sync; notification targets and
-	// assignment candidates only, never authorization (spec §7.3).
+	// assignment candidates only, never authorization.
 	RoleSnapshot       RoleSnapshot   `bson:"roleSnapshot" json:"-"`
 	LastSyncedTokenIat time.Time      `bson:"lastSyncedTokenIat" json:"-"`
 	ExternalAccounts   map[string]any `bson:"externalAccounts,omitempty" json:"-"` // Reserved
@@ -101,7 +101,7 @@ type AuditChange struct {
 	To    any    `bson:"to" json:"to"`
 }
 
-// AuditEvent is an append-only record (spec §9.1).
+// AuditEvent is an append-only record.
 type AuditEvent struct {
 	ID bson.ObjectID `bson:"_id,omitempty" json:"id"`
 	At time.Time     `bson:"at" json:"at"`
@@ -116,7 +116,7 @@ type AuditEvent struct {
 	Changes    []AuditChange   `bson:"changes,omitempty" json:"changes"`
 	Comment    string          `bson:"comment,omitempty" json:"comment,omitempty"`
 	// Scope is "line" for events about one vendor order line (visible per line)
-	// and "order" for order-level events (summarised for regular users, §8.2).
+	// and "order" for order-level events (summarised for regular users).
 	Scope string `bson:"scope,omitempty" json:"-"`
 	// LineIDs names the order lines a "line" scope event is about.
 	LineIDs []string `bson:"lineIds,omitempty" json:"-"`

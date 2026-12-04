@@ -10,7 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// PUT replaces every editable field, so ownerIds is required (spec §16.1, §16.2).
+// PUT replaces every editable field, so ownerIds is required.
 func TestPutVendorOrderRequiresOwnerIDs(t *testing.T) {
 	r := chi.NewRouter()
 	r.Put("/vendor-orders/{id}", (&VendorOrdersAPI{}).put)

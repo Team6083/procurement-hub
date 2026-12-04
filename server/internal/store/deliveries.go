@@ -316,7 +316,7 @@ func (s *Store) OpenLines(ctx context.Context) ([]domain.VendorOrderLine, error)
 }
 
 // BumpLine increments a line's internal version (the concurrency token of
-// matching, resolution and closure, spec §10).
+// matching, resolution and closure).
 func (s *Store) BumpLine(ctx context.Context, id bson.ObjectID) error {
 	return s.UpdateLine(ctx, id, bson.D{})
 }

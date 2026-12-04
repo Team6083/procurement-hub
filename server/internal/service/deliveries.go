@@ -16,8 +16,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
-// Deliveries serves receiving: deliveries, their lines, matches and problems
-// (spec §10.4, §10.5).
+// Deliveries serves receiving: deliveries, their lines, matches and problems.
 type Deliveries struct {
 	st      *store.Store
 	audit   *audit.Log
@@ -30,7 +29,7 @@ func NewDeliveries(st *store.Store, a *audit.Log, b *Batches, o *VendorOrders) *
 }
 
 // Receiving data is visible to purchasers, receivers and system admins; for
-// everyone else it does not exist (spec §8.2). Writes need purchaser or receiver.
+// everyone else it does not exist. Writes need purchaser or receiver.
 func canWriteDeliveries(a authz.Actor) bool { return a.IsPurchaser || a.IsReceiver }
 
 func (s *Deliveries) gate(a authz.Actor, write bool) error {
@@ -308,7 +307,7 @@ type Candidate struct {
 	SKU               string        `json:"sku"`
 	Quantity          int           `json:"quantity"`
 	ReceivedQuantity  int           `json:"receivedQuantity"`
-	// Capacity is how many more units the line can take (spec §10.3 inequality).
+	// Capacity is how many more units the line can take (received + open problems + returned ≤ quantity).
 	Capacity         int     `json:"capacity"`
 	MatchedBy        string  `json:"matchedBy"` // sku | name
 	Score            float64 `json:"score"`
@@ -319,7 +318,7 @@ type Candidate struct {
 const nameThreshold = 0.4
 
 // candidates ranks open lines for a SKU and name: exact SKU first, then name
-// similarity; older orders first within a tier (spec §10.4).
+// similarity; older orders first within a tier.
 func (s *Deliveries) candidates(ctx context.Context, sku, name string) ([]Candidate, error) {
 	lines, err := s.st.OpenLines(ctx)
 	if err != nil {
@@ -495,7 +494,7 @@ func (st *txState) problemEvent(typ string, l *domain.VendorOrderLine, p *domain
 	st.emits = append(st.emits, e)
 }
 
-// problemRecipients picks who hears about a problem on line l (spec §12.2):
+// problemRecipients picks who hears about a problem on line l:
 // the first non-empty group of the order's owners and the linked batch's
 // purchasers, counting only people who still have the purchaser role. Nil
 // means nobody specific, so all purchasers.
@@ -603,7 +602,7 @@ func (s *Deliveries) applyMatches(ctx context.Context, st *txState, dl *domain.D
 		return &BlockedError{Blockers: blockers}
 	}
 
-	// New matches: placed, unclosed lines, and the quantity inequality of §10.3.
+	// New matches: placed, unclosed lines, and the line quantity inequality (received + open problems + returned ≤ quantity).
 	type check struct {
 		l       *domain.VendorOrderLine
 		o       *domain.VendorOrder
@@ -639,7 +638,7 @@ func (s *Deliveries) applyMatches(ctx context.Context, st *txState, dl *domain.D
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i].Hex() < ids[j].Hex() })
 	// Touch each line first: the version bump is what makes two concurrent
-	// matches to the same line conflict, so the loser re-runs and fails here (spec §10).
+	// matches to the same line conflict, so the loser re-runs and fails here.
 	for _, id := range ids {
 		if err := s.st.BumpLine(ctx, id); err != nil {
 			return err

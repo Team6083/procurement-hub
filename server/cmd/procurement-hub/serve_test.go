@@ -69,7 +69,7 @@ func freeAddr(t *testing.T) string {
 	return l.Addr().String()
 }
 
-// Spec §18.2: any startup error, including a port already in use, exits 1.
+// Any startup error, including a port already in use, exits 1.
 // This runs the real serve path (MongoDB, OIDC discovery) up to the bind.
 func TestServePortInUseExitsOne(t *testing.T) {
 	issuer := fakeIDP(t)
@@ -132,7 +132,7 @@ func TestMigrateFailureNamesMigration(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 9 (spec §21): serve started before migrate stays
+// serve started before migrate stays
 // unready (503, check "migrations"); after migrate it turns ready without a
 // restart. serve itself creates no indexes.
 func TestServeReadyOnlyAfterMigrate(t *testing.T) {

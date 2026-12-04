@@ -22,7 +22,7 @@ interface Props {
 }
 
 /**
- * The "costs and adjustments" table (spec section 17.2): every amount on the order besides the goods. Rows are
+ * The "costs and adjustments" table: every amount on the order besides the goods. Rows are
  * numbered like the server's `entryNo`, so the reasons under the calculation can point at a row.
  */
 export function CostEntriesTable({ order, baseCurrency, baseDigits, teamName, canWrite, headingAs }: Props) {

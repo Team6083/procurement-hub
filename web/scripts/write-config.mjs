@@ -1,4 +1,4 @@
-// `npm run build:cloudflare` step (spec section 6.2): reads the whole runtime config from the
+// `npm run build:cloudflare` step: reads the whole runtime config from the
 // APP_CONFIG environment variable, validates it, and writes
 //   dist/config.json            the runtime config the SPA fetches at startup
 //   dist/_headers               CSP and hardening headers (scripts/csp.mjs)

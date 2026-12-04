@@ -31,7 +31,7 @@ func (w *world) openBatch(t *testing.T, title string) (id string, version *resul
 	return id, b
 }
 
-// The whole review flow over HTTP (acceptance criteria 2 and 3).
+// The whole review flow over HTTP.
 func TestHTTPBatchLifecycle(t *testing.T) {
 	w := setup(t)
 	id, _ := w.openBatch(t, "Round 1")
@@ -103,7 +103,7 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 		t.Errorf("purpose = %q", got.String("purpose"))
 	}
 
-	// Close collection -> reviewing; adding is no longer possible (except related items, spec §10.2).
+	// Close collection -> reviewing; adding is no longer possible (except related items).
 	batch := w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: w.do(t, call{token: w.adm, method: "GET", path: bp}).ETag(), body: map[string]any{"action": "close"}}).expect(200)
 	if batch.String("status") != "reviewing" {
 		t.Fatalf("status = %s", batch.String("status"))
@@ -206,7 +206,7 @@ func TestHTTPProposalsAndTasks(t *testing.T) {
 	}
 }
 
-// Visibility (acceptance criterion 6) through the HTTP layer.
+// Visibility through the HTTP layer.
 func TestHTTPVisibility(t *testing.T) {
 	w := setup(t)
 	id, _ := w.openBatch(t, "Hidden round")
@@ -335,7 +335,7 @@ func TestHTTPHiddenTeamWrites(t *testing.T) {
 	}
 }
 
-// Pagination rules of spec §16.1.
+// Cursor pagination rules (CONTRIBUTING.md, "HTTP API conventions").
 func TestHTTPPagination(t *testing.T) {
 	w := setup(t)
 	for _, n := range []string{"one", "two", "three"} {

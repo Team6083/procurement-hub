@@ -62,21 +62,21 @@ type Item struct {
 	Status             ItemStatus     `bson:"status" json:"status"`
 	Review             *Review        `bson:"review" json:"review"`
 	// FirstReviewedAt is the time of the first review decision. It is never
-	// cleared, not even by undoing the decision (spec §9.1); it decides whether
-	// the item can still be deleted (spec §10.2).
+	// cleared, not even by undoing the decision; it decides whether
+	// the item can still be deleted.
 	FirstReviewedAt *time.Time `bson:"firstReviewedAt,omitempty" json:"firstReviewedAt"`
 	// RelatedItemID is an optional item of the same batch this one relates to,
-	// e.g. an accessory bought in addition (spec §9.1, §10.2).
+	// e.g. an accessory bought in addition.
 	RelatedItemID *bson.ObjectID `bson:"relatedItemId,omitempty" json:"relatedItemId"`
-	// ResubmitNote is the requester's reply from the latest resubmission
-	// (spec §10.2); history is in the audit log.
+	// ResubmitNote is the requester's reply from the latest resubmission;
+	// history is in the audit log.
 	ResubmitNote string      `bson:"resubmitNote,omitempty" json:"resubmitNote"`
 	Lookup       *LookupInfo `bson:"lookup" json:"lookup"`
-	// Unpurchasable is set while the purchaser has marked the item (spec §10.2).
+	// Unpurchasable is set while the purchaser has marked the item.
 	Unpurchasable *UnpurchasableMark `bson:"unpurchasable,omitempty" json:"unpurchasable"`
 	// External is set while the purchaser has marked the item as handled outside the system.
 	External *ExternalMark `bson:"external,omitempty" json:"external"`
-	// Computed fields (spec §9.1); null/0 until the batch is review-confirmed.
+	// Computed fields; null/0 until the batch is review-confirmed.
 	Fulfillment        *Fulfillment   `bson:"fulfillment" json:"fulfillment"`
 	PlannedQuantity    int            `bson:"plannedQuantity" json:"plannedQuantity"`
 	ToPurchaseQuantity int            `bson:"toPurchaseQuantity" json:"toPurchaseQuantity"`
@@ -89,7 +89,7 @@ type Item struct {
 	Version            int64          `bson:"version" json:"version"`
 }
 
-// ItemFields are the user-editable item fields (spec §9.1).
+// ItemFields are the user-editable item fields.
 type ItemFields struct {
 	SubgroupID         string
 	Name               string
@@ -105,7 +105,7 @@ type ItemFields struct {
 
 // ValidateItemFields checks required fields and formats (purpose is checked by the caller: only team admins may leave it empty), returning field → message.
 // supportedCurrencies bounds the price currency; cur gives the allowed number
-// of fractional digits per currency (spec §9).
+// of fractional digits per currency.
 func ValidateItemFields(f ItemFields, supportedCurrencies []string, cur Currencies) map[string]string {
 	errs := map[string]string{}
 	name := strings.TrimSpace(f.Name)

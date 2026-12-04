@@ -50,7 +50,7 @@ npm run e2e:ci            # end-to-end tests: start the environment, run Playwri
 | `keycloak` | `http://keycloak:18180` | Keycloak (dev mode) with the realm `example` imported from [`e2e/keycloak/realm-example.json`](e2e/keycloak/realm-example.json), set up as in [`docs/keycloak.md`](../docs/keycloak.md), plus test users |
 | `mongo` | (internal) | Single-node replica set, data in tmpfs |
 | `migrate`, `serve` | `http://localhost:18080` | The image built from `../server`, with `ADMIN_ROLES`, `ALLOWED_ROLES` and the role-mapping rules in [`e2e/role-mappings.yaml`](e2e/role-mappings.yaml) |
-| `serve-next` | `http://localhost:18081` | The same server built with another commit, for the update banner (spec section 21.8) |
+| `serve-next` | `http://localhost:18081` | The same server built with another commit, for the update banner |
 | `web` | `http://localhost:18173` | nginx serving `dist/` with SPA fallback and [`e2e/config.json`](e2e/config.json) |
 
 ```sh

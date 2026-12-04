@@ -14,7 +14,7 @@ export const typesFor = (placed: boolean): EntryType[] => (placed ? ENTRY_TYPES 
 
 export const forcesSeparate = (type: EntryType) => PLACED_ONLY.includes(type);
 
-/** The sign the type demands (spec section 9): discounts and refunds negative, coupon use and extra charges positive. */
+/** The sign the type demands: discounts and refunds negative, coupon use and extra charges positive. */
 export function signOf(type: EntryType): 'negative' | 'positive' | 'any' {
   if (type === 'discount' || type === 'refund') return 'negative';
   if (type === 'coupon_used' || type === 'extra_charge') return 'positive';

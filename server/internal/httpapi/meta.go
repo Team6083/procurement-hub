@@ -14,7 +14,7 @@ type MetaInfo struct {
 	EmailEnabled        bool
 }
 
-// MountMeta registers the unauthenticated GET /api/v1/meta (spec §16.2).
+// MountMeta registers the unauthenticated GET /api/v1/meta.
 func MountMeta(r chi.Router, m MetaInfo) {
 	r.Get("/api/v1/meta", func(w http.ResponseWriter, req *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]any{

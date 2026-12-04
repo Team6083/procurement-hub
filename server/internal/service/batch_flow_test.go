@@ -92,7 +92,7 @@ func (e *flowEnv) openBatch(t *testing.T) *domain.Batch {
 	return b
 }
 
-// Acceptance criterion 3: review with approve/return/reject; the batch stays
+// Review with approve/return/reject; the batch stays
 // in review until the returned item is resubmitted and approved.
 func TestReviewFlowToOrdering(t *testing.T) {
 	e := newFlowEnv(t)
@@ -328,7 +328,7 @@ func TestProposalFlow(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 6: visibility.
+// Visibility.
 func TestVisibility(t *testing.T) {
 	e := newFlowEnv(t)
 	ctx := context.Background()
@@ -361,7 +361,7 @@ func TestVisibility(t *testing.T) {
 	}
 }
 
-// Spec §8.1: when a member leaves, their batch assignments are removed.
+// When a member leaves, their batch assignments are removed.
 func TestRemovedMemberLosesAssignments(t *testing.T) {
 	e := newFlowEnv(t)
 	ctx := context.Background()
@@ -425,7 +425,7 @@ func (e *flowEnv) reviewedBatch(t *testing.T) (*domain.Batch, *domain.Item) {
 	return b, a
 }
 
-// Spec §8.2: a purchaser sees only approved items of a review-confirmed batch
+// A purchaser sees only approved items of a review-confirmed batch
 // they cannot otherwise read; before confirmation it is a 404.
 func TestPurchaserReadsMembersOnlyConfirmedBatch(t *testing.T) {
 	e := newFlowEnv(t)
@@ -467,7 +467,7 @@ func TestPurchaserReadsMembersOnlyConfirmedBatch(t *testing.T) {
 	}
 }
 
-// Spec §10.1: uncancelling a collecting batch keeps its deadline while it is
+// Uncancelling a collecting batch keeps its deadline while it is
 // still in the future.
 func TestUncancelCollectingKeepsDeadline(t *testing.T) {
 	e := newFlowEnv(t)
@@ -483,7 +483,7 @@ func TestUncancelCollectingKeepsDeadline(t *testing.T) {
 	}
 }
 
-// Spec §8.1: system admins hold every Team-admin permission, including
+// System admins hold every Team-admin permission, including
 // confirming a review, without being members.
 func TestSystemAdminConfirmsReview(t *testing.T) {
 	e := newFlowEnv(t)
@@ -496,7 +496,7 @@ func TestSystemAdminConfirmsReview(t *testing.T) {
 	}
 }
 
-// Spec §10.2: related items during review and resubmitting with a reply note.
+// Related items during review and resubmitting with a reply note.
 func TestAddDuringReviewAndResubmitNote(t *testing.T) {
 	e := newFlowEnv(t)
 	ctx := context.Background()

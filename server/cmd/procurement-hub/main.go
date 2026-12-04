@@ -88,7 +88,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// migrate applies pending data migrations (spec §13.2) under a MongoDB lease
+// migrate applies pending data migrations under a MongoDB lease
 // and exits; a failure names the migration and exits 1. It needs only
 // MONGO_URI (and optionally LOG_LEVEL), so a one-off Job can run it with
 // the same image and environment as serve.
@@ -137,7 +137,7 @@ func serve() error {
 	}
 	defer func() { _ = st.Close(context.Background()) }()
 
-	// serve never applies migrations (spec §13.2): until `migrate` has run,
+	// serve never applies migrations: until `migrate` has run,
 	// /readyz stays 503. The check re-reads the records on each probe, so the
 	// process becomes ready without a restart once migrate finishes.
 	migrationCheck := migrations.NewCheck(st.DB)
@@ -152,7 +152,7 @@ func serve() error {
 		return err
 	}
 	// Discovery runs in the background with retries: an unreachable IdP keeps
-	// /readyz at 503 (check "oidc") instead of stopping serve (spec §18.2).
+	// /readyz at 503 (check "oidc") instead of stopping serve.
 	verifier, err := auth.NewVerifier(auth.VerifierConfig{
 		IssuerURL: cfg.OIDCIssuer, Audience: cfg.OIDCAudience, GroupsClaim: cfg.OIDCGroupsClaim,
 		AdminRoles: cfg.AdminRoles, PurchaserRoles: cfg.PurchaserRoles, ReceiverRoles: cfg.ReceiverRoles, ClockSkew: cfg.OIDCClockSkew,
@@ -184,11 +184,11 @@ func serve() error {
 		}
 		return services.Orders.RecomputeCurrency(ctx, cur)
 	})
-	// Deadline reminders become notifications in milestone 6; until then the
+	// Deadline reminders become notifications once notifications are sent; until then the
 	// job is consumed so it does not linger.
 	runner.Register(service.JobBatchDeadlineReminder, func(context.Context, *store.Job) error { return nil })
 
-	// Readiness checks (spec §18.2).
+	// Readiness checks.
 	ready := ops.NewReadiness()
 	ready.Add("mongodb", st.CheckReplicaSet)
 	ready.Add("oidc", verifier.Ready)

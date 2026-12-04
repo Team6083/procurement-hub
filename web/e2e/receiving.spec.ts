@@ -3,7 +3,7 @@ import type { Session } from './support/app';
 import { apiAs, openWithToken } from './support/api';
 import { runId, type UserKey } from './support/env';
 
-// The receiving happy path of spec section 10.4: a box is registered, matched on its page with a damaged unit
+// The receiving happy path: a box is registered, matched on its page with a damaged unit
 // (which opens a problem), and a purchaser settles the problem from the receiving workbench. The placed vendor
 // order it needs is set up through the API; the purchasing pages have their own tests.
 test.describe.configure({ mode: 'serial' });

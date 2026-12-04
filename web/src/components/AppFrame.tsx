@@ -25,7 +25,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const { change } = useChangeLanguage();
   const { pathname } = useLocation();
   const { data: meta } = useMeta();
-  // The footer shows the API's release version only while the SPA is the same build as the API (spec 6.3); the
+  // The footer shows the API's release version only while the SPA is the same build as the API; the
   // front end never derives a version itself. An unknown commit on either side is not "the same".
   const appCommit = __APP_COMMIT__ === 'unknown' ? null : __APP_COMMIT__;
   const sameCommit = appCommit !== null && !!meta?.build.commit && !commitsDiffer(appCommit, meta.build.commit);
@@ -41,7 +41,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
           match: ['/vendor-orders'],
         }]
       : []),
-    // Receiving is for purchasers and receivers; system admins may look but not change anything (spec 8.2).
+    // Receiving is for purchasers and receivers; system admins may look but not change anything.
     ...(canSeeReceiving ? [{ href: paths.receiving, label: t('nav.receiving'), icon: <LuPackageCheck />, match: [paths.deliveries] }] : []),
     ...(isSystemAdmin ? [{ href: paths.admin, label: t('nav.admin'), icon: <LuShieldCheck /> }] : []),
   ];

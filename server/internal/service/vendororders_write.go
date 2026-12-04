@@ -25,7 +25,7 @@ type orderMutation struct {
 // mutate runs one write on an order in a transaction: it loads the order,
 // checks the client's If-Match against the order version, lets fn change the
 // order (in memory) and its lines or cost entries, then recomputes and persists
-// everything with a single version bump (spec §10 intro). Internal write
+// everything with a single version bump. Internal write
 // conflicts are retried by the driver; only a stale If-Match fails.
 func (s *VendorOrders) mutate(ctx context.Context, actor authz.Actor, id bson.ObjectID, ifMatch *int64,
 	fn func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error)) (*OrderDetail, error) {
@@ -246,7 +246,7 @@ func validLineName(name string) error {
 	return nil
 }
 
-// itemGate checks the conditions for linking an item to a line (spec §10.3).
+// itemGate checks the conditions for linking an item to a line.
 func itemLinkable(it *domain.Item, b *domain.Batch) error {
 	if it.Status != domain.ItemApproved || b.ReviewConfirmation == nil || b.ReviewConfirmation.PurchaseOutside {
 		return Rule("item_not_purchasable", "Item %q is not an approved item of a review-confirmed batch.", it.Name)
@@ -388,7 +388,7 @@ func (s *VendorOrders) AddLine(ctx context.Context, actor authz.Actor, orderID b
 }
 
 // ReplaceLine replaces the editable fields of a line. After placing, only the
-// unit price (never back to null), name and SKU may change (spec §10.3).
+// unit price (never back to null), name and SKU may change.
 func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineID bson.ObjectID, version int64, f lineFields) (*OrderDetail, error) {
 	if !actor.IsPurchaser {
 		return nil, ErrForbidden
@@ -669,7 +669,7 @@ func itemEvent(it *domain.Item, b *domain.Batch, typ string, actor authz.Actor, 
 	return store.EventRecord{Type: typ, Actor: actor.UserID.Hex(), TeamID: it.TeamID, BatchID: b.ID, ObjectID: it.ID.Hex(), Undone: undone}
 }
 
-// Place marks the order as placed at the vendor (spec §10.3).
+// Place marks the order as placed at the vendor.
 func (s *VendorOrders) Place(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) (*OrderDetail, error) {
 	return s.mutate(ctx, actor, id, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		if o.Status != domain.OrderDraft {
@@ -942,7 +942,7 @@ func (s *VendorOrders) ReopenLine(ctx context.Context, actor authz.Actor, lineID
 // ---- recompute job ----
 
 // RecomputeCurrency recomputes every non-cancelled order a reference rate of
-// the currency can affect (the vendor_orders.recompute job, spec §11, §13.1).
+// the currency can affect (the vendor_orders.recompute job).
 func (s *VendorOrders) RecomputeCurrency(ctx context.Context, currency string) error {
 	ids, err := s.st.OrdersToRecompute(ctx, currency)
 	if err != nil {

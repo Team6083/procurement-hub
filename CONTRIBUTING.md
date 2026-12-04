@@ -88,6 +88,47 @@ The web app's frame, theme and standard pages come from the package `@team6083/u
 
 Do not edit shared components inside this repository or in `node_modules`, and do not point the dependency at a local tarball (CI cannot install it). Change the package in its own repository, publish a prerelease, and update the exact version here. Needs specific to this app go in `web/src`.
 
+## Design rules
+
+These rules hold across the code; follow them in new code.
+
+### Writes and concurrency
+
+- Every state change runs in one MongoDB transaction together with its audit event and every computed value it affects (money totals, statuses derived from it).
+- **A write bumps the `version` of every document it reads as a precondition**, in the same transaction and with a version condition, even when that document's content does not change. Two concurrent writes that affect each other then always conflict. For example: review decisions bump the batch (so they exclude confirming the review); matches, problem resolutions and line closing bump the order line (so the quantity rules cannot be bypassed concurrently); adding or removing an item's order line and marking an item unpurchasable bump the item and its batch; placing, unplacing, cancelling and uncancelling an order bump every linked item, their batches and every line.
+- **Any write that changes a vendor order, its lines or its cost entries (including recomputed values, matches, problem resolutions and background recomputes) bumps the vendor order's `version`**, so its `ETag` always reflects its content.
+- Conflicts inside the server (two people matching against the same line at once) are retried by the server, which re-checks the preconditions; only a stale `If-Match` from the client returns `409 version_conflict`.
+- **`auditEvents` is append-only**: no code path may update or delete it. An undo is a new event with `.undone` appended to the action and the reason as its comment.
+
+### Undo
+
+- Undoing returns to the state before the action and deletes nothing: records are marked `voided`. The two exceptions (undoing a review confirmation removes draft order lines; deleting an item that was never submitted) write the removed content to the audit log.
+- Undo from the last dependent action backwards. When later actions block an undo, return `409 blocked_by_dependency` with `details.blockers` (type, id, display name) so the UI can link to them.
+- Every undo requires a `reason` in the request body. Automatic changes caused by an undo (a batch moving back from `completed`, a line reopening) are audited with the actor `system:derive`.
+
+### HTTP API conventions
+
+In addition to the [API contract rules](#api-contract-rules):
+
+- Base path `/api/v1`; JSON fields and query parameters are camelCase; enum values are lowercase `snake_case`; dates are RFC 3339 UTC; decimal values are strings.
+- **`PUT` replaces** every editable field (missing fields are cleared); **`PATCH`** is only for real partial updates. An endpoint implemented as a full replacement is a `PUT`.
+- **Paging.** Lists that keep growing (batches, audit timelines, vendor orders) use cursor paging (`?cursor=&limit=`, response `{items, nextCursor}`, opaque cursor, `limit` default 50 and clamped to the endpoint's maximum, below 1 or non-numeric is `400 invalid_request`). Lists that are bounded by nature (teams, members, subgroups, role mappings, items of a batch) are not paged: they return `{items}` and the contract declares no `limit`, `cursor` or `nextCursor`.
+- **`If-Match`.** Changing an existing resource requires `If-Match` (missing: `428 if_match_required`; malformed: `400 invalid_if_match`; stale: `409 version_conflict`). Action endpoints (`place`, `void`, `resolve`, `close`, every `undo`) require it too. Order lines and cost entries use the **vendor order's** version; delivery lines and matches use the **delivery's** version; problems and items use their own. Creating a new top-level resource needs none.
+- `404 not_found` also covers resources the caller is not allowed to see.
+- Errors are `{"error": {"code", "message", "details"}}`; extra data goes in `details`; a 500 reveals nothing internal.
+
+### Money
+
+- All calculations are pure functions in `server/internal/domain` with table-driven tests. The invariant "the order's `netBase` equals the sum of its lines' `totalBase`" is a test (`TestOrderCostInvariant`).
+- A computed value is null only when the data **it** needs is missing, never the whole order at once; `totals.incomplete` names what is missing.
+- **The API returns only values with a meaning in the domain**, computed by the server: line amounts, order totals, each separately paid entry's base amount, each line's `costBase`, `sharedBase`, `separateBase`, `totalBase` and the provisional flags. It does not return intermediate allocations (an entry's share of one line). Clients never recompute the cost split; only the estimates on request and review screens are computed in the client from the public reference rates.
+
+### Web UI
+
+- Every text goes through an i18n key in both `en` and `zh-TW`; no hard-coded strings.
+- User content is shown as plain text; never use `dangerouslySetInnerHTML`.
+- The whole app uses one page width; do not change the width for one page or section.
+
 ## Gotchas
 
 - **Amounts are strings without fixed decimals** (`"12.5"`, `"100"`). Never compare them as strings; only CSV export uses a fixed number of decimals.

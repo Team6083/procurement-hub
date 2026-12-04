@@ -5,7 +5,7 @@ import { SectionLayout, type SectionTab } from '../components/SectionLayout';
 import { paths } from '../paths';
 
 /**
- * The Purchasing section: the queue, vendor orders and the vendor list as tabs (spec 17.1). Team members reach only
+ * The Purchasing section: the queue, vendor orders and the vendor list as tabs. Team members reach only
  * the vendor orders holding their lines, so for them the section is that one page.
  */
 export function PurchasingLayout({ children }: { children?: ReactNode }) {

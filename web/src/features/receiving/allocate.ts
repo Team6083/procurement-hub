@@ -8,7 +8,7 @@ export interface Slot {
 
 /**
  * Splits a box line over the chosen vendor order lines in order, good units first, never past a line's capacity
- * (the server's suggestion rule, spec 10.4). What does not fit is returned as `left` and stays pending.
+ * (the server's suggestion rule). What does not fit is returned as `left` and stays pending.
  */
 export function allocate(slots: Slot[], good: number, problem: number): { matches: MatchRequest[]; left: number } {
   const matches: MatchRequest[] = [];

@@ -11,7 +11,7 @@ import (
 
 func regexpQuote(s string) string { return regexp.QuoteMeta(s) }
 
-// Job is a unit of scheduled background work (spec §13).
+// Job is a unit of scheduled background work.
 type Job struct {
 	ID         bson.ObjectID `bson:"_id,omitempty"`
 	Type       string        `bson:"type"`

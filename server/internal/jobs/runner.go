@@ -1,4 +1,4 @@
-// Package jobs is a lease-based runner over the `jobs` collection (spec §13).
+// Package jobs is a lease-based runner over the `jobs` collection.
 package jobs
 
 import (

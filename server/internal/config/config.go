@@ -1,4 +1,4 @@
-// Package config parses and validates environment configuration (spec §6.1).
+// Package config parses and validates environment configuration.
 //
 // Format rules: durations are Go durations plus a "d" (day) unit, booleans
 // are strconv.ParseBool values, lists are comma-separated with surrounding
@@ -38,7 +38,7 @@ type Config struct {
 	OIDCClockSkew   time.Duration
 	OIDCGroupsClaim string
 	AdminRoles      []string
-	// PurchaserRoles / ReceiverRoles are nil when unset (spec §6.1).
+	// PurchaserRoles / ReceiverRoles are nil when unset.
 	PurchaserRoles []string
 	ReceiverRoles  []string
 	// AllowedRoles is nil when ALLOWED_ROLES is unset: access is unrestricted.
@@ -319,7 +319,7 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() []error { return e.Problems }
 
-// ParseRoles parses a role list (ADMIN_ROLES, ALLOWED_ROLES; spec §7.3): a
+// ParseRoles parses a role list (ADMIN_ROLES, ALLOWED_ROLES): a
 // comma-separated list where a bare name is a realm role and
 // "<client id>:<role>" (split on the first colon) is a client role. An empty
 // list is an error; callers treat an unset variable separately.

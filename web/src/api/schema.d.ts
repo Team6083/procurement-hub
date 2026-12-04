@@ -75,7 +75,7 @@ export interface paths {
         };
         /**
          * Look up a product by SKU or product URL
-         * @description Calls the configured product lookup provider on the server (spec section 14). Limited to 30 requests per
+         * @description Calls the configured product lookup provider on the server. Limited to 30 requests per
          *     minute per user (`429 rate_limited`). `vendorId` is set when the provider's store name matches an active
          *     vendor's name or alias (case-insensitive); `vendorName` is then the vendor's name. Otherwise `vendorId` is
          *     null and `vendorName` is the store name as the provider reported it. Codes: `lookup_not_found` (404),
@@ -413,7 +413,7 @@ export interface paths {
         };
         /**
          * List batches the caller can read, newest first
-         * @description Cursor-paginated (spec §16.1). `nextCursor` is null on the last page. `limit` defaults to 50 and values
+         * @description Cursor-paginated. `nextCursor` is null on the last page. `limit` defaults to 50 and values
          *     above 100 clamp to 100; a non-numeric or < 1 `limit` yields 400 `invalid_request`. A malformed `teamId` or
          *     `cursor` yields 400 `invalid_request`. The cursor is opaque. `status` is passed through unvalidated (unknown values match nothing).
          */
@@ -546,7 +546,7 @@ export interface paths {
         /**
          * List the batch's items (anyone who can read the batch)
          * @description Returns all items, not paginated (`{items}` only). Withdrawn items are included.
-         *     A purchaser or receiver who cannot otherwise read the batch (spec §8.2) gets the restricted
+         *     A purchaser or receiver who cannot otherwise read the batch gets the restricted
          *     view of a review-confirmed batch instead: approved items only, as `PurchaserItem`; not confirmed is 404.
          */
         get: operations["listBatchItems"];
@@ -870,7 +870,7 @@ export interface paths {
         };
         /**
          * Timeline of a batch (including its items' events), an item, a vendor order or a delivery (purchasers, receivers and system admins; 404 for others)
-         * @description Cursor-paginated, oldest event first by default; `order=desc` returns the newest first (the cursor then continues toward older events). Anyone who can read the object may read it; vendor order events are filtered per line and order-level money changes summarised for regular users (spec 8.2). A malformed `objectId` yields 404; any other `objectType` yields 400; a bad `limit` or `order` 400 `invalid_request`.
+         * @description Cursor-paginated, oldest event first by default; `order=desc` returns the newest first (the cursor then continues toward older events). Anyone who can read the object may read it; vendor order events are filtered per line and order-level money changes summarised for regular users. A malformed `objectId` yields 404; any other `objectType` yields 400; a bad `limit` or `order` 400 `invalid_request`.
          */
         get: operations["getAudit"];
         put?: never;
@@ -967,7 +967,7 @@ export interface paths {
         /**
          * Get a vendor order as the caller may see it
          * @description Regular users get only the lines they can see (404 when none); order-level money is limited to amounts allocated to those lines
-         *     and the rest is aggregated in `otherTeams` (spec 8.2). `invariantOk` (purchasers, receivers, system admins) is the check
+         *     and the rest is aggregated in `otherTeams`. `invariantOk` (purchasers, receivers, system admins) is the check
          *     `netBase == sum of line totalBase`. The `ETag` is the vendor order version used by every order, line and cost entry write.
          */
         get: operations["getVendorOrder"];
@@ -1879,7 +1879,7 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
-            /** @description Batch cost (spec §11 step 9): sum of the costs of items with placed lines. Null when nothing is placed or when `costIncomplete`. Set on single-batch responses once the review is confirmed. */
+            /** @description Batch cost: sum of the costs of items with placed lines. Null when nothing is placed or when `costIncomplete`. Set on single-batch responses once the review is confirmed. */
             costBase?: string | null;
             /** @description True when a placed item's cost cannot be computed. */
             costIncomplete?: boolean;
@@ -2297,7 +2297,7 @@ export interface components {
             lines: components["schemas"]["VendorOrderLine"][];
             /** @description Purchasers, receivers and system admins; regular users get an empty list (their lines carry the allocated amounts). */
             costEntries: components["schemas"]["CostEntry"][];
-            /** @description True for regular users (spec 8.2); money fields then cover visible lines only. */
+            /** @description True for regular users; money fields then cover visible lines only. */
             restricted: boolean;
             otherTeams: components["schemas"]["OtherTeams"] | null;
             /** @description Regular users only. */
@@ -2491,7 +2491,7 @@ export interface components {
         ItemList: {
             items: (components["schemas"]["ItemWithLines"] | components["schemas"]["PurchaserItem"])[];
         };
-        /** @description The purchasing fields of an approved item (spec §8.2). */
+        /** @description The purchasing fields of an approved item. */
         PurchaserItem: {
             id: string;
             teamId: string;
@@ -2526,7 +2526,7 @@ export interface components {
             };
         };
         /**
-         * @description Stable lowercase snake_case error code (spec §16.1). 400 `invalid_request`, `invalid_if_match`;
+         * @description Stable lowercase snake_case error code. 400 `invalid_request`, `invalid_if_match`;
          *     401 `unauthenticated`; 403 `forbidden`, `missing_role`; 404 `not_found`; 409 `version_conflict`, `invalid_transition`, `subgroup_name_conflict` (`details.value`), `blocked_by_dependency` (`details.blockers`: `[{type, id, label}]`);
          *     413 `payload_too_large`; 428 `if_match_required`; 500 `internal_error` (no internal details);
          *     503 `upstream_unavailable`, `lookup_disabled`; 504 `upstream_timeout`; 429 `rate_limited`; 404 `lookup_not_found`;
@@ -4746,7 +4746,7 @@ export interface operations {
                 teamId?: string;
                 /** @description A user id, or `me` for the caller: only orders that list that user as an owner. */
                 ownerId?: string;
-                /** @description `false`: placed orders that are not completed yet; `true`: completed ones (spec 10.3). Drafts and cancelled orders match neither. */
+                /** @description `false`: placed orders that are not completed yet; `true`: completed ones. Drafts and cancelled orders match neither. */
                 completed?: boolean;
                 receivingState?: components["schemas"]["ReceivingState"];
                 accountingState?: components["schemas"]["AccountingState"];

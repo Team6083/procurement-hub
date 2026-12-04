@@ -17,7 +17,7 @@ import (
 )
 
 // JobVendorOrdersRecompute recomputes vendor orders after a reference rate
-// changed; keyed per currency so repeated writes coalesce (spec §13.1).
+// changed; keyed per currency so repeated writes coalesce.
 const JobVendorOrdersRecompute = "vendor_orders.recompute"
 
 func recomputeJobKey(currency string) string { return JobVendorOrdersRecompute + ":" + currency }
@@ -45,7 +45,7 @@ type VendorInput struct {
 	Active          bool
 }
 
-// List is open to every signed-in user (spec §8.2); q matches name or aliases.
+// List is open to every signed-in user; q matches name or aliases.
 func (s *Vendors) List(ctx context.Context, q string, includeInactive bool) ([]domain.Vendor, error) {
 	all, err := s.st.ListVendors(ctx, includeInactive)
 	if err != nil {
@@ -145,7 +145,7 @@ func (s *Vendors) Create(ctx context.Context, actor authz.Actor, in VendorInput)
 	return v, err
 }
 
-// Replace is PUT: every editable field is replaced (spec §16.1).
+// Replace is PUT: every editable field is replaced.
 func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, in VendorInput) (*domain.Vendor, error) {
 	if !canWriteVendors(actor) {
 		return nil, ErrForbidden

@@ -14,7 +14,7 @@ import { LoadError, PageSkeleton } from '../../components/PageStates';
 import { MatchEditor } from './MatchEditor';
 import { VoidedBadge } from './StatusBadges';
 
-/** One delivery (box): its lines, their matches, the no-match marks and voiding (spec 17.1 /deliveries/:id). */
+/** One delivery (box): its lines, their matches, the no-match marks and voiding (/deliveries/:id). */
 export function DeliveryView({ id }: { id: string }) {
   const { t } = useTranslation('receiving');
   const { canReceive: mayWrite } = useAccess();

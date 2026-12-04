@@ -1,4 +1,4 @@
-// Build commit resolution (spec section 6.3), used by vite.config.ts for __APP_COMMIT__.
+// Build commit resolution, used by vite.config.ts for __APP_COMMIT__.
 // The commit SHA is the frontend/backend version comparison key, so a production build
 // must never ship "unknown".
 import { execSync } from 'node:child_process';
@@ -42,7 +42,7 @@ export function resolveCommitStrict(env, gitRevParse = gitHead, force = false) {
   if (commit === 'unknown' && (force || requiresCommit(env))) {
     throw new Error(
       `Cannot determine the build commit for a production build. Set one of: ${COMMIT_SOURCES.join(', ')} ` +
-        '(checked in this order). The commit SHA is the frontend/backend version comparison key (spec section 6.3).',
+        '(checked in this order). The commit SHA is the frontend/backend version comparison key.',
     );
   }
   return commit;

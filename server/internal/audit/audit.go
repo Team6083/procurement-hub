@@ -1,6 +1,6 @@
 // Package audit writes and reads the append-only audit log.
 //
-// By design this package exposes no update or delete operation (spec §9.1).
+// By design this package exposes no update or delete operation.
 package audit
 
 import (

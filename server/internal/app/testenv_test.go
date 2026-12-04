@@ -33,7 +33,7 @@ import (
 )
 
 const (
-	// Keycloak naming (spec §7): the SPA is a public client, and an Audience
+	// Keycloak naming: the SPA is a public client, and an Audience
 	// mapper adds the API audience; roles live on the API client.
 	testAudience   = "procurement-hub-api"
 	testClientID   = "procurement-hub-web"
@@ -363,7 +363,7 @@ func (e *env) do(t *testing.T, c call) *result {
 		Options: &openapi3filter.Options{IncludeResponseStatus: true},
 	}
 	resp.SetBodyBytes(body)
-	// Common headers on every response (spec §16.1, §18.2).
+	// Common headers on every response.
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("X-Request-ID") == "" ||
 		rec.Header().Get("X-App-Commit") == "" {
 		t.Fatalf("response to %s %s (status %d) lacks common headers: %v", c.method, c.path, rec.Code, rec.Header())

@@ -9,7 +9,7 @@ import { ProvisionalTip } from './StatusBadges';
 import { StatusBadge } from '../../components/StatusBadge';
 
 /**
- * The calculation, step by step (spec section 17.2): original total, conversion factor, target, separate payments and net,
+ * The calculation, step by step: original total, conversion factor, target, separate payments and net,
  * with the invariant check (net equals the sum of the line totals) and the reasons an amount is missing.
  */
 export function Breakdown({ order, baseCurrency, headingAs = 'h2' }: { order: VendorOrder; baseCurrency: string; headingAs?: 'h2' | 'h3' }) {

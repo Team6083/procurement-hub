@@ -25,7 +25,7 @@ func testStore(t *testing.T) *store.Store {
 	return mongotest.Store(t, "ph_test")
 }
 
-// Acceptance criterion 1: a mapped group adds the membership automatically,
+// A mapped group adds the membership automatically,
 // removing the group removes it, and a manual membership survives.
 func TestSSOSyncLifecycle(t *testing.T) {
 	st := testStore(t)

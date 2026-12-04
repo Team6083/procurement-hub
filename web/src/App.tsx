@@ -32,7 +32,7 @@ function AuthedApp() {
   );
 }
 
-/** Signed in but without an allowed role: only the no-access page (spec section 7.1). */
+/** Signed in but without an allowed role: only the no-access page. */
 function GatedApp({ access }: { access: AccessStore }) {
   const auth = useAuth();
   return (

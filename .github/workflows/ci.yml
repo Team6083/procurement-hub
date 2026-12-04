@@ -81,7 +81,7 @@ jobs:
       run:
         working-directory: web
     env:
-      # Production builds fail without a commit SHA (spec section 6.3).
+      # Production builds fail without a commit SHA.
       APP_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7

@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// APIError is the uniform error envelope (spec §16.1).
+// APIError is the uniform error envelope.
 type APIError struct {
 	Status  int            `json:"-"`
 	Code    string         `json:"code"`

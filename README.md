@@ -4,7 +4,7 @@ A multi-team procurement management system. Members request items in a purchasin
 
 Licensed under the [Apache License 2.0](LICENSE).
 
-> **Status:** under development, no release yet. The MVP covers teams through receiving in both the API and the web UI. See [Feature status](#feature-status) and [First deployment](#first-deployment).
+> **Status:** early releases (see [Releases](../../releases)). The MVP covers teams through receiving in both the API and the web UI. See [Feature status](#feature-status) and [First deployment](#first-deployment).
 
 ## Feature status
 
@@ -23,6 +23,8 @@ Licensed under the [Apache License 2.0](LICENSE).
 | CSV import and export | Not yet |
 | Cost report | Not yet |
 | Product lookup (part-finder): fills an item's name, vendor, SKU, price and URL from a SKU or product URL | Works (API and web UI) |
+
+Not planned for now: budgets and budget control, photo attachments, team-defined item fields, Slack or Discord direct messages, multi-level approval, importing historical data, and compatibility between different SPA and API versions (the SPA blocks writes after an API update until it is reloaded). Designs kept for later are GitHub issues with the `future` label.
 
 Configuration variables for the missing features (`SMTP_*`, `NOTIFY_DIGEST_WINDOW`, `WEBHOOK_ENCRYPTION_KEY`) are already validated at startup but have no effect yet; [`docs/configuration.md`](docs/configuration.md) marks them. The HTTP API is described in [`api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.1); responses carry `X-App-Commit`, and `X-App-Version` for release builds.
 
@@ -47,7 +49,7 @@ cp .env.example .env   # set OIDC_ISSUER, the *_ROLES and WEBHOOK_ENCRYPTION_KEY
 docker compose up -d   # pulls ghcr.io/team6083/procurement-hub:latest
 ```
 
-`PROCUREMENT_HUB_IMAGE` overrides the image. The compose file pulls the published image, and `latest` exists only after a `vX.Y.Z` release, so until then use `PROCUREMENT_HUB_IMAGE=ghcr.io/team6083/procurement-hub:main` or build the image locally (see [Container image](#container-image)) and run `PROCUREMENT_HUB_IMAGE=procurement-hub:local docker compose up -d`. Check it:
+`PROCUREMENT_HUB_IMAGE` overrides the image. The compose file pulls the published image, so it runs the latest release; use `PROCUREMENT_HUB_IMAGE=ghcr.io/team6083/procurement-hub:main` for the newest `main`, or build the image locally (see [Container image](#container-image)) and run `PROCUREMENT_HUB_IMAGE=procurement-hub:local docker compose up -d`. Check it:
 
 ```sh
 curl http://127.0.0.1:9090/healthz            # {"status":"ok"}
@@ -89,7 +91,7 @@ Production runs the backend as the container image `ghcr.io/team6083/procurement
 1. **Keycloak.** Follow [`docs/keycloak.md`](docs/keycloak.md): the API and SPA clients, the audience mapper and the client roles. Put the roles in `ADMIN_ROLES`, `PURCHASER_ROLES` and `RECEIVER_ROLES`; a role left unset is held by nobody, so without `PURCHASER_ROLES` nobody can purchase.
 2. **MongoDB.** Run a replica set (a single-node one is fine) with authentication enabled, a `MONGO_URI` that names the database in its path (add `authSource` if the user lives in another database), and regular backups (for example `mongodump --uri=... --gzip`) that you have restored at least once. The compose file in `examples/` has no authentication and is for trials only.
 3. **Backend.** Set the variables from [`examples/.env.example`](examples/.env.example) (all variables: [`docs/configuration.md`](docs/configuration.md)). Run `procurement-hub migrate` as a one-off job with the image, then `serve`, as `examples/docker-compose.yml` does. `/readyz` on `METRICS_LISTEN_ADDR` (port `9090`, keep it off the public ingress) stays `503` until the migrations have run and OIDC discovery has loaded. Terminate TLS in front of the API on port `8080` with a reverse proxy or load balancer; the server speaks plain HTTP.
-4. **Image.** `latest` and `X.Y.Z` tags exist only after a `vX.Y.Z` release; before that use `ghcr.io/team6083/procurement-hub:main` or `:sha-<7 chars>`.
+4. **Image.** Use a release tag (`X.Y.Z`); `main` and `:sha-<7 chars>` track unreleased commits.
 5. **CORS.** `CORS_ALLOWED_ORIGINS` must contain the exact origin of the SPA (`https://host`, no path) and `FRONTEND_URL` its root URL. The same origin must be allowed in the Keycloak client (redirect and post-logout URIs, see [`web/README.md`](web/README.md)).
 6. **SPA on Cloudflare.** Build with root directory `web`: `npm ci && npm run build:cloudflare`. Set the environment variable `APP_CONFIG` on the build to the whole `config.json` (`apiBaseUrl`, `oidc.authority`, `oidc.clientId`). Both URLs must be plain `https://` origins. Details, headers and the Workers or Pages setup are in [`web/README.md`](web/README.md#deploying-to-cloudflare).
 7. **First check.** Sign in, open the browser console and look for Content-Security-Policy violations while browsing and signing out (the generated policy allows scripts and connections only to the SPA, the API origin and the OIDC authority origin, and images from the SPA and any https host). Then confirm `GET <apiBaseUrl>/api/v1/meta` answers and that an admin can create a team.
@@ -209,7 +211,7 @@ docs/                     configuration.md, keycloak.md, product-lookup.md
 .github/                  CI, release and Dependabot configuration
 ```
 
-Notification, CSV and outbound-HTTP packages arrive with later milestones.
+Notification, CSV and outbound-HTTP packages will be added with those features (#41, #42).
 
 ## 12-factor self-check
 

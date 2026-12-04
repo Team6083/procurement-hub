@@ -4,7 +4,7 @@ import { users } from './support/env';
 
 const KEYCLOAK_AUTH = /^http:\/\/keycloak:18180\/realms\/example\/protocol\/openid-connect\/auth\?/;
 
-test.describe('sign-in (spec section 7.1)', () => {
+test.describe('sign-in', () => {
   test('signs in through Keycloak, returns to the route, and survives a reload via the SSO session', async ({ page }) => {
     // A deep link: the route travels through the OIDC state and is restored after /auth/callback.
     await page.goto('/batches?status=collecting');

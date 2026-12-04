@@ -178,7 +178,7 @@ func (s *Store) DeleteItem(ctx context.Context, id bson.ObjectID, expected int64
 }
 
 // ItemCounts counts a batch's items by status, excluding withdrawn ones
-// (withdrawn items are ignored by every "all items" condition, spec §10.1).
+// (withdrawn items are ignored by every "all items" condition).
 func (s *Store) ItemCounts(ctx context.Context, batchID bson.ObjectID) (domain.ItemCounts, error) {
 	cur, err := s.c("items").Aggregate(ctx, bson.A{
 		bson.D{{Key: "$match", Value: bson.D{
@@ -205,7 +205,7 @@ func (s *Store) ItemCounts(ctx context.Context, batchID bson.ObjectID) (domain.I
 }
 
 // RemoveAssignee removes a user from the approver assignments of every batch in a
-// team (used when a member leaves, spec §8.1). Purchaser assignments are global
+// team (used when a member leaves). Purchaser assignments are global
 // and stay. It returns the affected batches.
 func (s *Store) RemoveAssignee(ctx context.Context, teamID, userID bson.ObjectID) ([]bson.ObjectID, error) {
 	filter := bson.D{{Key: "teamId", Value: teamID}, {Key: "$or", Value: bson.A{
@@ -278,8 +278,7 @@ func (s *Store) ItemsByRequester(ctx context.Context, userID bson.ObjectID, stat
 }
 
 // BumpBatch increments the batch version without changing anything else. Review
-// actions use it inside their transaction so they conflict with confirm_review
-// (spec §10 intro).
+// actions use it inside their transaction so they conflict with confirm_review.
 func (s *Store) BumpBatch(ctx context.Context, id bson.ObjectID) error {
 	res, err := s.c("batches").UpdateOne(ctx, bson.D{{Key: "_id", Value: id}}, bson.D{
 		{Key: "$inc", Value: bson.D{{Key: "version", Value: 1}}},
@@ -305,8 +304,8 @@ func (s *Store) ItemsByBatchStatus(ctx context.Context, batchID bson.ObjectID, s
 	return out, cur.All(ctx, &out)
 }
 
-// EventRecord is one domain event for the notification pipeline (spec §12.2).
-// Delivery is M6; until then the outbox only accumulates.
+// EventRecord is one domain event for the notification pipeline.
+// Nothing delivers it yet; until then the outbox only accumulates.
 type EventRecord struct {
 	ID       bson.ObjectID `bson:"_id,omitempty"`
 	At       time.Time     `bson:"at"`
@@ -324,14 +323,14 @@ type EventRecord struct {
 func (s *Store) Emit(ctx context.Context, e EventRecord) error {
 	e.At = time.Now().UTC()
 	if e.Undone && !strings.HasSuffix(e.Type, ".undone") {
-		e.Type += ".undone" // spec §12.2: <event>.undone
+		e.Type += ".undone" // <event>.undone
 	}
 	_, err := s.c("eventOutbox").InsertOne(ctx, e)
 	return err
 }
 
 // ItemsToPurchase lists approved items with remaining quantity in review-confirmed
-// batches that are not purchased outside (the purchasing queue, spec §16.2).
+// batches that are not purchased outside (the purchasing queue).
 func (s *Store) ItemsToPurchase(ctx context.Context) ([]domain.Item, error) {
 	cur, err := s.c("items").Find(ctx, bson.D{
 		{Key: "status", Value: domain.ItemApproved}, {Key: "toPurchaseQuantity", Value: bson.D{{Key: "$gt", Value: 0}}},

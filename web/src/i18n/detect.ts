@@ -1,4 +1,4 @@
-// Language selection rules (spec section 0): the browser's preferences pick the initial
+// Language selection rules: the browser's preferences pick the initial
 // language (zh* -> zh-TW, en* -> en, otherwise en); once the user has chosen a language and it
 // is saved to /me (a non-null `locale`), that choice wins on every device.
 

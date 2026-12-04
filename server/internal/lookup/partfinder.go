@@ -17,7 +17,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/domain"
 )
 
-// Partfinder calls part-finder's GET /api/v1/lookup (spec §14.2).
+// Partfinder calls part-finder's GET /api/v1/lookup.
 type Partfinder struct {
 	BaseURL         string
 	DefaultCurrency string // used when the response has no currency
@@ -111,7 +111,7 @@ func (p *Partfinder) Lookup(ctx context.Context, query string) (*LookupResult, e
 		slog.WarnContext(ctx, "part-finder lookup failed", "status", resp.StatusCode, "body", truncate(string(body), 500))
 		return nil, fmt.Errorf("%w: status %d", ErrRateLimited, resp.StatusCode)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		// The upstream body goes to the log only (spec §14.1).
+		// The upstream body goes to the log only.
 		slog.WarnContext(ctx, "part-finder lookup failed", "status", resp.StatusCode, "body", truncate(string(body), 500))
 		return nil, fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
 	}

@@ -4,12 +4,12 @@ import { apiAs, openWithToken } from './support/api';
 import { API_URL, runId, users, type UserKey } from './support/env';
 import { itemRow } from './support/batch';
 
-// Spec section 21.5 (two teams' approved items from one vendor go into one USD vendor order, with a line of a third
-// team, a coupon for one team, a customs fee paid in the base currency and the amount actually charged) and 21.9 (a
+// Purchasing (two teams' approved items from one vendor go into one USD vendor order, with a line of a third
+// team, a coupon for one team, a customs fee paid in the base currency and the amount actually charged) and visibility (a
 // plain member sees only their own team's lines of that order and no receipt record). The approved items, the teams and
 // the reference rate are set up through the API; everything a purchaser does on the way is driven in the UI.
 //
-// There is no cost report yet (M7), so "the teams' cost totals" is the sum of each team's line totals on the order,
+// There is no cost report yet, so "the teams' cost totals" is the sum of each team's line totals on the order,
 // read through the API; the order's net total must equal the amount charged plus the customs fee.
 test.describe.configure({ mode: 'serial' });
 
@@ -91,7 +91,7 @@ test('setup: three teams, approved items of one vendor in two batches, a referen
     const name = names[`team${key.toUpperCase() as 'A' | 'B' | 'C'}`];
     const created = await sys.api('POST', '/teams', { slug: `e2e-p${key}-${id}`, name, description: '', firstAdminUserId: taraId });
     team[key] = created.body.id as string;
-    // Teams are public by default; a member of a public team could read its batches and so see its order lines (spec 8.2).
+    // Teams are public by default; a member of a public team could read its batches and so see its order lines.
     await sys.api('PATCH', `/teams/${team[key]}`, { visibility: 'members' }, created.etag);
   }
   if (newRate) await waitForRecompute(pat, team.a);
@@ -114,7 +114,7 @@ test('setup: three teams, approved items of one vendor in two batches, a referen
   itemIds.motor = await approvedItem(team.b, `Batch B ${id}`, names.motor, 3);
 });
 
-test('a purchaser puts both teams\' items into one USD order, adds a third team\'s line and prices it (21.5)', async ({ browser }) => {
+test('a purchaser puts both teams\' items into one USD order, adds a third team\'s line and prices it', async ({ browser }) => {
   const { page } = await as(browser, 'pat');
   await page.goto('/purchasing');
   const queue = page.getByRole('table', { name: 'Purchasing' });
@@ -198,7 +198,7 @@ async function addCost(page: Page, entry: { type: string; paid: string; currency
   await expect(form).toBeHidden();
 }
 
-test('shipping, a coupon of one team, customs in TWD and the charged amount settle the order (21.5)', async ({ browser }) => {
+test('shipping, a coupon of one team, customs in TWD and the charged amount settle the order', async ({ browser }) => {
   const { page, api } = await as(browser, 'pat');
   await page.goto(`/vendor-orders/${orderId}`);
   const costs = page.getByRole('table', { name: 'Costs and adjustments' });
@@ -236,7 +236,7 @@ test('shipping, a coupon of one team, customs in TWD and the charged amount sett
   expect(shared(team.c) > 0n).toBe(true);
 });
 
-test('the under-ordered item stays in the purchasing overview until its remainder is marked not to purchase (21.5)', async ({ browser }) => {
+test('the under-ordered item stays in the purchasing overview until its remainder is marked not to purchase', async ({ browser }) => {
   const { page, api } = await as(browser, 'pat');
   await page.goto('/purchasing');
   const queue = page.getByRole('table', { name: 'Purchasing' });
@@ -257,7 +257,7 @@ test('the under-ordered item stays in the purchasing overview until its remainde
   await expect(itemRow(queue, names.gear)).toHaveCount(0);
 });
 
-test('a plain member sees only their own team\'s lines of the order and no receipt records (21.9)', async ({ browser }) => {
+test('a plain member sees only their own team\'s lines of the order and no receipt records', async ({ browser }) => {
   const rita = await as(browser, 'rita');
   const { page, token } = await as(browser, 'alice');
   const pat = await as(browser, 'pat');

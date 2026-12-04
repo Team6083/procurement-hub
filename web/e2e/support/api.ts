@@ -4,7 +4,7 @@ import { API_URL, storageStatePath, type UserKey } from './env';
 
 /**
  * Opens the app as a user and keeps the bearer token the SPA sends, so a test can set up server state through the
- * API (the SPA holds tokens in memory only, spec section 7.1).
+ * API (the SPA holds tokens in memory only).
  */
 export async function openWithToken(browser: Browser, user: UserKey): Promise<Session & { token: string }> {
   const context = await browser.newContext({ storageState: storageStatePath(user) });

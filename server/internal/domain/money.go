@@ -9,7 +9,7 @@ import (
 )
 
 // Money is an amount with its currency. It is stored in MongoDB as Decimal128
-// and serialised in JSON as a decimal string (spec §9).
+// and serialised in JSON as a decimal string.
 type Money struct {
 	Amount   Decimal `bson:"amount" json:"amount"`
 	Currency string  `bson:"currency" json:"currency"`

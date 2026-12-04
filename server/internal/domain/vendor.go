@@ -6,7 +6,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// Vendor is an entry of the shared vendor list (spec §9.1). Aliases let CSV
+// Vendor is an entry of the shared vendor list. Aliases let CSV
 // imports and lookups map store names to the vendor; deactivate instead of delete.
 type Vendor struct {
 	ID              bson.ObjectID `bson:"_id,omitempty" json:"id"`
@@ -27,7 +27,7 @@ type Vendor struct {
 }
 
 // GlobalRate is the system-wide reference rate of one currency to the base
-// currency (spec §9.1); one document per currency, versioned independently.
+// currency; one document per currency, versioned independently.
 type GlobalRate struct {
 	Currency   string    `bson:"_id" json:"currency"`
 	RateToBase Decimal   `bson:"rateToBase" json:"rateToBase"`

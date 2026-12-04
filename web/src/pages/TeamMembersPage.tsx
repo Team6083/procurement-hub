@@ -96,7 +96,7 @@ function MemberFieldForm({ team, editing, onClose }: { team: Team; editing: Edit
 
 /**
  * The team's members (one table for everyone): members read it and set their own default subgroup; team admins also
- * add members, set or clear manual roles and remove manual memberships (spec: /teams/:slug/settings/members).
+ * add members, set or clear manual roles and remove manual memberships (/teams/:slug/settings/members).
  */
 export function TeamMembersPage() {
   const { t } = useTranslation('teams');

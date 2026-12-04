@@ -15,8 +15,8 @@ function restoreRoute(user: User | undefined): void {
 }
 
 /**
- * react-oidc-context provider plus a gate that renders children only with a signed-in user
- * (spec section 7.1). Router-agnostic: the return route travels in the OIDC state and is
+ * react-oidc-context provider plus a gate that renders children only with a signed-in user.
+ * Router-agnostic: the return route travels in the OIDC state and is
  * restored with history.replaceState, so whichever router mounts afterwards reads it.
  */
 export function AppAuthProvider({ manager, session, children }: { manager: UserManager; session: Session; children: ReactNode }) {

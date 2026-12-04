@@ -18,7 +18,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 )
 
-// Spec §18.2: an unreachable IdP at startup does not stop serve. /readyz
+// An unreachable IdP at startup does not stop serve. /readyz
 // stays 503 (check "oidc") and authenticated requests get 503
 // upstream_unavailable while discovery is retried in the background; once
 // the IdP comes up, serve turns ready and tokens are accepted.

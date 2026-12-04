@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Server timeouts (spec §18.2). There is deliberately no WriteTimeout: CSV
+// Server timeouts. There is deliberately no WriteTimeout: CSV
 // exports may stream for longer than any fixed limit.
 const (
 	ReadHeaderTimeout = 10 * time.Second

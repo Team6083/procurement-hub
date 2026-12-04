@@ -32,7 +32,7 @@ type ruleFile struct {
 	} `yaml:"rules"`
 }
 
-// ParseRuleFile parses and validates a managed rules YAML document (spec §7.4).
+// ParseRuleFile parses and validates a managed rules YAML document.
 // Rules default to enabled. Any invalid rule is an error.
 func ParseRuleFile(data []byte) ([]domain.RoleMapping, error) {
 	var f ruleFile

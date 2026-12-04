@@ -65,7 +65,7 @@ function Callback() {
   );
 }
 
-/** The route tree (spec section 17.1). Paths are relative to the basename. */
+/** The route tree. Paths are relative to the basename. */
 export const routes: RouteObject[] = [
   {
     element: <Layout />,

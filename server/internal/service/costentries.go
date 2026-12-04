@@ -26,8 +26,8 @@ func costEntryError(err error) error {
 	return err
 }
 
-// RefundInput is the refund of a problem resolution or a manual line closure
-// (spec §10.3): Amount is positive, the stored entry is negative.
+// RefundInput is the refund of a problem resolution or a manual line closure:
+// Amount is positive, the stored entry is negative.
 type RefundInput struct {
 	Currency         string
 	Amount           string
@@ -218,7 +218,7 @@ func (s *VendorOrders) entryEvent(actor authz.Actor, o *domain.VendorOrder, acti
 }
 
 // CreateCostEntry adds a manual cost entry. Refunds and extra charges need a
-// placed order; other types also work in a draft (spec §9.1).
+// placed order; other types also work in a draft.
 func (s *VendorOrders) CreateCostEntry(ctx context.Context, actor authz.Actor, orderID bson.ObjectID, version int64, in CostEntryInput) (*OrderDetail, error) {
 	return s.mutate(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		if o.Status == domain.OrderCancelled {

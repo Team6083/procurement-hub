@@ -77,7 +77,7 @@ export function canEditBatch(b: Batch, c: Caller): boolean {
 }
 
 export function canAddItem(b: Batch, c: Caller): boolean {
-  // While reviewing, team admins may add; requesters with a returned item use "add related item" (spec §10.2).
+  // While reviewing, team admins may add; requesters with a returned item use "add related item".
   if (b.status === 'reviewing') return !c.archived && isTeamAdmin(c);
   if (!isMember(c) || c.archived) return false;
   if (b.status === 'proposed') return b.createdBy === c.userId;
@@ -86,7 +86,7 @@ export function canAddItem(b: Batch, c: Caller): boolean {
 
 /**
  * Mirrors backend Items.Add: who can add an item right now. Beyond canAddItem, a reviewing batch also accepts a requester
- * who has a returned item in it (spec §8.3, §10.2).
+ * who has a returned item in it.
  */
 export function canAddItemNow(b: Batch, c: Caller, items: Pick<Item, 'requesterId' | 'status'>[]): boolean {
   if (b.status === 'reviewing') {
@@ -102,7 +102,7 @@ export function canAddRelatedItem(it: Pick<Item, 'requesterId' | 'status'>, b: P
   return isTeamAdmin(c) || (isMember(c) && it.requesterId === c.userId);
 }
 
-/** Mirrors backend addedDuringReview: never reviewed and created after the batch entered `reviewing`; only withdrawable (spec §10.2). */
+/** Mirrors backend addedDuringReview: never reviewed and created after the batch entered `reviewing`; only withdrawable. */
 function addedDuringReview(it: Pick<Item, 'status' | 'firstReviewedAt' | 'createdAt'>, b: Pick<Batch, 'status' | 'statusChangedAt'>): boolean {
   return b.status === 'reviewing' && it.status === 'pending' && !it.firstReviewedAt && Date.parse(it.createdAt) > Date.parse(b.statusChangedAt);
 }
@@ -121,7 +121,7 @@ export function canModifyItem(it: Pick<Item, 'requesterId' | 'status' | 'firstRe
 }
 
 /**
- * Mirrors backend itemDeletable/canDelete (spec §10.2): a never-reviewed pending item in a draft, proposed or collecting batch,
+ * Mirrors backend itemDeletable/canDelete: a never-reviewed pending item in a draft, proposed or collecting batch,
  * deleted by its requester or a team/system admin. Items that do not qualify keep the withdraw flow.
  */
 export function canDeleteItem(it: Pick<Item, 'requesterId' | 'status' | 'firstReviewedAt'>, b: Pick<Batch, 'status'>, c: Caller): boolean {
@@ -164,7 +164,7 @@ export function canForceReject(it: Pick<Item, 'status'>, b: Pick<Batch, 'status'
 export const inPurchasing = (b: Pick<Batch, 'reviewConfirmation'>) => !!b.reviewConfirmation && !b.reviewConfirmation.purchaseOutside;
 
 /** Mirrors backend MarkUnpurchasable: purchasers only, approved item of a review-confirmed batch, not yet marked. */
-/** Only while something is left to purchase: the mark means "do not purchase the rest" (spec §10.2). */
+/** Only while something is left to purchase: the mark means "do not purchase the rest". */
 export function canMarkUnpurchasable(it: Pick<Item, 'status' | 'unpurchasable' | 'toPurchaseQuantity'>, b: Pick<Batch, 'reviewConfirmation'>, c: Caller): boolean {
   return !c.archived && c.isPurchaser && inPurchasing(b) && it.status === 'approved' && !it.unpurchasable && it.toPurchaseQuantity > 0;
 }

@@ -53,7 +53,7 @@ func (s *Batches) load(ctx context.Context, actor authz.Actor, id bson.ObjectID)
 	return b, t, nil
 }
 
-// loadRestrictable is load plus the purchaser/receiver exception of spec §8.2:
+// loadRestrictable is load plus the purchaser/receiver exception:
 // a review-confirmed batch they cannot otherwise read is readable in the
 // restricted view (restricted = true). Not confirmed: 404.
 func (s *Batches) loadRestrictable(ctx context.Context, actor authz.Actor, id bson.ObjectID) (b *domain.Batch, t *domain.Team, restricted bool, err error) {
@@ -85,7 +85,7 @@ func (s *Batches) Get(ctx context.Context, actor authz.Actor, id bson.ObjectID) 
 	return b, t, nil
 }
 
-// hydrateCost fills the computed batch cost (spec §11 step 9): the sum of the
+// hydrateCost fills the computed batch cost: the sum of the
 // costs of its items that have placed lines; null (costIncomplete) when any is
 // not computable, and null without incomplete when nothing is placed.
 func (s *Batches) hydrateCost(ctx context.Context, b *domain.Batch) error {
@@ -384,7 +384,7 @@ func sameIDSet(a, b []bson.ObjectID) bool {
 
 // SetAssignments replaces the batch's approvers and purchasers. Approvers must
 // be team members; purchasers must have the role in users.roleSnapshot and
-// grant nothing (spec §8.1).
+// grant nothing.
 func (s *Batches) SetAssignments(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, in AssignmentsInput) (*domain.Batch, error) {
 	b, t, err := s.load(ctx, actor, id)
 	if err != nil {
@@ -465,7 +465,7 @@ type TransitionInput struct {
 	PurchaseOutside bool
 }
 
-// Transition performs a manual lifecycle action (spec §16.2).
+// Transition performs a manual lifecycle action.
 func (s *Batches) Transition(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, in TransitionInput) (*domain.Batch, error) {
 	b, t, err := s.load(ctx, actor, id)
 	if err != nil {
@@ -603,9 +603,9 @@ func (s *Batches) transition(ctx context.Context, actorLabel string, b *domain.B
 }
 
 // emitBatchEvent writes the notification event for a manual transition
-// using the spec §12.2 names; undo actions emit "<event>.undone" (the store
+// using the notification event names; undo actions emit "<event>.undone" (the store
 // appends the suffix). Transitions with no catalog event emit nothing.
-// Sending is M6.
+// Nothing sends it yet.
 func (s *Batches) emitBatchEvent(ctx context.Context, actor string, pre, b *domain.Batch, a domain.BatchAction) error {
 	typ, undone := "", false
 	switch a {
@@ -640,7 +640,7 @@ func (s *Batches) emitBatchEvent(ctx context.Context, actor string, pre, b *doma
 }
 
 // DeriveStatus re-derives the status of a review-confirmed batch from the
-// fulfillment of its approved items (spec §10.1) inside the caller's
+// fulfillment of its approved items inside the caller's
 // transaction. Automatic changes are audited as system:derive and bump the
 // batch version.
 func (s *Batches) DeriveStatus(ctx context.Context, batchID bson.ObjectID) error {
@@ -680,8 +680,7 @@ func (s *Batches) DeriveStatus(ctx context.Context, batchID bson.ObjectID) error
 		domain.AuditChange{Field: "status", From: string(b.Status), To: string(to)}))
 }
 
-// unconfirmBlockers: items linked to placed lines or marked unpurchasable
-// (spec §10.1, §10.5).
+// unconfirmBlockers: items linked to placed lines or marked unpurchasable.
 func (s *Batches) unconfirmBlockers(ctx context.Context, b *domain.Batch) ([]Blocker, error) {
 	items, err := s.st.ItemsByBatchStatus(ctx, b.ID, domain.ItemApproved)
 	if err != nil {

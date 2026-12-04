@@ -18,7 +18,7 @@ type Store struct {
 }
 
 // Connect opens the client, pings, and verifies the deployment is a replica
-// set (multi-document transactions are required, spec §3).
+// set (multi-document transactions are required).
 func Connect(ctx context.Context, uri, database string) (*Store, error) {
 	client, err := mongo.Connect(options.Client().ApplyURI(uri))
 	if err != nil {

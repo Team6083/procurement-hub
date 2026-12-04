@@ -42,7 +42,7 @@ func CallerFrom(ctx context.Context) *Caller {
 
 // Authenticate requires a valid bearer token on every request that reaches it.
 // While OIDC discovery has not loaded, requests with a bearer token get 503
-// upstream_unavailable. System admin status is read from the current token on each request (§7.3).
+// upstream_unavailable. System admin status is read from the current token on each request.
 // When allowedRoles (ALLOWED_ROLES) is non-empty, callers that are neither a
 // system admin nor hold one of those roles get 403 missing_role before any
 // user record is created or role mappings are synced.

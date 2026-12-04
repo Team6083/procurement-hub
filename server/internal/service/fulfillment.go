@@ -10,7 +10,7 @@ import (
 )
 
 // itemLine is the slice of a linked vendor order line the item's computed
-// fields depend on (non-cancelled orders only; spec §9.1, §10.2).
+// fields depend on (non-cancelled orders only).
 type itemLine struct {
 	ID            bson.ObjectID
 	VendorOrderID bson.ObjectID
@@ -58,7 +58,7 @@ func (s *Batches) placedLinesOf(ctx context.Context, itemID bson.ObjectID) ([]Bl
 }
 
 // removeDraftLinesOf deletes the draft lines of an item (the only place undo
-// deletes; the content goes to audit, spec §10 intro) and recomputes the
+// deletes; the content goes to audit) and recomputes the
 // orders they were on. The returned events belong to the caller's audit batch.
 func (s *Batches) removeDraftLinesOf(ctx context.Context, b *domain.Batch, it *domain.Item, actor string) ([]domain.AuditEvent, error) {
 	lines, err := s.st.LinesByItem(ctx, it.ID)

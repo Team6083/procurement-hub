@@ -68,7 +68,7 @@ function renderAt(entry: string, basename = '/') {
 
 const page = () => screen.getByTestId('page').textContent;
 
-describe('routes (spec section 17.1)', () => {
+describe('routes', () => {
   it.each([
     ['/batches', 'batches {} /batches'],
     ['/batches/42', 'batch {"id":"42"} /batches/42'],

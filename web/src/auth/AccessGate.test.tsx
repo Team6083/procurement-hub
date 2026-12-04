@@ -9,7 +9,7 @@ import { createAccessStore } from './access';
 
 afterEach(cleanup);
 
-describe('AccessGate (spec section 7.1)', () => {
+describe('AccessGate', () => {
   it('shows the app until access is denied, then only the no-access page', async () => {
     await i18n.changeLanguage('en');
     const store = createAccessStore();

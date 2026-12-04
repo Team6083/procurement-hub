@@ -36,7 +36,7 @@ func (w *world) item(t *testing.T, batchID, itemID string) map[string]any {
 	return nil
 }
 
-// Purchasing happy path (spec acceptance 5): create from items, price, place,
+// Purchasing happy path: create from items, price, place,
 // item and batch status follow; one blocker case on unplace.
 func TestHTTPVendorOrderFlow(t *testing.T) {
 	w := setup(t)
@@ -142,7 +142,7 @@ func TestHTTPVendorOrderFlow(t *testing.T) {
 	w.do(t, call{token: buyer, method: "GET", path: "/api/v1/vendor-order-lines?toClose=true"}).expect(200)
 	w.do(t, call{token: buyer, method: "POST", path: op + "/cancel", ifMatch: o.ETag(), body: map[string]any{"reason": "not needed"}}).expect(200)
 
-	// Regular users see only their lines (acceptance 9): a standalone line of another team is hidden.
+	// Regular users see only their lines: a standalone line of another team is hidden.
 	beta := w.do(t, call{token: w.root, method: "POST", path: "/api/v1/teams", body: map[string]any{
 		"slug": "beta", "name": "Beta", "description": "second", "firstAdminUserId": w.admID}}).expect(201)
 	o3 := w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendor-orders", body: map[string]any{"vendorId": vendor.String("id")}}).expect(201)
