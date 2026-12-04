@@ -4739,6 +4739,10 @@ export interface operations {
             query?: {
                 status?: "draft" | "placed" | "cancelled";
                 vendorId?: string;
+                /**
+                 * @description Only orders with a line of this team. A team with `members` visibility that the caller cannot see (as in `getTeam`) is
+                 *     treated like an unknown team: the page is empty, even when an order the caller can see has a line of that team.
+                 */
                 teamId?: string;
                 /** @description A user id, or `me` for the caller: only orders that list that user as an owner. */
                 ownerId?: string;

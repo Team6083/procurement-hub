@@ -1411,7 +1411,12 @@ paths:
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [draft, placed, cancelled] } }
         - { name: vendorId, in: query, schema: { type: string } }
-        - { name: teamId, in: query, schema: { type: string } }
+        - name: teamId
+          in: query
+          description: |
+            Only orders with a line of this team. A team with `members` visibility that the caller cannot see (as in `getTeam`) is
+            treated like an unknown team: the page is empty, even when an order the caller can see has a line of that team.
+          schema: { type: string }
         - { name: ownerId, in: query, description: "A user id, or `me` for the caller: only orders that list that user as an owner.", schema: { type: string } }
         - { name: completed, in: query, description: "`false`: placed orders that are not completed yet; `true`: completed ones (spec 10.3). Drafts and cancelled orders match neither.", schema: { type: boolean } }
         - { name: receivingState, in: query, schema: { $ref: "#/components/schemas/ReceivingState" } }

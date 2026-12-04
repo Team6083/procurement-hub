@@ -176,6 +176,43 @@ func TestHTTPVendorOrderFlow(t *testing.T) {
 	}
 }
 
+// GET /vendor-orders?teamId= on a team the caller cannot see is empty like an unknown team, even when
+// the caller sees an order with a line of that team through a line of their own team (#96).
+func TestHTTPHiddenTeamVendorOrderFilter(t *testing.T) {
+	w := setup(t)
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	vendor := w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendors", body: map[string]any{"name": "WCP", "aliases": []string{}, "defaultCurrency": "USD"}}).expect(201)
+	hidden := w.do(t, call{token: w.root, method: "POST", path: "/api/v1/teams", body: map[string]any{
+		"slug": "hidden", "name": "Hidden", "firstAdminUserId": w.admID}}).expect(201)
+	hiddenID := hidden.String("id")
+	w.do(t, call{token: w.adm, method: "PATCH", path: w.path("/teams/{}", hiddenID), ifMatch: hidden.ETag(), body: map[string]any{"visibility": "members"}}).expect(200)
+	o := w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendor-orders", body: map[string]any{"vendorId": vendor.String("id")}}).expect(201)
+	op := w.path("/vendor-orders/{}", o.String("id"))
+	for _, team := range []string{w.teamID, hiddenID} {
+		o = w.do(t, call{token: buyer, method: "POST", path: op + "/lines", ifMatch: o.ETag(), body: map[string]any{
+			"teamId": team, "name": "part", "quantity": 1, "unitPrice": "1"}}).expect(201)
+	}
+
+	count := func(token, query string) int {
+		return len(w.do(t, call{token: token, method: "GET", path: "/api/v1/vendor-orders" + query}).expect(200).Items())
+	}
+	if n := count(w.mem, "?teamId="+hiddenID); n != 0 {
+		t.Errorf("hidden team: member sees %d", n)
+	}
+	if n := count(w.mem, "?teamId=0123456789abcdef01234567"); n != 0 {
+		t.Errorf("unknown team: member sees %d", n)
+	}
+	if n := count(w.mem, "?teamId="+w.teamID); n != 1 {
+		t.Errorf("own team: member sees %d", n)
+	}
+	if n := count(w.mem, ""); n != 1 {
+		t.Errorf("unfiltered list: member sees %d", n)
+	}
+	if n := count(buyer, "?teamId="+hiddenID); n != 1 {
+		t.Errorf("hidden team: purchaser sees %d", n)
+	}
+}
+
 // Undoing the review confirmation removes the draft lines of the batch's items.
 func TestHTTPUnconfirmRemovesDraftLines(t *testing.T) {
 	w := setup(t)
