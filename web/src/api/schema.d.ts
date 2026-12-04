@@ -3762,6 +3762,11 @@ export interface operations {
     listBatches: {
         parameters: {
             query?: {
+                /**
+                 * @description Only batches of this team. A team with `members` visibility that the caller cannot see (as in `getTeam`) is treated
+                 *     like an unknown team: the page is empty, even when that team has batches with `visibilityOverride: public`.
+                 *     Without this filter such public batches are listed.
+                 */
                 teamId?: string;
                 status?: components["schemas"]["BatchStatus"];
                 /** @description Free-text search. */

@@ -218,6 +218,20 @@ func (s *Batches) List(ctx context.Context, actor authz.Actor, in ListBatchesInp
 	}
 	f := store.BatchFilter{TeamID: in.TeamID, Status: in.Status, Query: strings.TrimSpace(in.Query), After: in.Cursor}
 	page := &BatchPage{Items: []domain.Batch{}}
+	// A filter on a team the actor cannot see behaves like one on an unknown team: an empty page,
+	// even when that team has public batches, so the filter does not reveal that the team exists.
+	if !in.TeamID.IsZero() {
+		t, err := teamVis(in.TeamID)
+		if errors.Is(err, store.ErrNotFound) {
+			return page, nil
+		}
+		if err != nil {
+			return nil, mapStore(err)
+		}
+		if !actor.CanSeeTeam(t.ID, t.Visibility) {
+			return page, nil
+		}
+	}
 	for {
 		rows, err := s.st.ListBatches(ctx, f, int64(limit)*2)
 		if err != nil {
