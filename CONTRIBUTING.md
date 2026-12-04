@@ -15,9 +15,9 @@ The [README](README.md#development) shows how to start the backend and the SPA. 
 
 ## Checks
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the following on every pull request and push to `main`. Run them locally before opening a pull request.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the following on every pull request and push to `main`. [`docker-publish.yml`](.github/workflows/docker-publish.yml) builds the container image the same way for both: a pull request only builds it, `main` and release tags also publish it. Run them locally before opening a pull request.
 
-Vulnerability checks are split in two. A pull request fails only on vulnerabilities it introduces (`actions/dependency-review-action`, high severity and above). `govulncheck` and `npm audit --audit-level=high` scan the whole dependency tree on pushes to `main` and weekly, so a newly published advisory does not block unrelated pull requests. Run them locally when you change dependencies.
+Vulnerability checks are split in two. A pull request fails only on vulnerabilities it introduces (`actions/dependency-review-action`, high severity and above). `govulncheck` and `npm audit --audit-level=high` scan the whole dependency tree on pushes to `main` and weekly ([`vulnerabilities.yml`](.github/workflows/vulnerabilities.yml)), so a newly published advisory does not block unrelated pull requests. Run them locally when you change dependencies.
 
 ### Server (`server/`)
 
@@ -54,7 +54,7 @@ npx playwright install chromium   # once
 npm run e2e:ci                    # start the environment, run the tests, tear it down
 ```
 
-`npm run e2e` runs the tests against an environment already started with `npm run e2e:up` (stop it with `npm run e2e:down`). [`web/README.md`](web/README.md#end-to-end-tests) describes the environment and the test users. CI runs the suite in the `e2e` job on `main`, and on a pull request only when it has the `e2e` label (it is slow, so other pull requests skip it; add the label to run it, for example on a Dependabot update of Playwright or a runtime dependency) and uploads the HTML report, traces and service logs when it fails. Add a flow to `web/e2e/` when a change affects sign-in, permissions or a multi-user workflow; keep tests independent of run order across files, use unique names per run, and wait with Playwright assertions instead of sleeps.
+`npm run e2e` runs the tests against an environment already started with `npm run e2e:up` (stop it with `npm run e2e:down`). [`web/README.md`](web/README.md#end-to-end-tests) describes the environment and the test users. CI runs the suite ([`e2e.yml`](.github/workflows/e2e.yml)) on `main`, and on a pull request only when it has the `e2e` label (it is slow, so other pull requests skip it; add the label to run it, for example on a Dependabot update of Playwright or a runtime dependency) and uploads the HTML report, traces and service logs when it fails. Add a flow to `web/e2e/` when a change affects sign-in, permissions or a multi-user workflow; keep tests independent of run order across files, use unique names per run, and wait with Playwright assertions instead of sleeps.
 
 **Keep the e2e tests in step with the UI.** Selectors use visible labels, button names and status text, so renaming a label, changing a button or reworking a filter breaks them; update `web/e2e` in the same pull request. The tests inside one file run serially and build on each other, so one failure makes the rest report "did not run": fix the first failure and rerun to see the next. Selector conventions: the page title is the `h1` (`TitleBar` level 1); match text with `exact: true`, because an `EmptyState` title is also a heading (for example "No batches found." matches `name: 'Batches'`); the update banner has the test id `app-outdated-banner`; the account menu button is named after the user.
 
@@ -101,7 +101,8 @@ Do not edit shared components inside this repository or in `node_modules`, and d
 - No deployment manifests (Kubernetes or otherwise); deployments live in a separate repository.
 - Add a line to the `Unreleased` section of [`CHANGELOG.md`](CHANGELOG.md) for user-visible changes.
 - Write commit subjects in the imperative mood ("Add …", "Fix …").
+- Workflows use GitHub's own `actions/*` by version tag and pin every other action to a full commit SHA with the version in a comment (`uses: owner/action@<sha> # vX.Y.Z`); Dependabot updates both.
 
 ## Releases
 
-Maintainers release by moving the `Unreleased` changelog entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading and pushing a `vX.Y.Z` tag. The release workflow publishes the image (`X.Y.Z`, `X.Y`, `latest`), creates the GitHub Release from that changelog section, and force-updates the `release` branch to the tagged commit so Git-integrated frontend hosting builds the released code. Image signing and SBOMs are enabled by setting the repository variable `ENABLE_SIGNING` to `true`.
+Maintainers release by moving the `Unreleased` changelog entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading and pushing a `vX.Y.Z` tag. [`docker-publish.yml`](.github/workflows/docker-publish.yml) publishes the image (`X.Y.Z`, `X.Y`, `latest`), creates the GitHub Release from that changelog section, and force-updates the `release` branch to the tagged commit so Git-integrated frontend hosting builds the released code. Image signing and SBOMs are enabled by setting the repository variable `ENABLE_SIGNING` to `true`.
