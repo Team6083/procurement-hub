@@ -1,0 +1,51 @@
+name: vulnerabilities
+
+# Scans the whole dependency tree on pushes to main and weekly, so a newly
+# published advisory does not block unrelated pull requests. Pull requests are
+# checked only for vulnerabilities they introduce (dependency review in ci.yml).
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vulnerabilities-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Run the same version locally (see CONTRIBUTING.md).
+  GOVULNCHECK_VERSION: v1.9.0
+
+jobs:
+  scan:
+    name: govulncheck and npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: govulncheck
+        working-directory: server
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+      # Runs even when govulncheck finds something, so both results are reported.
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version-file: web/package.json
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm audit
+        if: ${{ !cancelled() }}
+        working-directory: web
+        run: |
+          npm ci
+          npm audit --audit-level=high
