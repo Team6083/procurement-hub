@@ -1,7 +1,7 @@
-import { Button, Card, Stack, Text } from '@chakra-ui/react';
+import { Alert, Button, Card, CloseButton, Stack, Text } from '@chakra-ui/react';
 import { FilterMultiSelect, FilterSelect } from '../../components/FilterSelect';
 import { EmptyState, FilterBar, SelectionBar, type RowAction } from '@team6083/ui';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuBan, LuCheck, LuCopy, LuPackageOpen, LuPencil, LuPlus, LuRotateCcw, LuSearchX, LuTrash2, LuUndo2, LuX } from 'react-icons/lu';
 import { useDeleteItem, useItemAction, usePutItem, useReview } from '../../api/batches';
@@ -68,6 +68,29 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   const action = useItemAction();
   const remove = useDeleteItem();
   const putItem = usePutItem();
+  // The last failed inline quantity save, kept apart from putItem's state so a later save of another row cannot hide it.
+  // `after` is the number of saves started before it failed: only a later save of the same item clears it.
+  const [qtyError, setQtyError] = useState<{ item: Item; error: unknown; after: number } | null>(null);
+  const qtySaves = useRef(0);
+  // A returned item saved inline: offer to resubmit it, as the edit dialog's "save and resubmit" does.
+  const [savedReturned, setSavedReturned] = useState<Item | null>(null);
+  const saveQuantity = (item: Item, quantity: number) => {
+    const n = ++qtySaves.current;
+    // mutateAsync, not mutate with callbacks: those run only for the hook's latest call, so a failure could go unnoticed.
+    const saving = putItem.mutateAsync({ item, body: toItemRequest({ ...itemToForm(item), quantity: String(quantity) }) });
+    saving.then(
+      (saved) => {
+        setQtyError((e) => (e?.item.id === saved.id && n > e.after ? null : e));
+        if (showResubmit(saved, batch, caller)) setSavedReturned(saved);
+      },
+      (error: unknown) => setQtyError({ item, error, after: qtySaves.current }),
+    );
+    return saving;
+  };
+  const offer = savedReturned && items.find((i) => i.id === savedReturned.id);
+  const resubmitOffer = offer && showResubmit(offer, batch, caller) ? (offer.version >= savedReturned.version ? offer : savedReturned) : null;
+  // Once the item is no longer returned (resubmitted elsewhere, rejected, gone), drop the offer so it cannot come back later.
+  if (savedReturned && !resubmitOffer) setSavedReturned(null);
   const internal = isMember(caller) || caller.isSystemAdmin;
 
   const visible = useMemo(() => {
@@ -172,10 +195,18 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       {internal && batch.status === 'reviewing' && !canReview(batch, caller) && <Text color="fg.muted">{t('review.readOnly')}</Text>}
 
       <ErrorAlert error={!deciding && review.variables?.decisions[0]?.decision === 'approve' ? review.error : null} />
-      <ErrorAlert error={putItem.error} />
+      <ErrorAlert error={qtyError?.error} invalidText={qtyError && t('item.quantityInvalid', { seq: qtyError.item.seqNo, name: qtyError.item.name })} />
+      {resubmitOffer && (
+        <Alert.Root status="info">
+          <Alert.Indicator />
+          <Alert.Description>{t('item.quantitySavedReturned', { seq: resubmitOffer.seqNo, name: resubmitOffer.name })}</Alert.Description>
+          <Button size="xs" variant="outline" alignSelf="center" onClick={() => { action.reset(); setResubmitting(resubmitOffer); setSavedReturned(null); }}>{t('item.resubmit')}</Button>
+          <CloseButton size="sm" aria-label={t('common:actions.close')} onClick={() => setSavedReturned(null)} />
+        </Alert.Root>
+      )}
       <ItemsTable
         canEditQuantity={(it) => canModifyItem(it, batch, caller)}
-        onQuantityChange={(item, quantity, onFail) => { putItem.reset(); putItem.mutate({ item, body: toItemRequest({ ...itemToForm(item), quantity: String(quantity) }) }, { onError: onFail }); }}
+        onQuantityChange={saveQuantity}
         items={visible}
         reviewAsIcon={inPurchasing(batch)}
         team={team}
@@ -200,7 +231,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         {internal && batch.status === 'reviewing' && <ReviewBar batch={batch} caller={caller} selected={decidable} onDone={clearSelection} />}
       </SelectionBar>
 
-      <ItemFormModal purposeOptional={canAdmin(caller)} open={editing !== null} onClose={() => { setEditing(null); setCopyFrom(null); setRelatedTo(null); }} batch={batch} team={team} defaultSubgroupId={defaultSubgroupId} item={editing && editing !== 'new' ? editing : undefined} resubmittable={editing !== null && editing !== 'new' && showResubmit(editing, batch, caller)} prefill={editing === 'new' ? copyFrom ?? undefined : undefined} relatedTo={editing === 'new' ? relatedTo ?? undefined : undefined} />
+      <ItemFormModal purposeOptional={canAdmin(caller)} onSaved={(saved) => setQtyError((e) => (e?.item.id === saved.id ? null : e))} open={editing !== null} onClose={() => { setEditing(null); setCopyFrom(null); setRelatedTo(null); }} batch={batch} team={team} defaultSubgroupId={defaultSubgroupId} item={editing && editing !== 'new' ? editing : undefined} resubmittable={editing !== null && editing !== 'new' && showResubmit(editing, batch, caller)} prefill={editing === 'new' ? copyFrom ?? undefined : undefined} relatedTo={editing === 'new' ? relatedTo ?? undefined : undefined} />
       <ResubmitDialog item={resubmitting} loading={action.isPending} error={resubmitting ? action.error : null} onClose={() => setResubmitting(null)}
         onConfirm={(note) => resubmitting && action.mutate({ item: resubmitting, action: 'resubmit', note }, { onSuccess: () => setResubmitting(null) })} />
       <ReasonModal

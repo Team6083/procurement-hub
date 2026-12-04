@@ -82,6 +82,21 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 	w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: first.ETag(), body: edit}).expect(409, "version_conflict")
 	// System admins may edit any pending item while collecting, though they are not members.
 	got = w.do(t, call{token: w.root, method: "PUT", path: ip, ifMatch: got.ETag(), body: itemBody("a by sysadmin")}).expect(200)
+	// A member's PUT needs a purpose too; whitespace alone counts as empty.
+	for _, purpose := range []string{"", "   "} {
+		nb := itemBody("a without purpose")
+		nb["purpose"] = purpose
+		v := w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: got.ETag(), body: nb}).expect(400, "invalid_request")
+		e, _ := v.JSON()["error"].(map[string]any)
+		d, _ := e["details"].(map[string]any)
+		f, ok := d["fields"].(map[string]any)
+		if !ok {
+			t.Fatalf("purpose %q: no field errors in %v", purpose, v.JSON())
+		}
+		if f["purpose"] != "required" {
+			t.Errorf("purpose %q: field errors = %v", purpose, f)
+		}
+	}
 	w.do(t, call{token: w.appr, method: "PUT", path: ip, ifMatch: got.ETag(), body: edit}).expect(403, "forbidden")
 	got = w.do(t, call{token: w.adm, method: "PUT", path: ip, ifMatch: got.ETag(), body: np}).expect(200) // a team admin may leave the purpose empty
 	if got.String("purpose") != "" {
