@@ -3763,8 +3763,8 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Only batches of this team. A team the caller cannot see (a `members`-visibility team they are not a member of)
-                 *     is treated like an unknown team: the page is empty, even when that team has batches with `visibilityOverride: public`.
+                 * @description Only batches of this team. A team with `members` visibility that the caller cannot see (as in `getTeam`) is treated
+                 *     like an unknown team: the page is empty, even when that team has batches with `visibilityOverride: public`.
                  *     Without this filter such public batches are listed.
                  */
                 teamId?: string;
