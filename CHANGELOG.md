@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `SECURITY.md`, `CONTRIBUTING.md`, `docs/configuration.md` and `docs/keycloak.md`. The README lists which features work today and which (notifications, CSV import and export, cost report) are not implemented yet, and `docs/configuration.md` marks the settings that are validated but not used yet.
 - Playwright end-to-end tests (`web/e2e`) of sign-in, access control, the team and batch flows, the update banner and a phone viewport, against Keycloak, MongoDB, the server image and the production SPA build; run in CI.
 - Product lookup metrics on `/metrics`: `procurement_hub_lookup_duration_seconds` (histogram of completed provider lookups) and `procurement_hub_lookup_failures_total` by `reason` (`upstream_error`, `timeout`, `rate_limited`; not found is not a failure). A part-finder `429` now counts as `rate_limited` (the API still answers `503 upstream_unavailable`). See `docs/product-lookup.md`.
+- The new delivery form keeps an unsent box as a draft in the browser (per signed-in user) and restores it when reopened, with a notice and a "Discard draft" action; the draft is cleared after a successful save and on sign-out, and picked order lines that are no longer open are dropped.
 
 ### Changed
 

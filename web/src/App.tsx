@@ -12,6 +12,7 @@ import { createAccessStore, type AccessStore } from './auth/access';
 import { AppAuthProvider } from './auth/AuthGate';
 import { createUserManager } from './auth/oidc';
 import { createSession } from './auth/session';
+import { signOut } from './auth/signOut';
 import { useRuntimeConfig } from './config';
 import { createAppRouter } from './router';
 
@@ -35,7 +36,7 @@ function AuthedApp() {
 function GatedApp({ access }: { access: AccessStore }) {
   const auth = useAuth();
   return (
-    <AccessGate store={access} onSignOut={() => void auth.signoutRedirect()}>
+    <AccessGate store={access} onSignOut={() => void signOut(() => auth.signoutRedirect())}>
       <AuthedApp />
     </AccessGate>
   );
