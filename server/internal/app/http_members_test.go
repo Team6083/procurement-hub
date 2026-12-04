@@ -84,3 +84,32 @@ func TestHTTPDefaultSubgroupAudit(t *testing.T) {
 		t.Errorf("manual role events = %d, want 2", roles)
 	}
 }
+
+// A manual role change records "no role" as null, both when a member is added
+// (from none) and when the manual role is removed (to none).
+func TestHTTPManualRoleAuditNoValue(t *testing.T) {
+	w := setup(t)
+	team := w.path("/teams/{}", w.teamID)
+	members := w.do(t, call{token: w.adm, method: "GET", path: team + "/members"}).expect(200)
+	var etag string
+	for _, it := range members.Items() {
+		if m := it.(map[string]any); m["userId"] == w.apprID {
+			etag = fmt.Sprintf(`"%v"`, m["version"])
+		}
+	}
+	w.do(t, call{token: w.adm, method: "DELETE", path: team + "/members/" + w.apprID, ifMatch: etag}).expect(204)
+
+	// [from, to] of each manual role event, oldest first (the team audit lists the newest first).
+	var got [][2]any
+	for _, e := range w.do(t, call{token: w.adm, method: "GET", path: team + "/audit?limit=100"}).expect(200).Items() {
+		ev := e.(map[string]any)
+		if ev["action"] != "membership.manual_role_set" || ev["objectId"] != w.apprID {
+			continue
+		}
+		ch := ev["changes"].([]any)[0].(map[string]any)
+		got = append([][2]any{{ch["from"], ch["to"]}}, got...)
+	}
+	if want := [][2]any{{nil, "member"}, {"member", nil}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("manual role events = %v, want %v", got, want)
+	}
+}

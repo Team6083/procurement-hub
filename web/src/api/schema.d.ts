@@ -2445,6 +2445,7 @@ export interface components {
         UnpurchasableRequest: {
             reason: string;
         };
+        /** @description One changed field. In `membership.*` events, `null` in `from` or `to` means "no value" (no role, no default subgroup). */
         AuditChange: {
             field: string;
             /** @description Previous value; any JSON type, null when there was none. */

@@ -95,7 +95,7 @@ func (s *Teams) Create(ctx context.Context, actor authz.Actor, in CreateTeamInpu
 		return s.audit.Record(ctx,
 			domain.AuditEvent{Actor: actor.UserID.Hex(), TeamIDs: []bson.ObjectID{t.ID}, ObjectType: "team", ObjectID: t.ID.Hex(), Action: "team.created"},
 			domain.AuditEvent{Actor: actor.UserID.Hex(), TeamIDs: []bson.ObjectID{t.ID}, ObjectType: "membership", ObjectID: in.FirstAdminID.Hex(),
-				Action: "membership.manual_role_set", Changes: []domain.AuditChange{{Field: "manualRole", From: "", To: "admin"}}},
+				Action: "membership.manual_role_set", Changes: []domain.AuditChange{{Field: "manualRole", From: nil, To: "admin"}}},
 		)
 	})
 	if err != nil {
