@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Teams with `members` visibility are no longer listed by `GET /teams` or readable with `GET /teams/{teamId}` (404 `not_found`) for people who are not members, system admins, purchasers or receivers.
+- Team writes (`PATCH /teams/{teamId}`, its members and subgroups, and `POST /teams/{teamId}/batches`) on a team with `members` visibility return 404 `not_found` instead of 403 to people who cannot see the team, so they no longer reveal that it exists. A non-system-admin archiving a missing team now gets 404 instead of 403.
 
 ### Added
 

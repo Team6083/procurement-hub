@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -224,6 +225,67 @@ func TestHTTPVisibility(t *testing.T) {
 	b := w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200)
 	w.do(t, call{token: w.adm, method: "PATCH", path: bp, ifMatch: b.ETag(), body: map[string]any{"visibilityOverride": "public"}}).expect(200)
 	w.do(t, call{token: w.outsider, method: "GET", path: bp}).expect(200)
+}
+
+// Team writes on a members-only team: 404 for callers who cannot see it (like a missing team), 403
+// for callers who can see it but lack the permission.
+func TestHTTPHiddenTeamWrites(t *testing.T) {
+	w := setup(t)
+	team := w.path("/teams/{}", w.teamID)
+	cur := w.do(t, call{token: w.adm, method: "GET", path: team}).expect(200)
+	cur = w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: cur.ETag(), body: map[string]any{"visibility": "members"}}).expect(200)
+	sg := w.do(t, call{token: w.adm, method: "POST", path: team + "/subgroups", ifMatch: cur.ETag(), body: map[string]any{"name": "Hardware"}}).expect(200)
+	sgID := sg.JSON()["subgroups"].([]any)[0].(map[string]any)["id"].(string)
+	ver := sg.ETag()
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"}) // sees every team, member of none
+	recv := w.userWithRoles(t, "recv", false, []string{"receiver"})    // likewise
+
+	writes := func(teamPath string) []call {
+		return []call{
+			{method: "PATCH", path: teamPath, ifMatch: ver, body: map[string]any{"name": "Renamed"}},
+			{method: "PATCH", path: teamPath, ifMatch: ver, body: map[string]any{"archived": true}},
+			{method: "POST", path: teamPath + "/members", body: map[string]any{"userId": w.memID, "role": "admin"}},
+			{method: "PATCH", path: teamPath + "/members/" + w.apprID, ifMatch: `"1"`, body: map[string]any{"manualRole": "admin"}},
+			{method: "DELETE", path: teamPath + "/members/" + w.apprID, ifMatch: `"1"`},
+			{method: "POST", path: teamPath + "/subgroups", ifMatch: ver, body: map[string]any{"name": "Software"}},
+			{method: "PATCH", path: teamPath + "/subgroups/" + sgID, ifMatch: ver, body: map[string]any{"active": false}},
+			{method: "POST", path: teamPath + "/batches", body: map[string]any{"title": "Sneaky"}},
+		}
+	}
+	for _, c := range writes(team) {
+		c.token = w.outsider
+		w.do(t, c).expect(404, "not_found")
+		c.token = buyer
+		w.do(t, c).expect(403, "forbidden")
+		c.token = recv
+		w.do(t, c).expect(403, "forbidden")
+	}
+	for _, c := range writes(w.path("/teams/{}", "000000000000000000000000")) {
+		c.token = w.outsider
+		w.do(t, c).expect(404, "not_found")
+	}
+	// A member who can see the team but is not its admin still gets 403 on admin writes, and keeps
+	// the writes members may make.
+	w.do(t, call{token: w.mem, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"name": "Renamed"}}).expect(403, "forbidden")
+	w.do(t, call{token: w.mem, method: "POST", path: team + "/subgroups", ifMatch: ver, body: map[string]any{"name": "Software"}}).expect(403, "forbidden")
+	w.do(t, call{token: w.mem, method: "POST", path: team + "/members", body: map[string]any{"userId": w.apprID, "role": "admin"}}).expect(403, "forbidden")
+	memVer := ""
+	for _, it := range w.do(t, call{token: w.mem, method: "GET", path: team + "/members"}).expect(200).Items() {
+		if m := it.(map[string]any); m["userId"] == w.memID {
+			memVer = fmt.Sprintf(`"%v"`, m["version"])
+		}
+	}
+	w.do(t, call{token: w.mem, method: "PATCH", path: team + "/members/" + w.memID, ifMatch: memVer, body: map[string]any{"defaultSubgroupId": sgID}}).expect(200)
+	w.do(t, call{token: w.mem, method: "POST", path: team + "/batches", body: map[string]any{"title": "Please buy", "propose": true}}).expect(201)
+	// System admins are unaffected.
+	ver = w.do(t, call{token: w.root, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"name": "Renamed"}}).expect(200).ETag()
+
+	// An archived hidden team is still 404 for outsiders, not 422 team_archived.
+	ver = w.do(t, call{token: w.root, method: "PATCH", path: team, ifMatch: ver, body: map[string]any{"archived": true}}).expect(200).ETag()
+	for _, c := range writes(team) {
+		c.token = w.outsider
+		w.do(t, c).expect(404, "not_found")
+	}
 }
 
 // Pagination rules of spec §16.1.

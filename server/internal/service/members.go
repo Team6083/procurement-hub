@@ -93,9 +93,9 @@ type MemberPatch struct {
 // UpdateMember lets team admins set manual role / any default subgroup, and
 // lets a member set only their own default subgroup (spec §8.3).
 func (s *Teams) UpdateMember(ctx context.Context, actor authz.Actor, teamID, userID bson.ObjectID, version int64, p MemberPatch) (*domain.Membership, error) {
-	t, err := s.st.GetTeam(ctx, teamID)
+	t, err := s.GetByID(ctx, actor, teamID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, err
 	}
 	isAdmin := actor.CanAdminTeam(teamID)
 	self := actor.UserID == userID && actor.IsMember(teamID)

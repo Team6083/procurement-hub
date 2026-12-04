@@ -125,9 +125,9 @@ type CreateBatchInput struct {
 
 // Create makes a draft batch (team admin, propose=false) or a proposal (any member).
 func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, in CreateBatchInput) (*domain.Batch, error) {
-	t, err := s.st.GetTeam(ctx, teamID)
+	t, err := visibleTeam(ctx, s.st, actor, teamID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, err
 	}
 	if t.Archived {
 		return nil, Rule("team_archived", "Archived teams are read-only.")
