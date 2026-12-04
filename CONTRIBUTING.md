@@ -101,6 +101,7 @@ Do not edit shared components inside this repository or in `node_modules`, and d
 - No deployment manifests (Kubernetes or otherwise); deployments live in a separate repository.
 - Add a line to the `Unreleased` section of [`CHANGELOG.md`](CHANGELOG.md) for user-visible changes.
 - Write commit subjects in the imperative mood ("Add …", "Fix …").
+- Workflows use GitHub's own `actions/*` by version tag and pin every other action to a full commit SHA with the version in a comment (`uses: owner/action@<sha> # vX.Y.Z`); Dependabot updates both.
 
 ## Releases
 
