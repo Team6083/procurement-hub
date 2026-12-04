@@ -99,10 +99,15 @@ Do not edit shared components inside this repository or in `node_modules`, and d
 - Documentation in the repository (README, `docs/`) is written in English. Code, identifiers, API fields and error codes are English.
 - Nothing organization-specific goes into the repository: no organization names, domains, OIDC provider addresses, account IDs, role-mapping rules, secrets or cluster manifests. Use `example.org` placeholders. The GitHub owner name appears only in the Go module path, the image name and repository links.
 - No deployment manifests (Kubernetes or otherwise); deployments live in a separate repository.
-- Add a line to the `Unreleased` section of [`CHANGELOG.md`](CHANGELOG.md) for user-visible changes.
 - Write commit subjects in the imperative mood ("Add …", "Fix …").
 - Workflows use GitHub's own `actions/*` by version tag and pin every other action to a full commit SHA with the version in a comment (`uses: owner/action@<sha> # vX.Y.Z`); Dependabot updates both.
 
 ## Releases
 
-Maintainers release by moving the `Unreleased` changelog entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading and pushing a `vX.Y.Z` tag. [`docker-publish.yml`](.github/workflows/docker-publish.yml) publishes the image (`X.Y.Z`, `X.Y`, `latest`), creates the GitHub Release from that changelog section, and force-updates the `release` branch to the tagged commit so Git-integrated frontend hosting builds the released code. Image signing and SBOMs are enabled by setting the repository variable `ENABLE_SIGNING` to `true`.
+Maintainers release by publishing a GitHub Release in the web UI, not by pushing a tag:
+
+1. Releases > Draft a new release > create the tag `vX.Y.Z` on `main` (strict semver, no leading zeros; the workflow rejects anything else). For a pre-release use `vX.Y.Z-rc.N` and tick "Set as a pre-release".
+2. Press "Generate release notes", then add breaking changes and upgrade notes (for example "run `migrate` before `serve`") to the description. The project keeps no `CHANGELOG.md`.
+3. Publish. The tag starts [`docker-publish.yml`](.github/workflows/docker-publish.yml), which publishes the image (`X.Y.Z`, `X.Y`, `latest`; a pre-release gets only `X.Y.Z-rc.N`) and, for a release that is not a pre-release, force-updates the `release` branch to the tagged commit so Git-integrated frontend hosting builds the released code. Do not create a branch named `release/...`: it cannot coexist with the `release` branch.
+
+Image signing and SBOMs are enabled by setting the repository variable `ENABLE_SIGNING` to `true`.
