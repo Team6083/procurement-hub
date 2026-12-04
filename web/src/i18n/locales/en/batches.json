@@ -137,6 +137,8 @@
     "unpurchasableHelp": "Mark {{name}} as unpurchasable? Without placed lines the item will not be bought; with placed lines the remaining quantity will not be bought. A reason is required.",
     "unpurchasableReason": "Unpurchasable: {{reason}}",
     "resubmit": "Resubmit",
+    "quantityInvalid": "#{{seq}} {{name}}: the quantity was not saved because the item has invalid data. Open Edit to fix it.",
+    "quantitySavedReturned": "#{{seq}} {{name}} was saved. Resubmit it to send it back to the approver.",
     "saveAndResubmit": "Save and resubmit",
     "saveOptions": "Save options",
     "resubmitNeedsEdit": "Edit the item before resubmitting it.",

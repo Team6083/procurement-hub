@@ -1,8 +1,8 @@
-import { Button, Card, HStack, Input, SimpleGrid, Stack } from '@chakra-ui/react';
+import { Alert, Button, Card, HStack, Input, SimpleGrid, Stack } from '@chakra-ui/react';
 import { TitleBar } from '@team6083/ui';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuPlus, LuSave } from 'react-icons/lu';
+import { LuPlus, LuSave, LuTrash2 } from 'react-icons/lu';
 import { useNavigate } from 'react-router';
 import { useCreateDelivery } from '../api/deliveries';
 import { ErrorAlert } from '../components/ErrorAlert';
@@ -12,21 +12,40 @@ import { allocate, parseCount } from '../features/receiving/allocate';
 import { BoxLineCard, emptyLine, lineErrors, type BoxLineDraft } from '../features/receiving/BoxLineCard';
 import { RoleGuard } from '../components/PageStates';
 import { useAccess } from '../auth/useAccess';
+import { useMe } from '../api/me';
+import { clearDraft, loadDraft, useDraftAutosave } from '../features/receiving/deliveryDraft';
 import { paths } from '../paths';
 
-function NewDelivery() {
+function NewDelivery({ userId }: { userId: string }) {
   const { t } = useTranslation('receiving');
   const navigate = useNavigate();
-  const create = useCreateDelivery();
+  // The draft left from an earlier visit, read once; restored lines get keys r0, r1, … so new ones (l1, …) never clash.
+  const [restored] = useState(() => loadDraft(userId, (i) => `r${i}`));
+  const [showRestored, setShowRestored] = useState(restored !== null);
   const seq = useRef(1);
-  const [receivedAt, setReceivedAt] = useState(() => todayLocal());
-  const [source, setSource] = useState('');
-  const [note, setNote] = useState('');
-  const [lines, setLines] = useState<BoxLineDraft[]>([emptyLine('l0')]);
+  const [receivedAt, setReceivedAt] = useState(() => restored?.receivedAt ?? todayLocal());
+  const [source, setSource] = useState(restored?.source ?? '');
+  const [note, setNote] = useState(restored?.note ?? '');
+  const [lines, setLines] = useState<BoxLineDraft[]>(() => restored?.lines ?? [emptyLine('l0')]);
   const [showErrors, setShowErrors] = useState(false);
+  const draft = useMemo(() => ({ receivedAt, source, note, lines }), [receivedAt, source, note, lines]);
+  const autosave = useDraftAutosave(userId, draft);
+  // The draft is dropped on the mutation, not in mutate's callback, which does not run once the page is left
+  // (a saved box must not come back as a draft); only the redirect depends on still being on the page.
+  const create = useCreateDelivery(() => autosave.stop());
 
-  const update = (i: number) => (l: BoxLineDraft) => setLines(lines.map((x, j) => (j === i ? l : x)));
+  // Functional updates: several lines may drop stale matches in the same render.
+  const update = (i: number) => (l: BoxLineDraft) => setLines((prev) => prev.map((x, j) => (j === i ? l : x)));
   const add = () => setLines([...lines, emptyLine(`l${seq.current++}`)]);
+  const discard = () => {
+    clearDraft(userId);
+    setReceivedAt(todayLocal());
+    setSource('');
+    setNote('');
+    setLines([emptyLine(`l${seq.current++}`)]);
+    setShowErrors(false);
+    setShowRestored(false);
+  };
   const invalid = lines.some((l) => Object.values(lineErrors(l)).some(Boolean));
 
   const save = () => {
@@ -55,6 +74,16 @@ function NewDelivery() {
   return (
     <Stack gap="4">
       <TitleBar level={1} title={t('box.title')} description={t('box.intro')} />
+      {showRestored && (
+        <Alert.Root status="info" size="sm" alignItems="center">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{t('draft.restored')}</Alert.Title>
+            <Alert.Description>{t('draft.restoredHelp')}</Alert.Description>
+          </Alert.Content>
+          <Button size="xs" variant="outline" onClick={discard}><LuTrash2 />{t('draft.discard')}</Button>
+        </Alert.Root>
+      )}
       <Card.Root size="sm">
         <Card.Body>
           <SimpleGrid columns={{ base: 1, md: 3 }} gap="3">
@@ -87,14 +116,17 @@ function NewDelivery() {
   );
 }
 
-/** /deliveries/new: register one box line by line, phone first, matching on the spot or later. */
-/** /deliveries/new: purchasers and receivers only; system admins may look at receiving but not register boxes. */
+/**
+ * /deliveries/new: register one box line by line, phone first, matching on the spot or later. An unsent box is kept
+ * as a draft in this browser for the signed-in user and restored when the page is opened again.
+ * Purchasers and receivers only; system admins may look at receiving but not register boxes. */
 export function DeliveryNewPage() {
   const { t } = useTranslation('receiving');
   const { canSeeReceiving } = useAccess();
+  const { me } = useMe();
   return (
     <RoleGuard allow={(a) => a.canReceive} description={t(canSeeReceiving ? 'access.readOnly' : 'access.denied')}>
-      <NewDelivery />
+      {me && <NewDelivery key={me.id} userId={me.id} />}
     </RoleGuard>
   );
 }

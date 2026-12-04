@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,6 +14,10 @@ func TestHTTPLookup(t *testing.T) {
 			_, _ = w.Write([]byte(`{"name":"Motor","store":" west coast PRODUCTS ","sku":"WCP-1","url":"https://x/y","inStock":true,"price":"12.345"}`))
 		case "UNKNOWN-STORE":
 			_, _ = w.Write([]byte(`{"name":"Gadget","store":"Corner Shop","sku":"G-1","url":"","price":3}`))
+		case "RATE-LIMITED":
+			w.WriteHeader(http.StatusTooManyRequests)
+		case "BROKEN":
+			w.WriteHeader(http.StatusInternalServerError)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -36,6 +41,12 @@ func TestHTTPLookup(t *testing.T) {
 		t.Errorf("unmatched lookup: %s", got.Body)
 	}
 	w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/lookup?q=nothing"}).expect(404, "lookup_not_found")
+	// A provider 429 is an upstream failure to the client, exactly like a 500.
+	limited := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/lookup?q=RATE-LIMITED"}).expect(503, "upstream_unavailable")
+	broken := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/lookup?q=BROKEN"}).expect(503, "upstream_unavailable")
+	if !bytes.Equal(limited.Body, broken.Body) {
+		t.Errorf("provider 429 body %s differs from provider 500 body %s", limited.Body, broken.Body)
+	}
 	w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/lookup", skipRequestValidation: true}).expect(400, "invalid_request")
 
 	off := setup(t)

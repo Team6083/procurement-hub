@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from './context';
 import { AUDIT_PAGE_SIZE, keys } from './keys';
 import type {
@@ -96,8 +96,12 @@ export function useAddItem(batchId: string) {
 
 export function usePutItem() {
   const api = useApi();
+  const qc = useQueryClient();
   return useGuardedMutation<{ item: Item; body: ItemRequest }, Item>({
     mutationFn: ({ item, body }) => api.put<Item>(`/items/${item.id}`, body, { headers: ifMatchHeader(item.version) }),
+    // Settle only once the batch's items are refetched (successfully or not), so the inline quantity edit unlocks with
+    // the saved version on screen. cancelRefetch: false joins the refetch the global onSuccess already started.
+    onSuccess: (saved) => qc.invalidateQueries({ queryKey: keys.items(saved.batchId) }, { cancelRefetch: false }),
   });
 }
 

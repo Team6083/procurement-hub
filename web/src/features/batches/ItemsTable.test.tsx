@@ -95,7 +95,7 @@ describe('ItemsTable', () => {
   });
 
   it('saves an edited quantity inline and ignores an invalid one', () => {
-    const onQuantityChange = vi.fn();
+    const onQuantityChange = vi.fn(() => new Promise(() => {}));
     renderUI(<ItemsTable items={items} team={team()} nameOf={() => 'Alice'} canEditQuantity={(i) => i.name === 'Bolt'} onQuantityChange={onQuantityChange} />);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     const input = screen.getByRole('textbox');
@@ -104,9 +104,60 @@ describe('ItemsTable', () => {
     expect(onQuantityChange).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.blur(input);
-    expect(onQuantityChange).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bolt' }), 7, expect.any(Function));
+    expect(onQuantityChange).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bolt' }), 7);
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.blur(input);
     expect(onQuantityChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes the input read-only, keeping focus, until the save and its refetch settle', async () => {
+    let resolve!: () => void;
+    const onQuantityChange = vi.fn(() => new Promise<void>((r) => { resolve = r; }));
+    const bolt = items[0]!;
+    const view = renderUI(<ItemsTable items={[bolt]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    input.focus();
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    // A second edit cannot go out with the old If-Match.
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.blur(input);
+    expect(onQuantityChange).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe('7');
+    // The refetch brings the saved version, then the save settles.
+    view.rerender(<ItemsTable items={[{ ...bolt, quantity: 7, version: bolt.version + 1 }]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
+    await act(async () => { resolve(); });
+    expect(input.readOnly).toBe(false);
+    expect(input.value).toBe('7');
+  });
+
+  it('shows the server quantity again after a failed save and resends the same value when retyped', async () => {
+    let reject!: () => void;
+    const onQuantityChange = vi.fn(() => new Promise<void>((_, r) => { reject = () => r(new Error('400')); }));
+    renderUI(<ItemsTable items={[items[0]!]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.blur(input);
+    await act(async () => { reject(); });
+    expect(input.readOnly).toBe(false);
+    expect(input.value).toBe('4');
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.blur(input);
+    expect(onQuantityChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an unsaved draft when the row refreshes with the same quantity, and follows a changed quantity', () => {
+    const bolt = items[0]!;
+    const table = (it: typeof bolt) => <ItemsTable items={[it]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={vi.fn(() => new Promise(() => {}))} />;
+    const view = renderUI(table(bolt));
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    fireEvent.change(input, { target: { value: '9' } });
+    view.rerender(table({ ...bolt, name: 'Bolt M3', version: bolt.version + 1 }));
+    expect(input.value).toBe('9');
+    view.rerender(table({ ...bolt, quantity: 6, version: bolt.version + 2 }));
+    expect(input.value).toBe('6');
   });
 });

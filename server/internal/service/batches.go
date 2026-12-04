@@ -125,9 +125,9 @@ type CreateBatchInput struct {
 
 // Create makes a draft batch (team admin, propose=false) or a proposal (any member).
 func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, in CreateBatchInput) (*domain.Batch, error) {
-	t, err := s.st.GetTeam(ctx, teamID)
+	t, err := visibleTeam(ctx, s.st, actor, teamID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, err
 	}
 	if t.Archived {
 		return nil, Rule("team_archived", "Archived teams are read-only.")
@@ -355,6 +355,19 @@ func dedupe(ids []bson.ObjectID) []bson.ObjectID {
 	return out
 }
 
+// sameIDSet reports whether two duplicate-free id lists hold the same ids.
+func sameIDSet(a, b []bson.ObjectID) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, id := range a {
+		if !slices.Contains(b, id) {
+			return false
+		}
+	}
+	return true
+}
+
 // SetAssignments replaces the batch's approvers and purchasers. Approvers must
 // be team members; purchasers must have the role in users.roleSnapshot and
 // grant nothing (spec §8.1).
@@ -391,6 +404,13 @@ func (s *Batches) SetAssignments(ctx context.Context, actor authz.Actor, id bson
 		if err != nil || !u.RoleSnapshot.Purchaser {
 			return nil, Invalid("purchasers", uid.Hex()+" is not a purchaser")
 		}
+	}
+	// Approvers and purchasers are sets: a reordered list is no change.
+	if sameIDSet(b.Assignments.Approvers, next.Approvers) && sameIDSet(b.Assignments.Purchasers, next.Purchasers) {
+		if b.Version != version {
+			return nil, ErrVersionConflict
+		}
+		return b, s.hydrateCost(ctx, b)
 	}
 	var out *domain.Batch
 	err = s.st.WithTx(ctx, func(ctx context.Context) error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -159,6 +160,13 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 		if err := s.normalise(in, next); err != nil {
 			return err
 		}
+		if sameVendor(old, next) {
+			if old.Version != version {
+				return ErrVersionConflict
+			}
+			out = old
+			return nil
+		}
 		if err := s.checkKeys(ctx, next); err != nil {
 			return err
 		}
@@ -174,6 +182,12 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 			Action: "vendor.updated", Changes: []domain.AuditChange{{Field: "vendor", From: old, To: out}}})
 	})
 	return out, err
+}
+
+// sameVendor compares the normalised editable fields; alias order counts.
+func sameVendor(a, b *domain.Vendor) bool {
+	return a.Name == b.Name && slices.Equal(a.Aliases, b.Aliases) && a.DefaultCurrency == b.DefaultCurrency &&
+		a.Website == b.Website && a.Notes == b.Notes && a.Active == b.Active
 }
 
 func mapVendorErr(err error) error {
@@ -233,6 +247,13 @@ func (s *Vendors) PutRate(ctx context.Context, actor authz.Actor, currency, rate
 		default:
 			if version == 0 {
 				return ErrVersionConflict // exists: a modification needs If-Match
+			}
+			if prev.RateToBase.Equal(d) { // compared as decimals: "1.50" equals "1.5"
+				if prev.Version != version {
+					return ErrVersionConflict
+				}
+				out = prev
+				return nil
 			}
 			if out, err = s.st.UpdateRate(ctx, cur, version, rate, actor.UserID.Hex()); err != nil {
 				return mapStore(err)

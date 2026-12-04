@@ -93,9 +93,9 @@ type MemberPatch struct {
 // UpdateMember lets team admins set manual role / any default subgroup, and
 // lets a member set only their own default subgroup (spec §8.3).
 func (s *Teams) UpdateMember(ctx context.Context, actor authz.Actor, teamID, userID bson.ObjectID, version int64, p MemberPatch) (*domain.Membership, error) {
-	t, err := s.st.GetTeam(ctx, teamID)
+	t, err := s.GetByID(ctx, actor, teamID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, err
 	}
 	isAdmin := actor.CanAdminTeam(teamID)
 	self := actor.UserID == userID && actor.IsMember(teamID)
@@ -157,6 +157,9 @@ func (s *Teams) UpdateMember(ctx context.Context, actor authz.Actor, teamID, use
 			if err := s.setDefaultSubgroup(ctx, m.ID, *p.DefaultSubgroup); err != nil {
 				return err
 			}
+			if err := s.auditDefaultSubgroup(ctx, actor, teamID, userID, m.DefaultSubgroupID, *p.DefaultSubgroup); err != nil {
+				return err
+			}
 			m.DefaultSubgroupID = *p.DefaultSubgroup
 		}
 		out, err = s.st.GetMembership(ctx, teamID, userID) // fresh version after writes
@@ -212,6 +215,23 @@ func (s *Teams) auditManual(ctx context.Context, actor authz.Actor, teamID, user
 		Actor: actor.UserID.Hex(), TeamIDs: []bson.ObjectID{teamID}, ObjectType: "membership", ObjectID: userID.Hex(),
 		Action:  "membership.manual_role_set",
 		Changes: []domain.AuditChange{{Field: "manualRole", From: string(from), To: string(to)}},
+	})
+}
+
+// auditDefaultSubgroup records a default subgroup change as its own event (a
+// PATCH that also changes the manual role writes one event per field); an
+// empty id ("none") is recorded as null.
+func (s *Teams) auditDefaultSubgroup(ctx context.Context, actor authz.Actor, teamID, userID bson.ObjectID, from, to string) error {
+	orNil := func(v string) any {
+		if v == "" {
+			return nil
+		}
+		return v
+	}
+	return s.audit.Record(ctx, domain.AuditEvent{
+		Actor: actor.UserID.Hex(), TeamIDs: []bson.ObjectID{teamID}, ObjectType: "membership", ObjectID: userID.Hex(),
+		Action:  "membership.default_subgroup_set",
+		Changes: []domain.AuditChange{{Field: "defaultSubgroupId", From: orNil(from), To: orNil(to)}},
 	})
 }
 

@@ -32,6 +32,11 @@
     "empty": "No deliveries yet",
     "loadMore": "Load more"
   },
+  "draft": {
+    "restored": "Draft restored",
+    "restoredHelp": "This box was not saved yet. Check the date before you save; the draft is kept in this browser until you save or discard it.",
+    "discard": "Discard draft"
+  },
   "box": {
     "title": "Register a box",
     "intro": "One line per kind of thing in the box. Type or scan the SKU or the name; matching orders show up as you type.",
