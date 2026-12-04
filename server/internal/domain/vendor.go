@@ -16,9 +16,9 @@ type Vendor struct {
 	Website         string        `bson:"website" json:"website"`
 	Notes           string        `bson:"notes" json:"notes"`
 	Active          bool          `bson:"active" json:"active"`
-	// PartbookCompanyID links the vendor to a partbook company; empty (field
+	// PartbookCompanyID links the vendor to a partbook company; nil (field
 	// omitted in storage) when not linked. Unique among linked vendors.
-	PartbookCompanyID string `bson:"partbookCompanyId,omitempty" json:"-"`
+	PartbookCompanyID *string `bson:"partbookCompanyId,omitempty" json:"partbookCompanyId"`
 	// NameKey and AliasKeys are the normalised forms (see NameKey) used
 	// for uniqueness; AliasKeys is omitted when empty so the partial unique
 	// index ignores vendors without aliases.

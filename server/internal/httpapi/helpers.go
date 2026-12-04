@@ -12,6 +12,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/team6083/procurement-hub/server/internal/partbook"
 	"github.com/team6083/procurement-hub/server/internal/service"
 )
 
@@ -91,6 +92,13 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 			e.Details = re.Details
 		}
 		WriteError(w, e)
+	case errors.Is(err, service.ErrPartbookDisabled):
+		WriteError(w, NewError(http.StatusServiceUnavailable, "partbook_disabled", "The partbook integration is not enabled."))
+	case errors.Is(err, partbook.ErrTimeout):
+		WriteError(w, NewError(http.StatusGatewayTimeout, "upstream_timeout", "partbook took too long to answer."))
+	case errors.Is(err, partbook.ErrUpstream):
+		slog.WarnContext(r.Context(), "partbook upstream error", "error", err)
+		WriteError(w, NewError(http.StatusServiceUnavailable, "upstream_unavailable", "partbook is unavailable."))
 	case errors.Is(err, service.ErrForbidden):
 		WriteError(w, NewError(http.StatusForbidden, "forbidden", "You are not allowed to do this."))
 	case errors.Is(err, service.ErrNotFound):

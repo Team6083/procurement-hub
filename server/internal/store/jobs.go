@@ -39,6 +39,15 @@ func (s *Store) UpsertJob(ctx context.Context, key, typ string, runAt time.Time,
 	return err
 }
 
+// EnsureJob creates the job if no job has this key yet; an existing one is
+// left alone (even if it is running or scheduled for another time).
+func (s *Store) EnsureJob(ctx context.Context, key, typ string, runAt time.Time) error {
+	_, err := s.c("jobs").UpdateOne(ctx, bson.D{{Key: "key", Value: key}},
+		bson.D{{Key: "$setOnInsert", Value: Job{Type: typ, Key: key, RunAt: runAt.UTC(), Payload: bson.M{}, Status: JobPending}}},
+		options.UpdateOne().SetUpsert(true))
+	return err
+}
+
 func (s *Store) DeleteJob(ctx context.Context, key string) error {
 	_, err := s.c("jobs").DeleteOne(ctx, bson.D{{Key: "key", Value: key}})
 	return err

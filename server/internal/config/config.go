@@ -74,6 +74,8 @@ type Config struct {
 	PartbookClientID     string
 	PartbookClientSecret string
 	PartbookTimeout      time.Duration
+	// PartbookSyncInterval is the time between two syncs of linked vendors; 0 means manual only.
+	PartbookSyncInterval time.Duration
 }
 
 // Load reads configuration from the given lookup function (os.Getenv in
@@ -155,6 +157,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		PartbookClientID:        get("PARTBOOK_CLIENT_ID"),
 		PartbookClientSecret:    getenv("PARTBOOK_CLIENT_SECRET"),
 		PartbookTimeout:         dur("PARTBOOK_TIMEOUT", "10s"),
+		PartbookSyncInterval:    dur("PARTBOOK_SYNC_INTERVAL", "6h"),
 	}
 	httpURL("FRONTEND_URL", c.FrontendURL)
 	httpURL("OIDC_ISSUER", c.OIDCIssuer)

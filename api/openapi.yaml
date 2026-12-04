@@ -154,7 +154,9 @@ paths:
     post:
       operationId: createVendor
       summary: Create a vendor (purchasers and system admins)
-      description: 422 `vendor_name_taken` when the name or an alias collides with another vendor's name or alias (case-insensitive, trimmed).
+      description: |
+        422 `vendor_name_taken` when the name or an alias collides with another vendor's name or alias (case-insensitive, trimmed).
+        `partbookCompanyId` is ignored: use `POST /vendors/import-from-partbook` or `PUT /vendors/{id}` to link.
       requestBody:
         required: true
         content:
@@ -174,6 +176,73 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /partbook/suppliers:
+    get:
+      operationId: listPartbookSuppliers
+      summary: List supplier companies of partbook, marking the ones already linked to a vendor (purchasers and system admins)
+      description: |
+        Proxies partbook's supplier companies (`isSupplier = true`) whose name contains `q` (all of them when `q` is empty),
+        one page per call; pass the previous `nextCursor` as `cursor` (opaque; `null` on the last page). `vendorId` is the
+        vendor already linked to the company, or null. Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset),
+        `upstream_unavailable` (503), `upstream_timeout` (504). Upstream error details are never returned.
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PartbookSupplierPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+  /vendors/import-from-partbook:
+    post:
+      operationId: importVendorFromPartbook
+      summary: Create a vendor from a partbook company (purchasers and system admins)
+      description: |
+        Creates an active vendor linked to the partbook company; its name and website come from partbook.
+        422 `partbook_company_not_found` (no such company), `partbook_not_supplier` (the company is not a supplier),
+        `partbook_company_linked` (another vendor is already linked to it), `vendor_name_taken` (the name collides with
+        another vendor's name or alias). 503 `partbook_disabled`, `upstream_unavailable`; 504 `upstream_timeout`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportVendorRequest" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Vendor" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+  /vendors/sync-partbook:
+    post:
+      operationId: syncVendorsFromPartbook
+      summary: Run the partbook vendor sync now (purchasers and system admins)
+      description: |
+        Schedules the `vendors.sync_partbook` background job to run immediately and returns 202 without waiting for it.
+        The job reads every linked vendor's company from partbook, updates the vendor's name and website, and deactivates
+        the vendor (`active = false`, link kept, never reactivated automatically) when the company was deleted or is no longer a
+        supplier. A name that collides with another vendor's name or alias is skipped (logged). Every change is audited
+        with the actor `system:partbook`. The same job also runs periodically (`PARTBOOK_SYNC_INTERVAL`).
+        503 `partbook_disabled` when the integration is off.
+      responses:
+        "202": { description: Accepted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /vendors/{id}:
     parameters:
       - name: id
@@ -187,6 +256,13 @@ paths:
         A body that changes nothing after normalization (trimmed name, blank and duplicate aliases removed,
         upper-cased currency; alias order counts) returns the stored vendor with 200 and the same `ETag`,
         without a write or audit event. A stale `If-Match` is still 409 `version_conflict`.
+
+        `partbookCompanyId` links the vendor to a partbook company; omitted or null unlinks it (PUT replaces). While
+        the vendor is linked, `name` and `website` are read-only: the request's values are ignored and the stored
+        ones kept. Linking (or changing the link) sets them from partbook; unlinking takes the request's values.
+        Linking errors: 422 `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`,
+        `vendor_name_taken`; 503 `partbook_disabled`, `upstream_unavailable`; 504 `upstream_timeout`. Keeping an
+        existing link needs no call to partbook.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -211,6 +287,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
   /reference-rates:
     get:
       operationId: listReferenceRates
@@ -2408,9 +2485,16 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    UpstreamTimeout:
+      description: "`upstream_timeout`: an upstream service (partbook) did not answer in time."
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     ServiceUnavailable:
       description: |
-        `upstream_unavailable`: a dependency is unavailable (also `lookup_disabled` on `GET /lookup`). Authenticated operations return it while the OIDC
+        `upstream_unavailable`: a dependency is unavailable (also `lookup_disabled` on `GET /lookup`, `partbook_disabled` on the partbook endpoints). Authenticated operations return it while the OIDC
         discovery document has not been loaded yet (the IdP was unreachable at startup; the server keeps retrying
         and `/readyz` reports the `oidc` check as failing). Retry later; this is not a token problem.
       headers:
@@ -2426,7 +2510,7 @@ components:
         `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
         `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
         `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
-        `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`.
+        `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`.
         (`invalid_transition` and `subgroup_name_conflict` are business rules too but are returned as HTTP 409.)
       headers:
         X-Request-ID: { $ref: "#/components/headers/XRequestID" }
@@ -2537,7 +2621,7 @@ components:
         rateToBase: { type: string, description: Positive decimal string. }
     Vendor:
       type: object
-      required: [id, name, aliases, defaultCurrency, website, notes, active, createdAt, updatedAt, version]
+      required: [id, name, aliases, defaultCurrency, website, notes, active, partbookCompanyId, createdAt, updatedAt, version]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2546,6 +2630,7 @@ components:
         website: { type: string }
         notes: { type: string }
         active: { type: boolean }
+        partbookCompanyId: { type: [string, "null"], description: "The linked partbook company, or null. While set, name and website follow partbook." }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
@@ -2565,6 +2650,28 @@ components:
         website: { type: string }
         notes: { type: string }
         active: { type: boolean, description: "Ignored on create (always true); on PUT, false deactivates." }
+        partbookCompanyId: { type: [string, "null"], description: "On PUT: the partbook company to link; omitted or null unlinks. Ignored on create." }
+    ImportVendorRequest:
+      type: object
+      additionalProperties: false
+      required: [partbookCompanyId]
+      properties:
+        partbookCompanyId: { type: string, minLength: 1 }
+        defaultCurrency: { type: string, description: Defaults to the base currency. }
+    PartbookSupplier:
+      type: object
+      required: [id, name, website, vendorId]
+      properties:
+        id: { type: string, description: The partbook company id. }
+        name: { type: string }
+        website: { type: string }
+        vendorId: { type: [string, "null"], description: "The vendor already linked to this company, or null." }
+    PartbookSupplierPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PartbookSupplier" } }
+        nextCursor: { type: [string, "null"] }
     TeamSummary:
       description: What non-members see. Has no `version`.
       type: object
@@ -3476,7 +3583,7 @@ components:
         Stable lowercase snake_case error code. 400 `invalid_request`, `invalid_if_match`;
         401 `unauthenticated`; 403 `forbidden`, `missing_role`; 404 `not_found`; 409 `version_conflict`, `invalid_transition`, `subgroup_name_conflict` (`details.value`), `blocked_by_dependency` (`details.blockers`: `[{type, id, label}]`);
         413 `payload_too_large`; 428 `if_match_required`; 500 `internal_error` (no internal details);
-        503 `upstream_unavailable`, `lookup_disabled`; 504 `upstream_timeout`; 429 `rate_limited`; 404 `lookup_not_found`;
+        503 `upstream_unavailable`, `lookup_disabled`, `partbook_disabled`; 504 `upstream_timeout`; 429 `rate_limited`; 404 `lookup_not_found`;
         422 for every other (business-rule) code; `currency_change_blocked` carries `details.entries`: `[{entryNo, type, currency}]`, the non-voided
         with_checkout cost entries that block a currency change (`entryNo` is the 1-based position among the non-voided cost entries, as in `Incomplete`).
       enum:
@@ -3534,6 +3641,10 @@ components:
         - line_not_matchable
         - lookup_not_found
         - lookup_disabled
+        - partbook_disabled
+        - partbook_company_not_found
+        - partbook_not_supplier
+        - partbook_company_linked
         - upstream_timeout
         - rate_limited
         - currency_change_blocked

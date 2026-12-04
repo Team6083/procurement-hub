@@ -29,12 +29,16 @@ type Deps struct {
 	Metrics       *ops.HTTPMetrics // optional
 	LookupMetrics *lookup.Metrics  // optional
 	Logger        *slog.Logger     // access log; nil means slog.Default()
+	// Partbook replaces the client built from the configuration (tests); it is
+	// only used when PARTBOOK_URL is set.
+	Partbook partbook.Client
 }
 
 // App holds the services background jobs share with the HTTP handlers.
 type App struct {
 	Batches *service.Batches
 	Orders  *service.VendorOrders
+	Vendors *service.Vendors
 	// Partbook is nil when PARTBOOK_URL is unset (integration disabled).
 	Partbook partbook.Client
 }
@@ -82,7 +86,9 @@ func NewHandler(d Deps) (http.Handler, *App) {
 	lookups := service.NewLookups(provider, st, domain.Currencies{Base: cfg.BaseCurrency, BaseDecimals: cfg.BaseCurrencyDecimals})
 
 	var pb partbook.Client // nil: PARTBOOK_URL unset
-	if cfg.PartbookURL != "" {
+	if cfg.PartbookURL != "" && d.Partbook != nil {
+		pb = d.Partbook
+	} else if cfg.PartbookURL != "" {
 		pb = &partbook.HTTPClient{
 			BaseURL: cfg.PartbookURL, Timeout: cfg.PartbookTimeout,
 			Tokens: &partbook.TokenSource{
@@ -92,10 +98,12 @@ func NewHandler(d Deps) (http.Handler, *App) {
 		}
 	}
 
+	vendors := service.NewVendors(st, log, cfg.BaseCurrency, cfg.SupportedCurrencies, pb)
+
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(httpapi.Authenticate(d.Verifier, d.Config.AllowedRoles, identity, teams))
 		(&httpapi.TeamsAPI{Teams: teams}).Mount(r)
-		(&httpapi.VendorsAPI{Vendors: service.NewVendors(st, log, cfg.BaseCurrency, cfg.SupportedCurrencies)}).Mount(r)
+		(&httpapi.VendorsAPI{Vendors: vendors}).Mount(r)
 		(&httpapi.LookupAPI{Lookups: lookups}).Mount(r)
 		(&httpapi.MeAPI{Users: users, RoleMappings: d.RoleMappings}).Mount(r)
 		(&httpapi.BatchesAPI{
@@ -105,5 +113,5 @@ func NewHandler(d Deps) (http.Handler, *App) {
 		(&httpapi.VendorOrdersAPI{Orders: orders}).Mount(r)
 		(&httpapi.DeliveriesAPI{Deliveries: deliveries}).Mount(r)
 	})
-	return r, &App{Batches: batches, Orders: orders, Partbook: pb}
+	return r, &App{Batches: batches, Orders: orders, Vendors: vendors, Partbook: pb}
 }

@@ -64,9 +64,11 @@ func (s *Store) VendorKeyOwner(ctx context.Context, self bson.ObjectID, keys []s
 	return &v, nil
 }
 
-func (s *Store) UpdateVendor(ctx context.Context, id bson.ObjectID, version int64, set bson.D) (*domain.Vendor, error) {
+// UpdateVendor sets fields and removes the ones in unset (such as
+// partbookCompanyId, which must be absent, not empty, when unlinked).
+func (s *Store) UpdateVendor(ctx context.Context, id bson.ObjectID, version int64, set bson.D, unset ...string) (*domain.Vendor, error) {
 	var out domain.Vendor
-	if err := s.UpdateVersioned(ctx, "vendors", id, version, set, &out); err != nil {
+	if err := s.updateVersioned(ctx, "vendors", id, version, set, unset, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -128,4 +130,48 @@ func (s *Store) DeleteRate(ctx context.Context, currency string, version int64) 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// VendorByPartbookCompany returns the vendor linked to the partbook company, or nil.
+func (s *Store) VendorByPartbookCompany(ctx context.Context, companyID string) (*domain.Vendor, error) {
+	var v domain.Vendor
+	err := s.c("vendors").FindOne(ctx, bson.D{{Key: "partbookCompanyId", Value: companyID}}).Decode(&v)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// VendorsByPartbookCompanies maps partbook company ids to the vendors linked to them.
+func (s *Store) VendorsByPartbookCompanies(ctx context.Context, ids []string) (map[string]domain.Vendor, error) {
+	out := map[string]domain.Vendor{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	cur, err := s.c("vendors").Find(ctx, bson.D{{Key: "partbookCompanyId", Value: bson.D{{Key: "$in", Value: ids}}}})
+	if err != nil {
+		return nil, err
+	}
+	var vs []domain.Vendor
+	if err := cur.All(ctx, &vs); err != nil {
+		return nil, err
+	}
+	for _, v := range vs {
+		out[*v.PartbookCompanyID] = v
+	}
+	return out, nil
+}
+
+// ListLinkedVendors returns every vendor linked to a partbook company, in id order.
+func (s *Store) ListLinkedVendors(ctx context.Context) ([]domain.Vendor, error) {
+	cur, err := s.c("vendors").Find(ctx, bson.D{{Key: "partbookCompanyId", Value: bson.D{{Key: "$type", Value: "string"}}}},
+		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Vendor
+	return out, cur.All(ctx, &out)
 }

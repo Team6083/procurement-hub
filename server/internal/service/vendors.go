@@ -13,6 +13,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/audit"
 	"github.com/team6083/procurement-hub/server/internal/authz"
 	"github.com/team6083/procurement-hub/server/internal/domain"
+	"github.com/team6083/procurement-hub/server/internal/partbook"
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
@@ -28,10 +29,11 @@ type Vendors struct {
 	audit     *audit.Log
 	base      string
 	supported []string
+	pb        partbook.Client // nil: partbook integration disabled
 }
 
-func NewVendors(st *store.Store, a *audit.Log, base string, supported []string) *Vendors {
-	return &Vendors{st: st, audit: a, base: base, supported: supported}
+func NewVendors(st *store.Store, a *audit.Log, base string, supported []string, pb partbook.Client) *Vendors {
+	return &Vendors{st: st, audit: a, base: base, supported: supported, pb: pb}
 }
 
 // ---- vendors ----
@@ -43,6 +45,8 @@ type VendorInput struct {
 	Website         string
 	Notes           string
 	Active          bool
+	// PartbookCompanyID is the company to link on Replace; "" unlinks. Create ignores it.
+	PartbookCompanyID string
 }
 
 // List is open to every signed-in user; q matches name or aliases.
@@ -145,19 +149,44 @@ func (s *Vendors) Create(ctx context.Context, actor authz.Actor, in VendorInput)
 	return v, err
 }
 
-// Replace is PUT: every editable field is replaced.
+// Replace is PUT: every editable field is replaced. While the vendor is
+// linked to a partbook company its name and website are kept as stored (they
+// follow partbook); linking or changing the link takes them from partbook.
 func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, in VendorInput) (*domain.Vendor, error) {
 	if !canWriteVendors(actor) {
 		return nil, ErrForbidden
 	}
+	// Ask partbook before the transaction: a network call must not hold it open.
+	var company *partbook.Company
+	pre, err := s.st.GetVendor(ctx, id)
+	if err != nil {
+		return nil, mapStore(err)
+	}
+	if in.PartbookCompanyID != "" && !ptrIs(pre.PartbookCompanyID, in.PartbookCompanyID) {
+		if company, err = s.supplier(ctx, in.PartbookCompanyID); err != nil {
+			return nil, err
+		}
+	}
 	var out *domain.Vendor
-	err := s.st.WithTx(ctx, func(ctx context.Context) error {
+	err = s.st.WithTx(ctx, func(ctx context.Context) error {
 		old, err := s.st.GetVendor(ctx, id)
 		if err != nil {
 			return mapStore(err)
 		}
+		if company == nil && in.PartbookCompanyID != "" && !ptrIs(old.PartbookCompanyID, in.PartbookCompanyID) {
+			return ErrVersionConflict // the link changed since we looked
+		}
 		next := &domain.Vendor{ID: id}
-		if err := s.normalise(in, next); err != nil {
+		req := in
+		switch {
+		case company != nil:
+			req.Name, req.Website = partbookName(company.Name), partbookWebsite(company.Website)
+			next.PartbookCompanyID = &company.ID
+		case in.PartbookCompanyID != "":
+			req.Name, req.Website = old.Name, old.Website
+			next.PartbookCompanyID = old.PartbookCompanyID
+		}
+		if err := s.normalise(req, next); err != nil {
 			return err
 		}
 		if sameVendor(old, next) {
@@ -167,14 +196,26 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 			out = old
 			return nil
 		}
+		if next.PartbookCompanyID != nil {
+			if err := s.checkCompanyFree(ctx, id, *next.PartbookCompanyID); err != nil {
+				return err
+			}
+		}
 		if err := s.checkKeys(ctx, next); err != nil {
 			return err
 		}
-		out, err = s.st.UpdateVendor(ctx, id, version, bson.D{
+		set := bson.D{
 			{Key: "name", Value: next.Name}, {Key: "aliases", Value: next.Aliases}, {Key: "defaultCurrency", Value: next.DefaultCurrency},
 			{Key: "website", Value: next.Website}, {Key: "notes", Value: next.Notes}, {Key: "active", Value: next.Active},
 			{Key: "nameKey", Value: next.NameKey}, {Key: "aliasKeys", Value: next.AliasKeys},
-		})
+		}
+		var unset []string
+		if next.PartbookCompanyID != nil {
+			set = append(set, bson.E{Key: "partbookCompanyId", Value: *next.PartbookCompanyID})
+		} else {
+			unset = []string{"partbookCompanyId"}
+		}
+		out, err = s.st.UpdateVendor(ctx, id, version, set, unset...)
 		if err != nil {
 			return mapVendorErr(err)
 		}
@@ -187,7 +228,8 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 // sameVendor compares the normalised editable fields; alias order counts.
 func sameVendor(a, b *domain.Vendor) bool {
 	return a.Name == b.Name && slices.Equal(a.Aliases, b.Aliases) && a.DefaultCurrency == b.DefaultCurrency &&
-		a.Website == b.Website && a.Notes == b.Notes && a.Active == b.Active
+		a.Website == b.Website && a.Notes == b.Notes && a.Active == b.Active &&
+		(a.PartbookCompanyID == nil) == (b.PartbookCompanyID == nil) && (a.PartbookCompanyID == nil || *a.PartbookCompanyID == *b.PartbookCompanyID)
 }
 
 func mapVendorErr(err error) error {

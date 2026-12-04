@@ -37,10 +37,23 @@ func (s *Store) c(name string) *mongo.Collection { return s.DB.Collection(name) 
 // if its current version equals expected; otherwise ErrVersionConflict.
 // The updated document is decoded into out.
 func (s *Store) UpdateVersioned(ctx context.Context, coll string, id bson.ObjectID, expected int64, set bson.D, out any) error {
+	return s.updateVersioned(ctx, coll, id, expected, set, nil, out)
+}
+
+// updateVersioned is UpdateVersioned that can also remove fields.
+func (s *Store) updateVersioned(ctx context.Context, coll string, id bson.ObjectID, expected int64, set bson.D, unset []string, out any) error {
 	set = append(set, bson.E{Key: "updatedAt", Value: time.Now().UTC()})
+	update := bson.D{{Key: "$set", Value: set}, {Key: "$inc", Value: bson.D{{Key: "version", Value: 1}}}}
+	if len(unset) > 0 {
+		u := bson.D{}
+		for _, f := range unset {
+			u = append(u, bson.E{Key: f, Value: ""})
+		}
+		update = append(update, bson.E{Key: "$unset", Value: u})
+	}
 	res := s.c(coll).FindOneAndUpdate(ctx,
 		bson.D{{Key: "_id", Value: id}, {Key: "version", Value: expected}},
-		bson.D{{Key: "$set", Value: set}, {Key: "$inc", Value: bson.D{{Key: "version", Value: 1}}}},
+		update,
 		options.FindOneAndUpdate().SetReturnDocument(options.After))
 	if err := res.Decode(out); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
