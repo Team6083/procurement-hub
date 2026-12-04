@@ -125,7 +125,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace a vendor (purchasers and system admins); deactivate with active=false */
+        /**
+         * Replace a vendor (purchasers and system admins); deactivate with active=false
+         * @description A body that changes nothing after normalization (trimmed name, blank and duplicate aliases removed,
+         *     upper-cased currency; alias order counts) returns the stored vendor with 200 and the same `ETag`,
+         *     without a write or audit event. A stale `If-Match` is still 409 `version_conflict`.
+         */
         put: operations["replaceVendor"];
         post?: never;
         delete?: never;
@@ -165,7 +170,10 @@ export interface paths {
          * Create or replace one currency's rate (system admins)
          * @description Without `If-Match` the rate is created (201; 428 `if_match_required` when it already exists).
          *     With `If-Match` it replaces the existing rate (200). The base currency and unsupported currencies are 400.
-         *     Every write schedules the `vendor_orders.recompute` job for the currency.
+         *     Every write schedules the `vendor_orders.recompute` job for the currency. A rate equal to the stored one
+         *     as a decimal (`"0.50"` equals `"0.5"`) is not a write: 200 with the stored rate and the same `ETag`, no
+         *     audit event and no recompute, and `updatedAt`/`updatedBy` keep their stored values; a stale `If-Match`
+         *     is still 409 `version_conflict`.
          */
         put: operations["putReferenceRate"];
         post?: never;
@@ -381,6 +389,8 @@ export interface paths {
          * Replace a UI-managed rule (system admin only)
          * @description Full replacement of all editable fields; omitted fields are cleared (`enabled` false, `description` empty).
          *     `If-Match` is the rule `version`. Managed rules fail with 422 `role_mapping_managed`.
+         *     A body equal to the stored rule returns it with 200 and the same `ETag` without a write; a stale
+         *     `If-Match` is still 409 `version_conflict`.
          */
         put: operations["putRoleMapping"];
         post?: never;
@@ -479,7 +489,10 @@ export interface paths {
         get?: never;
         /**
          * Replace approvers and purchasers (team admin)
-         * @description Approvers must be members of the batch's team; purchasers must hold the purchaser role in `users.roleSnapshot` (otherwise 400 `invalid_request` on that field). Duplicates are removed. 422 `batch_closed` / `team_archived`.
+         * @description Approvers must be members of the batch's team; purchasers must hold the purchaser role in `users.roleSnapshot`
+         *     (otherwise 400 `invalid_request` on that field). Duplicates are removed. 422 `batch_closed` / `team_archived`.
+         *     Both lists are sets: the same ids in any order return the stored batch with 200 and the same `ETag`, without
+         *     a write or audit event; a stale `If-Match` is still 409 `version_conflict`.
          */
         put: operations["setBatchAssignments"];
         post?: never;

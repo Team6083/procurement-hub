@@ -118,6 +118,13 @@ func (s *RoleMappings) Replace(ctx context.Context, actor authz.Actor, id string
 	if err := in.Validate(); err != nil {
 		return nil, Invalid("rule", err.Error())
 	}
+	if in.Claim == cur.Claim && in.Pattern == cur.Pattern && in.Team == cur.Team && in.Role == cur.Role &&
+		in.Enabled == cur.Enabled && in.Description == cur.Description {
+		if cur.Version != version {
+			return nil, ErrVersionConflict
+		}
+		return cur, nil
+	}
 	out, err := s.st.ReplaceRoleMapping(ctx, in, version)
 	return out, mapStore(err)
 }
