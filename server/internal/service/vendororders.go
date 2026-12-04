@@ -459,6 +459,20 @@ func (s *VendorOrders) List(ctx context.Context, actor authz.Actor, in ListOrder
 	acc := s.access(ctx, actor)
 	names := map[bson.ObjectID]string{}
 	page := &OrderPage{Items: []OrderSummary{}}
+	// A filter on a team the actor cannot see behaves like one on an unknown team: an empty page,
+	// even when a visible order has a line of that team, so the filter does not reveal that the team exists.
+	if !in.TeamID.IsZero() {
+		t, err := s.st.GetTeam(ctx, in.TeamID)
+		if errors.Is(err, store.ErrNotFound) {
+			return page, nil
+		}
+		if err != nil {
+			return nil, mapStore(err)
+		}
+		if !actor.CanSeeTeam(t.ID, t.Visibility) {
+			return page, nil
+		}
+	}
 	for {
 		rows, err := s.st.ListVendorOrders(ctx, f, int64(limit)*2)
 		if err != nil {
