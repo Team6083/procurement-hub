@@ -1726,10 +1726,12 @@ export interface components {
         };
         AddSubgroupRequest: {
             name: string;
+            /** @description At most 50 aliases of at most 200 characters (code points) each; 400 `invalid_request` otherwise. The server counts after trimming and dropping empty and duplicate aliases, so the schema limits on the request as sent are slightly stricter than the server's. */
             aliases?: string[];
         };
         PatchSubgroupRequest: {
             name?: string;
+            /** @description At most 50 aliases of at most 200 characters (code points) each; 400 `invalid_request` otherwise. The server counts after trimming and dropping empty and duplicate aliases, so the schema limits on the request as sent are slightly stricter than the server's. */
             aliases?: string[];
             active?: boolean;
         };
@@ -4371,7 +4373,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description `version_conflict`, `invalid_transition` or `blocked_by_dependency`. */
+            /** @description `version_conflict` or `invalid_transition` (also when the item is not marked unpurchasable). */
             409: {
                 headers: {
                     "X-Request-ID": components["headers"]["XRequestID"];
@@ -4475,7 +4477,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description `version_conflict`, `invalid_transition` or `blocked_by_dependency`. */
+            /** @description `version_conflict` or `invalid_transition`. */
             409: {
                 headers: {
                     "X-Request-ID": components["headers"]["XRequestID"];
