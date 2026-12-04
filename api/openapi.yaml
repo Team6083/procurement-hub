@@ -2510,7 +2510,7 @@ components:
         `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
         `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
         `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
-        `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`.
+        `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`, `partbook_invalid_company`.
         (`invalid_transition` and `subgroup_name_conflict` are business rules too but are returned as HTTP 409.)
       headers:
         X-Request-ID: { $ref: "#/components/headers/XRequestID" }
@@ -3644,6 +3644,7 @@ components:
         - partbook_disabled
         - partbook_company_not_found
         - partbook_not_supplier
+        - partbook_invalid_company
         - partbook_company_linked
         - upstream_timeout
         - rate_limited

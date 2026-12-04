@@ -52,6 +52,7 @@
     "upstream_timeout": "外部服務回應逾時，請稍後再試。",
     "partbook_company_not_found": "partbook 找不到這間公司。",
     "partbook_not_supplier": "這間 partbook 公司未標示為供應商。",
+    "partbook_invalid_company": "partbook 上的名稱或網站無法用於廠商。",
     "partbook_company_linked": "已有其他廠商連結到這間 partbook 公司。",
     "item_has_order_lines": "這個品項已有廠商訂單明細，請先移除。",
     "item_marked_unpurchasable": "這個品項已標記為無法採購，請先撤銷該標記。",
