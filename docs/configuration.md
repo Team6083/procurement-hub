@@ -130,3 +130,15 @@ See [product-lookup.md](product-lookup.md) for the endpoint and the provider con
 | `PARTFINDER_URL` | when `LOOKUP_PROVIDER=partfinder` | — | Root URL of the part-finder HTTP server. An absolute `http(s)` URL when set. |
 | `PARTFINDER_PRICE_CURRENCY` | no | `USD` | Currency code assumed when a part-finder response has no currency. |
 | `LOOKUP_TIMEOUT` | no | `10s` | Timeout of one lookup request. A duration; must not be negative. |
+
+### partbook
+
+procurement-hub can read supplier companies from a partbook service with a service account (OIDC client-credentials grant; the token is cached until shortly before it expires). The service account's token must carry the audience that partbook requires. Leaving `PARTBOOK_URL` unset turns the integration off.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `PARTBOOK_URL` | no | — | Root URL of the partbook server, for example `https://partbook.example.org`. An absolute `http(s)` URL when set. Unset disables the integration and makes `GET /api/v1/meta` report `partbookEnabled: false`; when set it reports `true`. |
+| `PARTBOOK_TOKEN_URL` | no | discovered | Token endpoint of the OIDC provider. When unset, the `token_endpoint` of the discovery document at `OIDC_ISSUER` is used. An absolute `http(s)` URL when set. |
+| `PARTBOOK_CLIENT_ID` | when `PARTBOOK_URL` is set | — | Client id of the service account. |
+| `PARTBOOK_CLIENT_SECRET` | when `PARTBOOK_URL` is set | — | Client secret of the service account. Not trimmed. |
+| `PARTBOOK_TIMEOUT` | no | `10s` | Timeout of one partbook request (and of one token request). A duration; must not be negative. |

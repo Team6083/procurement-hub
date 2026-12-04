@@ -14,6 +14,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/httpapi"
 	"github.com/team6083/procurement-hub/server/internal/lookup"
 	"github.com/team6083/procurement-hub/server/internal/ops"
+	"github.com/team6083/procurement-hub/server/internal/partbook"
 	"github.com/team6083/procurement-hub/server/internal/service"
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
@@ -34,6 +35,8 @@ type Deps struct {
 type App struct {
 	Batches *service.Batches
 	Orders  *service.VendorOrders
+	// Partbook is nil when PARTBOOK_URL is unset (integration disabled).
+	Partbook partbook.Client
 }
 
 // NewHandler builds the API router. It also returns the services so
@@ -58,6 +61,7 @@ func NewHandler(d Deps) (http.Handler, *App) {
 		SupportedCurrencies: cfg.SupportedCurrencies,
 		LookupEnabled:       cfg.LookupProvider != "none",
 		EmailEnabled:        cfg.EmailEnabled,
+		PartbookEnabled:     cfg.PartbookURL != "",
 	})
 
 	log := audit.New(st.DB)
@@ -77,6 +81,17 @@ func NewHandler(d Deps) (http.Handler, *App) {
 	provider = lookup.Instrument(provider, d.LookupMetrics)
 	lookups := service.NewLookups(provider, st, domain.Currencies{Base: cfg.BaseCurrency, BaseDecimals: cfg.BaseCurrencyDecimals})
 
+	var pb partbook.Client // nil: PARTBOOK_URL unset
+	if cfg.PartbookURL != "" {
+		pb = &partbook.HTTPClient{
+			BaseURL: cfg.PartbookURL, Timeout: cfg.PartbookTimeout,
+			Tokens: &partbook.TokenSource{
+				TokenURL: cfg.PartbookTokenURL, Issuer: cfg.OIDCIssuer,
+				ClientID: cfg.PartbookClientID, ClientSecret: cfg.PartbookClientSecret, Timeout: cfg.PartbookTimeout,
+			},
+		}
+	}
+
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(httpapi.Authenticate(d.Verifier, d.Config.AllowedRoles, identity, teams))
 		(&httpapi.TeamsAPI{Teams: teams}).Mount(r)
@@ -90,5 +105,5 @@ func NewHandler(d Deps) (http.Handler, *App) {
 		(&httpapi.VendorOrdersAPI{Orders: orders}).Mount(r)
 		(&httpapi.DeliveriesAPI{Deliveries: deliveries}).Mount(r)
 	})
-	return r, &App{Batches: batches, Orders: orders}
+	return r, &App{Batches: batches, Orders: orders, Partbook: pb}
 }

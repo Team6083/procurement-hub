@@ -1817,6 +1817,8 @@ export interface components {
             supportedCurrencies: string[];
             lookupEnabled: boolean;
             emailEnabled: boolean;
+            /** @description True when the partbook integration is configured (PARTBOOK_URL is set). */
+            partbookEnabled: boolean;
         };
         LookupResult: {
             name: string;

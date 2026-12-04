@@ -2745,13 +2745,14 @@ components:
         builtAt: { type: [string, "null"], format: date-time, description: Build time in UTC; null for local builds. }
     Meta:
       type: object
-      required: [build, baseCurrency, supportedCurrencies, lookupEnabled, emailEnabled]
+      required: [build, baseCurrency, supportedCurrencies, lookupEnabled, emailEnabled, partbookEnabled]
       properties:
         build: { $ref: "#/components/schemas/BuildInfo" }
         baseCurrency: { type: string }
         supportedCurrencies: { type: array, items: { type: string } }
         lookupEnabled: { type: boolean }
         emailEnabled: { type: boolean }
+        partbookEnabled: { type: boolean, description: "True when the partbook integration is configured (PARTBOOK_URL is set)." }
     LookupResult:
       type: object
       required: [name, vendorId, vendorName, sku, unitPrice, url, inStock]

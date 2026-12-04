@@ -29,6 +29,7 @@ type Migration struct {
 // registry lists every migration in the order it must run. Append only.
 var registry = []Migration{
 	{ID: "0001_initial", Up: initial},
+	{ID: "0002_vendor_partbook_company", Up: vendorPartbookCompany},
 }
 
 // All returns the registered migrations in order.
