@@ -77,7 +77,7 @@ describe('AppFrame build info', () => {
   it('passes a null version when the commits match but the API has no version', () => {
     metaState.data = { build: { ...build(__APP_COMMIT__), version: null } };
     const props = lastProps();
-    expect(props.version ?? null).toBeNull();
+    expect(props.version).toBeNull();
     expect(props.components?.[0]?.version).toBeNull();
   });
 
