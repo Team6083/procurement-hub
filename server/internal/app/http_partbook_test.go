@@ -210,3 +210,37 @@ func TestHTTPPartbookMirror(t *testing.T) {
 		t.Error("sync must fail when partbook fails")
 	}
 }
+
+func TestHTTPPartbookNameConflicts(t *testing.T) {
+	w := setupWith(t, map[string]string{
+		"PARTBOOK_URL": "https://partbook.example.org", "PARTBOOK_CLIENT_ID": "hub", "PARTBOOK_CLIENT_SECRET": "s",
+	})
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	const vendors = "/api/v1/vendors"
+	w.partbook.PageSize = 1 // the endpoint must read every page
+	w.partbook.Companies = []partbook.Company{
+		{ID: "z1", Name: "Zeta", Website: "https://zeta.example.org", IsSupplier: true},
+		{ID: "a1", Name: "alpha", IsSupplier: true},
+		{ID: "l1", Name: "Linked Co", IsSupplier: true},
+		{ID: "n1", Name: "No Clash", IsSupplier: true},
+	}
+	w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "Zeta"}}).expect(201)
+	alpha := w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "Alpha Ltd", "aliases": []string{"ALPHA"}}}).expect(201)
+	w.do(t, call{token: buyer, method: "POST", path: vendors + "/import-from-partbook", body: map[string]any{"partbookCompanyId": "l1"}}).expect(201)
+
+	w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(403, "forbidden")
+	got := w.do(t, call{token: buyer, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(200).Items()
+	if len(got) != 2 {
+		t.Fatalf("want 2 conflicts (linked and non-clashing excluded): %v", got)
+	}
+	first, second := got[0].(map[string]any), got[1].(map[string]any)
+	if first["id"] != "a1" || first["vendorId"] != alpha.String("id") || first["vendorName"] != "Alpha Ltd" || second["id"] != "z1" || second["website"] != "https://zeta.example.org" {
+		t.Errorf("conflicts (sorted by name): %v", got)
+	}
+	w.partbook.Err = partbook.ErrUpstream
+	w.do(t, call{token: buyer, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(503, "upstream_unavailable")
+	w.partbook.Err = nil
+
+	off := setup(t)
+	off.do(t, call{token: off.root, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(503, "partbook_disabled")
+}

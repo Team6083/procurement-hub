@@ -141,6 +141,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/partbook/name-conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the supplier companies the partbook sync skipped because a local vendor uses their name (purchasers and system admins)
+         * @description Pages through all of partbook's supplier companies and returns the ones that are not linked to a vendor and whose
+         *     name equals a local vendor's name or alias (the same check as `nameConflict` of `GET /partbook/suppliers` and as
+         *     `vendor_name_taken`), sorted by name. `vendorId` and `vendorName` are the clashing local vendor; a purchaser links
+         *     the company to it by hand (`PUT /vendors/{id}` with `partbookCompanyId`). Not paged: the list is bounded by the
+         *     vendors that exist. Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset), `upstream_unavailable` (503),
+         *     `upstream_timeout` (504). Upstream error details are never returned.
+         */
+        get: operations["listPartbookNameConflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/import-from-partbook": {
         parameters: {
             query?: never;
@@ -1783,6 +1808,18 @@ export interface components {
             items: components["schemas"]["PartbookSupplier"][];
             nextCursor: string | null;
         };
+        PartbookNameConflictItem: {
+            /** @description The partbook company id. */
+            id: string;
+            name: string;
+            website: string;
+            /** @description The local vendor whose name or alias equals the company's name. */
+            vendorId: string;
+            vendorName: string;
+        };
+        PartbookNameConflictList: {
+            items: components["schemas"]["PartbookNameConflictItem"][];
+        };
         /** @description What non-members see. Has no `version`. */
         TeamSummary: {
             id: string;
@@ -3256,6 +3293,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PartbookSupplierPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
+        };
+    };
+    listPartbookNameConflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartbookNameConflictList"];
                 };
             };
             401: components["responses"]["Unauthorized"];

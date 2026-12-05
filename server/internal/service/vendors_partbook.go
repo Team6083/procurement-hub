@@ -58,17 +58,27 @@ func (s *Vendors) ListPartbookSuppliers(ctx context.Context, actor authz.Actor, 
 	if err != nil {
 		return nil, "", err
 	}
-	ids := make([]string, len(page.Items))
-	for i, c := range page.Items {
+	out, err := s.annotate(ctx, page.Items)
+	if err != nil {
+		return nil, "", err
+	}
+	return out, page.NextCursor, nil
+}
+
+// annotate marks which companies are linked to a vendor and, for the unlinked
+// ones, which local vendor uses their name. Two queries for the whole slice.
+func (s *Vendors) annotate(ctx context.Context, items []partbook.Company) ([]PartbookSupplier, error) {
+	ids := make([]string, len(items))
+	for i, c := range items {
 		ids[i] = c.ID
 	}
 	linked, err := s.st.VendorsByPartbookCompanies(ctx, ids)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	out := make([]PartbookSupplier, len(page.Items))
+	out := make([]PartbookSupplier, len(items))
 	var keys []string
-	for i, c := range page.Items {
+	for i, c := range items {
 		out[i] = PartbookSupplier{ID: c.ID, Name: c.Name, Website: c.Website}
 		if v, ok := linked[c.ID]; ok {
 			id := v.ID
@@ -77,11 +87,11 @@ func (s *Vendors) ListPartbookSuppliers(ctx context.Context, actor authz.Actor, 
 			keys = append(keys, k)
 		}
 	}
-	owners, err := s.st.VendorsByKeys(ctx, keys) // one query per page; same keys as checkKeys
+	owners, err := s.st.VendorsByKeys(ctx, keys) // one query per slice; same keys as checkKeys
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	for i, c := range page.Items {
+	for i, c := range items {
 		if out[i].VendorID != nil {
 			continue
 		}
@@ -93,7 +103,54 @@ func (s *Vendors) ListPartbookSuppliers(ctx context.Context, actor authz.Actor, 
 			}
 		}
 	}
-	return out, page.NextCursor, nil
+	return out, nil
+}
+
+// ListPartbookNameConflicts returns the supplier companies the sync skips: not
+// linked, and a local vendor uses their name or alias. Sorted by name.
+func (s *Vendors) ListPartbookNameConflicts(ctx context.Context, actor authz.Actor) ([]PartbookSupplier, error) {
+	if !canWriteVendors(actor) {
+		return nil, ErrForbidden
+	}
+	if s.pb == nil {
+		return nil, ErrPartbookDisabled
+	}
+	out := []PartbookSupplier{}
+	err := s.eachSupplierPage(ctx, func(items []partbook.Company) error {
+		annotated, err := s.annotate(ctx, items)
+		if err != nil {
+			return err
+		}
+		for _, c := range annotated {
+			if c.NameConflict != nil {
+				out = append(out, c)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(out, func(a, b PartbookSupplier) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
+}
+
+// eachSupplierPage calls fn with every page of partbook's supplier companies.
+// An upstream failure or an error from fn stops it.
+func (s *Vendors) eachSupplierPage(ctx context.Context, fn func([]partbook.Company) error) error {
+	for cursor := ""; ; {
+		page, err := s.pb.ListSuppliers(ctx, "", cursor)
+		if err != nil {
+			return err
+		}
+		if err := fn(page.Items); err != nil {
+			return err
+		}
+		if page.NextCursor == "" {
+			return nil
+		}
+		cursor = page.NextCursor
+	}
 }
 
 // supplier reads a company that may be linked: it must exist and be a supplier.
@@ -213,16 +270,11 @@ func (s *Vendors) SyncPartbook(ctx context.Context) error {
 		return ErrPartbookDisabled
 	}
 	var listed []partbook.Company
-	for cursor := ""; ; {
-		page, err := s.pb.ListSuppliers(ctx, "", cursor)
-		if err != nil {
-			return err
-		}
-		listed = append(listed, page.Items...)
-		if page.NextCursor == "" {
-			break
-		}
-		cursor = page.NextCursor
+	if err := s.eachSupplierPage(ctx, func(items []partbook.Company) error {
+		listed = append(listed, items...)
+		return nil
+	}); err != nil {
+		return err
 	}
 	linked, err := s.st.ListLinkedVendors(ctx)
 	if err != nil {

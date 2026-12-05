@@ -200,6 +200,27 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
+  /partbook/name-conflicts:
+    get:
+      operationId: listPartbookNameConflicts
+      summary: List the supplier companies the partbook sync skipped because a local vendor uses their name (purchasers and system admins)
+      description: |
+        Pages through all of partbook's supplier companies and returns the ones that are not linked to a vendor and whose
+        name equals a local vendor's name or alias (the same check as `nameConflict` of `GET /partbook/suppliers` and as
+        `vendor_name_taken`), sorted by name (case-insensitive). `vendorId` and `vendorName` are the clashing local vendor; a purchaser links
+        the company to it by hand (`PUT /vendors/{id}` with `partbookCompanyId`). Not paged: the list is bounded by the
+        vendors that exist. Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset), `upstream_unavailable` (503),
+        `upstream_timeout` (504). Upstream error details are never returned.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PartbookNameConflictList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
   /vendors/import-from-partbook:
     post:
       operationId: importVendorFromPartbook
@@ -2689,6 +2710,20 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/PartbookSupplier" } }
         nextCursor: { type: [string, "null"] }
+    PartbookNameConflictItem:
+      type: object
+      required: [id, name, website, vendorId, vendorName]
+      properties:
+        id: { type: string, description: The partbook company id. }
+        name: { type: string }
+        website: { type: string }
+        vendorId: { type: string, description: The local vendor whose name or alias equals the company's name. }
+        vendorName: { type: string }
+    PartbookNameConflictList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PartbookNameConflictItem" } }
     TeamSummary:
       description: What non-members see. Has no `version`.
       type: object

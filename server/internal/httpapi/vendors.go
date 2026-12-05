@@ -22,6 +22,7 @@ func (a *VendorsAPI) Mount(r chi.Router) {
 	r.Post("/vendors/sync-partbook", a.syncPartbook)
 	r.Put("/vendors/{id}", a.put)
 	r.Get("/partbook/suppliers", a.partbookSuppliers)
+	r.Get("/partbook/name-conflicts", a.partbookNameConflicts)
 	r.Get("/reference-rates", a.listRates)
 	r.Put("/reference-rates/{currency}", a.putRate)
 	r.Delete("/reference-rates/{currency}", a.deleteRate)
@@ -184,6 +185,28 @@ func (a *VendorsAPI) partbookSuppliers(w http.ResponseWriter, r *http.Request) {
 	}
 	if next != "" {
 		resp.NextCursor = &next
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+func (a *VendorsAPI) partbookNameConflicts(w http.ResponseWriter, r *http.Request) {
+	items, err := a.Vendors.ListPartbookNameConflicts(r.Context(), CallerFrom(r.Context()).Actor)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	type item struct {
+		ID         string        `json:"id"`
+		Name       string        `json:"name"`
+		Website    string        `json:"website"`
+		VendorID   bson.ObjectID `json:"vendorId"`
+		VendorName string        `json:"vendorName"`
+	}
+	resp := struct {
+		Items []item `json:"items"`
+	}{Items: make([]item, len(items))}
+	for i, s := range items {
+		resp.Items[i] = item{s.ID, s.Name, s.Website, s.NameConflict.VendorID, s.NameConflict.VendorName}
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }

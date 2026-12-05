@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useApi } from './context';
 import { keys } from './keys';
-import type { Page, PartbookSupplier, ReferenceRate, Vendor } from './types';
+import type { Page, PartbookNameConflictItem, PartbookSupplier, ReferenceRate, Vendor } from './types';
 import { useGuardedMutation } from './useGuardedMutation';
 import { ifMatchHeader } from './versioned';
 
@@ -49,6 +49,16 @@ export function usePartbookSuppliers(q: string) {
     queryFn: ({ pageParam, signal }) =>
       api.get<Page<PartbookSupplier>>('/partbook/suppliers', { query: { q: q || undefined, cursor: pageParam }, signal }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
+/** GET /partbook/name-conflicts: unlinked supplier companies a local vendor shares a name with (not paged). Only for users who may edit vendors. */
+export function usePartbookNameConflicts(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.partbookNameConflicts,
+    enabled,
+    queryFn: async ({ signal }) => (await api.get<{ items: PartbookNameConflictItem[] }>('/partbook/name-conflicts', { signal })).items,
   });
 }
 
