@@ -42,7 +42,12 @@ export function VendorsPage() {
     },
     { key: 'aliases', header: t('vendors.aliases'), priority: 'secondary', cell: (v) => v.aliases.join(', ') || '—' },
     { key: 'currency', header: t('vendors.currency'), cell: (v) => v.defaultCurrency },
-    { key: 'status', header: t('vendors.status'), cell: (v) => (v.active ? <StatusBadge tone="done">{t('vendors.active')}</StatusBadge> : <StatusBadge tone="neutral">{t('vendors.inactive')}</StatusBadge>) },
+    { key: 'status', header: t('vendors.status'), cell: (v) => (
+      <HStack gap="1" wrap="wrap">
+        {v.active ? <StatusBadge tone="done">{t('vendors.active')}</StatusBadge> : <StatusBadge tone="neutral">{t('vendors.inactive')}</StatusBadge>}
+        {v.partbookCompanyId && <StatusBadge tone="active">{t('vendors.partbookBadge')}</StatusBadge>}
+      </HStack>
+    ) },
   ];
 
   return (

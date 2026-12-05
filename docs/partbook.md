@@ -33,6 +33,8 @@ Purchasers and system admins can do the same in the web app: the **Import from p
 - **Name clash**: the company is not linked, but a local vendor has the same name or alias. The row says that a vendor with that name already exists and offers **Link to** that vendor, which links it with `PUT /api/v1/vendors/{id}` (the vendor's current fields plus `partbookCompanyId`). Nothing is created.
 - **Otherwise**: **Import** creates a vendor with `POST /api/v1/vendors/import-from-partbook`.
 
+The vendors list shows a *Linked to partbook* badge next to the status of every linked vendor. The vendor edit dialog shows *Linked to partbook* or *Not linked to partbook* at the top. A linked vendor's name and website are read-only there. **Unlink from partbook** asks for confirmation and then sends `PUT /api/v1/vendors/{id}` with the vendor's fields and no link: the vendor keeps its current name and website and becomes a normal local vendor. The next sync does not create a duplicate while that name (or an alias) is in use; if the vendor is renamed later, the sync creates a new vendor for the company.
+
 After a successful import or link the row changes to *Linked*. An error from the server (for example `partbook_company_linked` or `vendor_name_taken`) is shown in the row.
 
 ## Sync
