@@ -30,6 +30,14 @@ export function useCreateVendor() {
   });
 }
 
+/** POST /vendors/sync-partbook: schedules the partbook vendor sync to run now (202, no body). */
+export function useSyncPartbook() {
+  const api = useApi();
+  return useGuardedMutation<void, void>({
+    mutationFn: () => api.post<void>('/vendors/sync-partbook'),
+  });
+}
+
 export function usePutVendor() {
   const api = useApi();
   return useGuardedMutation<{ vendor: Vendor; body: VendorBody }, Vendor>({

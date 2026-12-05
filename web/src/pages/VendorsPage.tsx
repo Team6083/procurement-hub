@@ -1,9 +1,10 @@
 import { Button, HStack, IconButton, Stack, Switch } from '@chakra-ui/react';
-import { DataTable, EmptyState, type DataColumn } from '@team6083/ui';
+import { DataTable, EmptyState, toaster, type DataColumn } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuExternalLink, LuPencil, LuPlus, LuStore } from 'react-icons/lu';
-import { useVendors } from '../api/vendors';
+import { LuExternalLink, LuPencil, LuPlus, LuRefreshCw, LuStore } from 'react-icons/lu';
+import { useMeta } from '../api/meta';
+import { useSyncPartbook, useVendors } from '../api/vendors';
 import type { Vendor } from '../api/types';
 import { useAccess } from '../auth/useAccess';
 import { ErrorAlert } from '../components/ErrorAlert';
@@ -19,6 +20,8 @@ export function VendorsPage() {
   const { canEditVendors: canEdit } = useAccess();
   const [inactive, setInactive] = useState(false);
   const vendors = useVendors(inactive);
+  const partbookEnabled = useMeta().data?.partbookEnabled ?? false;
+  const sync = useSyncPartbook();
   const [editing, setEditing] = useState<Vendor | 'new' | null>(null);
 
   const columns: DataColumn<Vendor>[] = [
@@ -44,9 +47,15 @@ export function VendorsPage() {
     <Stack gap="4">
       {canEdit && (
         <SectionActions>
+          {partbookEnabled && (
+            <Button size="sm" variant="outline" loading={sync.isPending} onClick={() => sync.mutate(undefined, { onSuccess: () => toaster.success({ title: t('vendors.syncScheduled') }) })}>
+              <LuRefreshCw />{t('vendors.syncPartbook')}
+            </Button>
+          )}
           <Button size="sm" onClick={() => setEditing('new')}><LuPlus />{t('vendors.create')}</Button>
         </SectionActions>
       )}
+      {sync.error && <ErrorAlert error={sync.error} />}
       <Switch.Root size="sm" checked={inactive} onCheckedChange={(e) => setInactive(e.checked)}>
         <Switch.HiddenInput />
         <Switch.Control />

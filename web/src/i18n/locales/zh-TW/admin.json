@@ -40,6 +40,8 @@
     "inactive": "已停用",
     "status": "狀態",
     "showInactive": "顯示已停用的廠商",
+    "syncPartbook": "與 partbook 同步",
+    "syncScheduled": "已排程同步，名稱與網站稍後更新。",
     "empty": "還沒有廠商"
   },
   "rates": {
