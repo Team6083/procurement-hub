@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApi } from './context';
 import { keys } from './keys';
-import type { Page, ReferenceRate, Vendor } from './types';
+import type { Page, PartbookNameConflictItem, ReferenceRate, Vendor } from './types';
 import { useGuardedMutation } from './useGuardedMutation';
 import { ifMatchHeader } from './versioned';
 
@@ -12,6 +12,8 @@ export interface VendorBody {
   website: string;
   notes: string;
   active: boolean;
+  /** PUT only: the partbook company to link; omitted or null unlinks, so an edit must send the current link. */
+  partbookCompanyId?: string | null;
 }
 
 /** GET /vendors; the list is open to every signed-in user. */
@@ -27,6 +29,24 @@ export function useCreateVendor() {
   const api = useApi();
   return useGuardedMutation<VendorBody, Vendor>({
     mutationFn: (body) => api.post<Vendor>('/vendors', body),
+  });
+}
+
+/** POST /vendors/sync-partbook: schedules the partbook vendor sync to run now (202, no body). */
+export function useSyncPartbook() {
+  const api = useApi();
+  return useGuardedMutation<void, void>({
+    mutationFn: () => api.post<void>('/vendors/sync-partbook'),
+  });
+}
+
+/** GET /partbook/name-conflicts: unlinked supplier companies a local vendor shares a name with (not paged). Only for users who may edit vendors. */
+export function usePartbookNameConflicts(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.partbookNameConflicts,
+    enabled,
+    queryFn: async ({ signal }) => (await api.get<{ items: PartbookNameConflictItem[] }>('/partbook/name-conflicts', { signal })).items,
   });
 }
 

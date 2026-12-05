@@ -277,3 +277,26 @@ func TestReadinessUntilMigrated(t *testing.T) {
 		t.Fatalf("after migrate: %d %v, want 200", code, body)
 	}
 }
+
+// A partbook company links to at most one vendor; unlinked vendors never collide.
+func TestVendorPartbookCompanyUnique(t *testing.T) {
+	st := mongotest.EmptyStore(t, "ph_mig")
+	ctx := context.Background()
+	if _, err := (&migrations.Runner{DB: st.DB, Owner: "a"}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c := st.DB.Collection("vendors")
+	for i, doc := range []bson.D{
+		{{Key: "nameKey", Value: "a"}},
+		{{Key: "nameKey", Value: "b"}},
+		{{Key: "nameKey", Value: "c"}, {Key: "partbookCompanyId", Value: "p1"}},
+	} {
+		if _, err := c.InsertOne(ctx, doc); err != nil {
+			t.Fatalf("insert %d: %v", i, err)
+		}
+	}
+	_, err := c.InsertOne(ctx, bson.D{{Key: "nameKey", Value: "d"}, {Key: "partbookCompanyId", Value: "p1"}})
+	if !mongo.IsDuplicateKeyError(err) {
+		t.Fatalf("want duplicate key error, got %v", err)
+	}
+}

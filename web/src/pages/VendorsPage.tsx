@@ -1,17 +1,23 @@
-import { Button, HStack, IconButton, Stack, Switch } from '@chakra-ui/react';
-import { DataTable, EmptyState, type DataColumn } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuExternalLink, LuPencil, LuPlus, LuStore } from 'react-icons/lu';
-import { useVendors } from '../api/vendors';
+
+import { Button, HStack, IconButton, Stack, Switch, Text } from '@chakra-ui/react';
+import { DataTable, EmptyState, toaster, type DataColumn } from '@team6083/ui';
+import { LuExternalLink, LuPencil, LuPlus, LuRefreshCw, LuStore } from 'react-icons/lu';
+
+import { errorMessage } from '../api/errors';
+import { useMeta } from '../api/meta';
 import type { Vendor } from '../api/types';
+import { useSyncPartbook, useVendors } from '../api/vendors';
 import { useAccess } from '../auth/useAccess';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { ListSkeleton } from '../components/PageStates';
 import { SectionActions } from '../components/SectionLayout';
-import { safeHttpUrl } from '../features/batches/itemForm';
-import { VendorModal } from '../features/vendors/VendorModal';
 import { StatusBadge } from '../components/StatusBadge';
+import { safeHttpUrl } from '../features/batches/itemForm';
+import { AliasList } from '../features/vendors/AliasList';
+import { NameConflictsNotice } from '../features/vendors/NameConflictsNotice';
+import { VendorModal } from '../features/vendors/VendorModal';
 
 /** The shared vendor list: purchasers and system admins edit it (a tab of Purchasing or of Admin). */
 export function VendorsPage() {
@@ -19,7 +25,16 @@ export function VendorsPage() {
   const { canEditVendors: canEdit } = useAccess();
   const [inactive, setInactive] = useState(false);
   const vendors = useVendors(inactive);
+  const partbookEnabled = useMeta().data?.partbookEnabled ?? false;
+  const sync = useSyncPartbook();
   const [editing, setEditing] = useState<Vendor | 'new' | null>(null);
+
+  // The sync runs in the background (202), so the answer only says whether it was scheduled.
+  const syncPartbook = () =>
+    sync.mutate(undefined, {
+      onSuccess: () => toaster.success({ title: t('vendors.syncScheduled') }),
+      onError: (err) => toaster.error({ title: t('vendors.syncFailed'), description: errorMessage(t, err) }),
+    });
 
   const columns: DataColumn<Vendor>[] = [
     {
@@ -35,18 +50,27 @@ export function VendorsPage() {
         </HStack>
       ),
     },
-    { key: 'aliases', header: t('vendors.aliases'), priority: 'secondary', cell: (v) => v.aliases.join(', ') || '—' },
+    { key: 'aliases', header: t('vendors.aliases'), priority: 'secondary', cell: (v) => <AliasList aliases={v.aliases} /> },
     { key: 'currency', header: t('vendors.currency'), cell: (v) => v.defaultCurrency },
-    { key: 'status', header: t('vendors.status'), cell: (v) => (v.active ? <StatusBadge tone="done">{t('vendors.active')}</StatusBadge> : <StatusBadge tone="neutral">{t('vendors.inactive')}</StatusBadge>) },
+    { key: 'status', header: t('vendors.status'), cell: (v) => (
+      <HStack gap="1" wrap="wrap">
+        {v.active ? <StatusBadge tone="done">{t('vendors.active')}</StatusBadge> : <StatusBadge tone="neutral">{t('vendors.inactive')}</StatusBadge>}
+        {v.partbookCompanyId && <StatusBadge tone="active">{t('vendors.partbookBadge')}</StatusBadge>}
+      </HStack>
+    ) },
   ];
 
   return (
     <Stack gap="4">
       {canEdit && (
         <SectionActions>
-          <Button size="sm" onClick={() => setEditing('new')}><LuPlus />{t('vendors.create')}</Button>
+          {partbookEnabled && (
+            <Button size="sm" variant="outline" loading={sync.isPending} onClick={syncPartbook}><LuRefreshCw />{t('vendors.syncPartbook')}</Button>
+          )}
+          <Button size="sm" onClick={() => setEditing('new')}><LuPlus /><Text as="span" hideBelow="md">{t('vendors.create')}</Text></Button>
         </SectionActions>
       )}
+      {canEdit && partbookEnabled && <NameConflictsNotice />}
       <Switch.Root size="sm" checked={inactive} onCheckedChange={(e) => setInactive(e.checked)}>
         <Switch.HiddenInput />
         <Switch.Control />

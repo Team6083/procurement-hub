@@ -17,6 +17,10 @@
         { "name": "user", "description": "May use the service (ALLOWED_ROLES=procurement-hub-api:user)" },
         { "name": "purchaser", "description": "Global purchaser (PURCHASER_ROLES=procurement-hub-api:purchaser)" },
         { "name": "receiver", "description": "Global receiver (RECEIVER_ROLES=procurement-hub-api:receiver)" }
+      ],
+      "partbook-api": [
+        { "name": "maintainer", "description": "partbook maintainer (MAINTAINER_ROLES=partbook-api:maintainer)" },
+        { "name": "admin", "description": "partbook admin (ADMIN_ROLES=partbook-api:admin)" }
       ]
     }
   },
@@ -79,12 +83,90 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "partbook-api",
+      "name": "partbook API (audience and client roles only)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": []
+    },
+    {
+      "clientId": "procurement-hub-partbook",
+      "name": "procurement-hub service account for partbook (client credentials)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "e2e-only-partbook-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "partbook-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "partbook-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "partbook-e2e-seed",
+      "name": "Test fixture: creates partbook companies for the e2e tests",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "e2e-only-seed-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "partbook-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "partbook-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "clientScopeMappings": {
-    "procurement-hub-api": [{ "client": "procurement-hub-web", "roles": ["admin", "user", "purchaser", "receiver"] }]
+    "procurement-hub-api": [{ "client": "procurement-hub-web", "roles": ["admin", "user", "purchaser", "receiver"] }],
+    "partbook-api": [{ "client": "partbook-e2e-seed", "roles": ["maintainer"] }]
   },
   "users": [
+    {
+      "username": "service-account-procurement-hub-partbook",
+      "enabled": true,
+      "serviceAccountClientId": "procurement-hub-partbook"
+    },
+    {
+      "username": "service-account-partbook-e2e-seed",
+      "enabled": true,
+      "serviceAccountClientId": "partbook-e2e-seed",
+      "clientRoles": { "partbook-api": ["maintainer"] }
+    },
     {
       "username": "sysadmin",
       "email": "sysadmin@example.org",

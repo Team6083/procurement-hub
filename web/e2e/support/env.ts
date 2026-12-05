@@ -6,11 +6,14 @@ export const API_NEXT_URL = 'http://localhost:18081';
 /** Keycloak as seen from the test runner (the browser uses http://keycloak:18180). */
 export const KEYCLOAK_URL = 'http://localhost:18180';
 export const REALM = 'example';
+/** partbook (its own server, shared Keycloak realm). */
+export const PARTBOOK_URL = 'http://localhost:18090';
 
 export const READY_URLS = [
   `${WEB_URL}/config.json`,
   'http://localhost:19090/readyz',
   'http://localhost:19091/readyz',
+  'http://localhost:19092/readyz',
   `${KEYCLOAK_URL}/realms/${REALM}/.well-known/openid-configuration`,
 ];
 

@@ -12,6 +12,7 @@ type MetaInfo struct {
 	SupportedCurrencies []string
 	LookupEnabled       bool
 	EmailEnabled        bool
+	PartbookEnabled     bool
 }
 
 // MountMeta registers the unauthenticated GET /api/v1/meta.
@@ -27,6 +28,7 @@ func MountMeta(r chi.Router, m MetaInfo) {
 			"supportedCurrencies": m.SupportedCurrencies,
 			"lookupEnabled":       m.LookupEnabled,
 			"emailEnabled":        m.EmailEnabled,
+			"partbookEnabled":     m.PartbookEnabled,
 		})
 	})
 }

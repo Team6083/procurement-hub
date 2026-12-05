@@ -2,7 +2,9 @@
 # Keycloak with the committed realm, a single-node MongoDB replica set, the
 # backend image built from server/ (`migrate`, then `serve`), a second backend
 # built with a different commit (`serve-next`, for the update-banner test), and
-# the production SPA build served by nginx with a fixed config.json.
+# the production SPA build served by nginx with a fixed config.json, and partbook
+# (`partbook-migrate`, then `partbook`; image PARTBOOK_IMAGE) which the backend
+# reads supplier companies from with a Keycloak service account.
 #
 # Everything is plain http on localhost. The browser reaches Keycloak as
 # http://keycloak:18180 through Chromium's --host-resolver-rules (see
@@ -32,6 +34,12 @@ x-backend: &backend
     SUPPORTED_CURRENCIES: TWD,USD
     # Test-only key; never reuse it anywhere else.
     WEBHOOK_ENCRYPTION_KEY: ZTJlLW9ubHktd2ViaG9vay1rZXktbm90LWEtc2VjcmV0IQ==
+    # partbook, read with the service account of the realm (test-only secret). The periodic sync is off so tests
+    # control when vendors change.
+    PARTBOOK_URL: http://partbook:8080
+    PARTBOOK_CLIENT_ID: procurement-hub-partbook
+    PARTBOOK_CLIENT_SECRET: e2e-only-partbook-secret
+    PARTBOOK_SYNC_INTERVAL: "0"
 
 services:
   mongo:
@@ -81,6 +89,38 @@ services:
       start_period: 20s
       start_interval: 2s
 
+  # partbook shares the MongoDB (its own database) and trusts the same Keycloak realm.
+  partbook-migrate:
+    image: ${PARTBOOK_IMAGE:-ghcr.io/team6083/partbook:main}
+    command: ["migrate"]
+    restart: "no"
+    environment: &partbook-env
+      MONGO_URI: mongodb://mongo:27017/partbook?replicaSet=rs0
+      LOG_LEVEL: info
+      OIDC_ISSUER: http://keycloak:18180/realms/example
+      OIDC_AUDIENCE: partbook-api
+      MAINTAINER_ROLES: partbook-api:maintainer
+      ADMIN_ROLES: partbook-api:admin
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  partbook:
+    image: ${PARTBOOK_IMAGE:-ghcr.io/team6083/partbook:main}
+    command: ["serve"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: *partbook-env
+    ports:
+      - "127.0.0.1:18090:8080"
+      - "127.0.0.1:19092:9090"
+    depends_on:
+      partbook-migrate:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+
   migrate:
     <<: *backend
     image: procurement-hub:e2e
@@ -111,6 +151,8 @@ services:
         condition: service_completed_successfully
       keycloak:
         condition: service_healthy
+      partbook:
+        condition: service_started
 
   # The "newly deployed" backend for the update banner test: same database, same
   # configuration, different commit. It loads no ROLE_MAPPINGS_FILE so it never

@@ -14,6 +14,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/httpapi"
 	"github.com/team6083/procurement-hub/server/internal/lookup"
 	"github.com/team6083/procurement-hub/server/internal/ops"
+	"github.com/team6083/procurement-hub/server/internal/partbook"
 	"github.com/team6083/procurement-hub/server/internal/service"
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
@@ -28,12 +29,18 @@ type Deps struct {
 	Metrics       *ops.HTTPMetrics // optional
 	LookupMetrics *lookup.Metrics  // optional
 	Logger        *slog.Logger     // access log; nil means slog.Default()
+	// Partbook replaces the client built from the configuration (tests); it is
+	// only used when PARTBOOK_URL is set.
+	Partbook partbook.Client
 }
 
 // App holds the services background jobs share with the HTTP handlers.
 type App struct {
 	Batches *service.Batches
 	Orders  *service.VendorOrders
+	Vendors *service.Vendors
+	// Partbook is nil when PARTBOOK_URL is unset (integration disabled).
+	Partbook partbook.Client
 }
 
 // NewHandler builds the API router. It also returns the services so
@@ -58,6 +65,7 @@ func NewHandler(d Deps) (http.Handler, *App) {
 		SupportedCurrencies: cfg.SupportedCurrencies,
 		LookupEnabled:       cfg.LookupProvider != "none",
 		EmailEnabled:        cfg.EmailEnabled,
+		PartbookEnabled:     cfg.PartbookURL != "",
 	})
 
 	log := audit.New(st.DB)
@@ -77,10 +85,25 @@ func NewHandler(d Deps) (http.Handler, *App) {
 	provider = lookup.Instrument(provider, d.LookupMetrics)
 	lookups := service.NewLookups(provider, st, domain.Currencies{Base: cfg.BaseCurrency, BaseDecimals: cfg.BaseCurrencyDecimals})
 
+	var pb partbook.Client // nil: PARTBOOK_URL unset
+	if cfg.PartbookURL != "" && d.Partbook != nil {
+		pb = d.Partbook
+	} else if cfg.PartbookURL != "" {
+		pb = &partbook.HTTPClient{
+			BaseURL: cfg.PartbookURL, Timeout: cfg.PartbookTimeout,
+			Tokens: &partbook.TokenSource{
+				TokenURL: cfg.PartbookTokenURL, Issuer: cfg.OIDCIssuer,
+				ClientID: cfg.PartbookClientID, ClientSecret: cfg.PartbookClientSecret, Timeout: cfg.PartbookTimeout,
+			},
+		}
+	}
+
+	vendors := service.NewVendors(st, log, cfg.BaseCurrency, cfg.SupportedCurrencies, pb)
+
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(httpapi.Authenticate(d.Verifier, d.Config.AllowedRoles, identity, teams))
 		(&httpapi.TeamsAPI{Teams: teams}).Mount(r)
-		(&httpapi.VendorsAPI{Vendors: service.NewVendors(st, log, cfg.BaseCurrency, cfg.SupportedCurrencies)}).Mount(r)
+		(&httpapi.VendorsAPI{Vendors: vendors}).Mount(r)
 		(&httpapi.LookupAPI{Lookups: lookups}).Mount(r)
 		(&httpapi.MeAPI{Users: users, RoleMappings: d.RoleMappings}).Mount(r)
 		(&httpapi.BatchesAPI{
@@ -90,5 +113,5 @@ func NewHandler(d Deps) (http.Handler, *App) {
 		(&httpapi.VendorOrdersAPI{Orders: orders}).Mount(r)
 		(&httpapi.DeliveriesAPI{Deliveries: deliveries}).Mount(r)
 	})
-	return r, &App{Batches: batches, Orders: orders}
+	return r, &App{Batches: batches, Orders: orders, Vendors: vendors, Partbook: pb}
 }

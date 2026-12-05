@@ -107,8 +107,111 @@ export interface paths {
         /**
          * Create a vendor (purchasers and system admins)
          * @description 422 `vendor_name_taken` when the name or an alias collides with another vendor's name or alias (case-insensitive, trimmed).
+         *     `partbookCompanyId` is ignored: use `POST /vendors/import-from-partbook` or `PUT /vendors/{id}` to link.
          */
         post: operations["createVendor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partbook/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List supplier companies of partbook, marking the ones already linked to a vendor (purchasers and system admins)
+         * @description Proxies partbook's supplier companies (`isSupplier = true`) whose name contains `q` (all of them when `q` is empty),
+         *     one page per call; pass the previous `nextCursor` as `cursor` (opaque; `null` on the last page). `vendorId` is the
+         *     vendor already linked to the company, or null. `nameConflict` is set only for a company that is not linked
+         *     (`vendorId` null) whose name equals a local vendor's name or alias (the same check as `vendor_name_taken`): the
+         *     sync does not create a vendor for it, so a purchaser links it to that vendor by hand (`PUT /vendors/{id}`). Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset),
+         *     `upstream_unavailable` (503), `upstream_timeout` (504). Upstream error details are never returned.
+         */
+        get: operations["listPartbookSuppliers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partbook/name-conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the supplier companies the partbook sync skipped because a local vendor uses their name (purchasers and system admins)
+         * @description Pages through all of partbook's supplier companies and returns the ones that are not linked to a vendor and whose
+         *     name equals a local vendor's name or alias (the same check as `nameConflict` of `GET /partbook/suppliers` and as
+         *     `vendor_name_taken`), sorted by name (case-insensitive). `vendorId` and `vendorName` are the clashing local vendor; a purchaser links
+         *     the company to it by hand (`PUT /vendors/{id}` with `partbookCompanyId`). Not paged: the list is bounded by the
+         *     vendors that exist. Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset), `upstream_unavailable` (503),
+         *     `upstream_timeout` (504). Upstream error details are never returned.
+         */
+        get: operations["listPartbookNameConflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/import-from-partbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a vendor from a partbook company (purchasers and system admins)
+         * @description Creates an active vendor linked to the partbook company; its name and website come from partbook.
+         *     422 `partbook_company_not_found` (no such company), `partbook_not_supplier` (the company is not a supplier),
+         *     `partbook_company_linked` (another vendor is already linked to it), `vendor_name_taken` (the name collides with
+         *     another vendor's name or alias). 503 `partbook_disabled`, `upstream_unavailable`; 504 `upstream_timeout`.
+         */
+        post: operations["importVendorFromPartbook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/sync-partbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the partbook vendor sync now (purchasers and system admins)
+         * @description Schedules the `vendors.sync_partbook` background job to run immediately and returns 202 without waiting for it.
+         *     The job mirrors partbook's supplier companies: it lists all of them (an upstream failure aborts the run and the job
+         *     is retried), creates an active vendor for each company that has no linked vendor (audit `vendor.partbook_created`;
+         *     skipped and logged when the name collides with any vendor's name or alias, so local vendors are never auto-linked),
+         *     updates the name and website of linked vendors, reactivates a vendor that an earlier sync deactivated
+         *     (`vendor.partbook_reactivated`; a vendor deactivated by a person stays inactive), and deactivates a linked vendor
+         *     whose company was deleted or is no longer a supplier (`vendor.partbook_deactivated`; link kept). A name that
+         *     collides with another vendor's name or alias is skipped (logged). Every change is audited
+         *     with the actor `system:partbook`. The same job also runs periodically (`PARTBOOK_SYNC_INTERVAL`).
+         *     503 `partbook_disabled` when the integration is off.
+         */
+        post: operations["syncVendorsFromPartbook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -130,6 +233,13 @@ export interface paths {
          * @description A body that changes nothing after normalization (trimmed name, blank and duplicate aliases removed,
          *     upper-cased currency; alias order counts) returns the stored vendor with 200 and the same `ETag`,
          *     without a write or audit event. A stale `If-Match` is still 409 `version_conflict`.
+         *
+         *     `partbookCompanyId` links the vendor to a partbook company; omitted or null unlinks it (PUT replaces). While
+         *     the vendor is linked, `name` and `website` are read-only: the request's values are ignored and the stored
+         *     ones kept. Linking (or changing the link) sets them from partbook; unlinking takes the request's values.
+         *     Linking errors: 422 `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`,
+         *     `vendor_name_taken`; 503 `partbook_disabled`, `upstream_unavailable`; 504 `upstream_timeout`. Keeping an
+         *     existing link needs no call to partbook.
          */
         put: operations["replaceVendor"];
         post?: never;
@@ -1650,6 +1760,8 @@ export interface components {
             website: string;
             notes: string;
             active: boolean;
+            /** @description The linked partbook company, or null. While set, name and website follow partbook. */
+            partbookCompanyId: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1667,8 +1779,46 @@ export interface components {
             defaultCurrency?: string;
             website?: string;
             notes?: string;
-            /** @description Ignored on create (always true); on PUT, false deactivates. */
+            /** @description Ignored on create (always true); on PUT, false deactivates. A change of `active` here means the partbook sync no longer reactivates the vendor on its own. */
             active?: boolean;
+            /** @description On PUT: the partbook company to link; omitted or null unlinks. Ignored on create. */
+            partbookCompanyId?: string | null;
+        };
+        ImportVendorRequest: {
+            partbookCompanyId: string;
+            /** @description Defaults to the base currency. */
+            defaultCurrency?: string;
+        };
+        PartbookSupplier: {
+            /** @description The partbook company id. */
+            id: string;
+            name: string;
+            website: string;
+            /** @description The vendor already linked to this company, or null. */
+            vendorId: string | null;
+            /** @description Set only when the company is not linked and its name equals a local vendor's name or alias; null otherwise. */
+            nameConflict: components["schemas"]["PartbookNameConflict"] | null;
+        };
+        PartbookNameConflict: {
+            /** @description The local vendor whose name or alias equals the company's name. */
+            vendorId: string;
+            vendorName: string;
+        };
+        PartbookSupplierPage: {
+            items: components["schemas"]["PartbookSupplier"][];
+            nextCursor: string | null;
+        };
+        PartbookNameConflictItem: {
+            /** @description The partbook company id. */
+            id: string;
+            name: string;
+            website: string;
+            /** @description The local vendor whose name or alias equals the company's name. */
+            vendorId: string;
+            vendorName: string;
+        };
+        PartbookNameConflictList: {
+            items: components["schemas"]["PartbookNameConflictItem"][];
         };
         /** @description What non-members see. Has no `version`. */
         TeamSummary: {
@@ -1817,6 +1967,8 @@ export interface components {
             supportedCurrencies: string[];
             lookupEnabled: boolean;
             emailEnabled: boolean;
+            /** @description True when the partbook integration is configured (PARTBOOK_URL is set). */
+            partbookEnabled: boolean;
         };
         LookupResult: {
             name: string;
@@ -2529,12 +2681,12 @@ export interface components {
          * @description Stable lowercase snake_case error code. 400 `invalid_request`, `invalid_if_match`;
          *     401 `unauthenticated`; 403 `forbidden`, `missing_role`; 404 `not_found`; 409 `version_conflict`, `invalid_transition`, `subgroup_name_conflict` (`details.value`), `blocked_by_dependency` (`details.blockers`: `[{type, id, label}]`);
          *     413 `payload_too_large`; 428 `if_match_required`; 500 `internal_error` (no internal details);
-         *     503 `upstream_unavailable`, `lookup_disabled`; 504 `upstream_timeout`; 429 `rate_limited`; 404 `lookup_not_found`;
+         *     503 `upstream_unavailable`, `lookup_disabled`, `partbook_disabled`; 504 `upstream_timeout`; 429 `rate_limited`; 404 `lookup_not_found`;
          *     422 for every other (business-rule) code; `currency_change_blocked` carries `details.entries`: `[{entryNo, type, currency}]`, the non-voided
          *     with_checkout cost entries that block a currency change (`entryNo` is the 1-based position among the non-voided cost entries, as in `Incomplete`).
          * @enum {string}
          */
-        ErrorCode: "invalid_request" | "invalid_if_match" | "unauthenticated" | "forbidden" | "missing_role" | "not_found" | "version_conflict" | "invalid_transition" | "payload_too_large" | "if_match_required" | "internal_error" | "upstream_unavailable" | "team_slug_taken" | "team_archived" | "subgroup_name_conflict" | "member_no_role_source" | "member_managed_by_sso" | "role_mapping_managed" | "batch_not_collecting" | "batch_not_reviewing" | "batch_closed" | "batch_item_limit" | "assignments_incomplete" | "deadline_required" | "deadline_not_in_future" | "no_pending_items" | "reason_required" | "item_not_editable" | "item_not_deletable" | "item_not_edited" | "item_not_reviewable" | "blocked_by_dependency" | "vendor_name_taken" | "items_undecided" | "line_quantity_exceeded" | "shared_cost_allocation_invalid" | "item_not_purchasable" | "item_has_order_lines" | "item_marked_unpurchasable" | "item_already_external" | "item_not_external" | "item_already_on_order" | "order_not_draft" | "order_locked" | "line_locked" | "unit_price_required" | "order_has_no_lines" | "line_missing_price" | "order_not_placed" | "cost_entry_voided" | "line_not_closable" | "line_not_matchable" | "lookup_not_found" | "lookup_disabled" | "upstream_timeout" | "rate_limited" | "currency_change_blocked";
+        ErrorCode: "invalid_request" | "invalid_if_match" | "unauthenticated" | "forbidden" | "missing_role" | "not_found" | "version_conflict" | "invalid_transition" | "payload_too_large" | "if_match_required" | "internal_error" | "upstream_unavailable" | "team_slug_taken" | "team_archived" | "subgroup_name_conflict" | "member_no_role_source" | "member_managed_by_sso" | "role_mapping_managed" | "batch_not_collecting" | "batch_not_reviewing" | "batch_closed" | "batch_item_limit" | "assignments_incomplete" | "deadline_required" | "deadline_not_in_future" | "no_pending_items" | "reason_required" | "item_not_editable" | "item_not_deletable" | "item_not_edited" | "item_not_reviewable" | "blocked_by_dependency" | "vendor_name_taken" | "items_undecided" | "line_quantity_exceeded" | "shared_cost_allocation_invalid" | "item_not_purchasable" | "item_has_order_lines" | "item_marked_unpurchasable" | "item_already_external" | "item_not_external" | "item_already_on_order" | "order_not_draft" | "order_locked" | "line_locked" | "unit_price_required" | "order_has_no_lines" | "line_missing_price" | "order_not_placed" | "cost_entry_voided" | "line_not_closable" | "line_not_matchable" | "lookup_not_found" | "lookup_disabled" | "partbook_disabled" | "partbook_company_not_found" | "partbook_not_supplier" | "partbook_invalid_company" | "partbook_company_linked" | "upstream_timeout" | "rate_limited" | "currency_change_blocked";
         VoidInfo: {
             reason: string;
             by: string;
@@ -2828,8 +2980,18 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description `upstream_timeout`: an upstream service (partbook) did not answer in time. */
+        UpstreamTimeout: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestID"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /**
-         * @description `upstream_unavailable`: a dependency is unavailable (also `lookup_disabled` on `GET /lookup`). Authenticated operations return it while the OIDC
+         * @description `upstream_unavailable`: a dependency is unavailable (also `lookup_disabled` on `GET /lookup`, `partbook_disabled` on the partbook endpoints). Authenticated operations return it while the OIDC
          *     discovery document has not been loaded yet (the IdP was unreachable at startup; the server keeps retrying
          *     and `/readyz` reports the `oidc` check as failing). Retry later; this is not a token problem.
          */
@@ -2849,7 +3011,7 @@ export interface components {
          *     `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
          *     `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
          *     `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
-         *     `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`.
+         *     `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`, `partbook_invalid_company`.
          *     (`invalid_transition` and `subgroup_name_conflict` are business rules too but are returned as HTTP 409.)
          */
         Unprocessable: {
@@ -3112,6 +3274,110 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    listPartbookSuppliers: {
+        parameters: {
+            query?: {
+                q?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartbookSupplierPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
+        };
+    };
+    listPartbookNameConflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartbookNameConflictList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
+        };
+    };
+    importVendorFromPartbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportVendorRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vendor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
+        };
+    };
+    syncVendorsFromPartbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     replaceVendor: {
         parameters: {
             query?: never;
@@ -3153,6 +3419,7 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
             428: components["responses"]["IfMatchRequired"];
             503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["UpstreamTimeout"];
         };
     };
     listReferenceRates: {

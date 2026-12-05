@@ -28,6 +28,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/httpapi"
 	"github.com/team6083/procurement-hub/server/internal/migrations"
 	"github.com/team6083/procurement-hub/server/internal/mongotest"
+	"github.com/team6083/procurement-hub/server/internal/partbook"
 	"github.com/team6083/procurement-hub/server/internal/service"
 	"github.com/team6083/procurement-hub/server/internal/store"
 )
@@ -121,6 +122,8 @@ type env struct {
 	router   routers.Router
 	logs     *syncBuffer // access log output
 	verifier *auth.Verifier
+	app      *App
+	partbook *partbook.Fake // used when the test sets PARTBOOK_URL
 }
 
 // syncBuffer is a goroutine-safe log sink.
@@ -207,10 +210,11 @@ func newEnvBuild(t *testing.T, overrides map[string]string, undiscovered bool, b
 		}
 	}
 	logs := &syncBuffer{}
-	h, _ := NewHandler(Deps{
+	pb := &partbook.Fake{}
+	h, app := NewHandler(Deps{
 		Config: cfg, Store: st, Verifier: verifier, RoleMappings: service.NewRoleMappings(st),
-		Version: build,
-		Logger:  slog.New(slog.NewJSONHandler(logs, nil)),
+		Version: build, Partbook: pb,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)),
 	})
 
 	doc, err := openapi3.NewLoader().LoadFromFile("../../../api/openapi.yaml")
@@ -224,7 +228,7 @@ func newEnvBuild(t *testing.T, overrides map[string]string, undiscovered bool, b
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{idp: p, handler: h, st: st, router: router, logs: logs, verifier: verifier}
+	return &env{idp: p, handler: h, st: st, router: router, logs: logs, verifier: verifier, app: app, partbook: pb}
 }
 
 // user returns a bearer token for a user; admin grants the system-admin client role.

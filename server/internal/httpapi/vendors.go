@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/team6083/procurement-hub/server/internal/domain"
 	"github.com/team6083/procurement-hub/server/internal/service"
@@ -17,7 +18,11 @@ type VendorsAPI struct{ Vendors *service.Vendors }
 func (a *VendorsAPI) Mount(r chi.Router) {
 	r.Get("/vendors", a.list)
 	r.Post("/vendors", a.create)
+	r.Post("/vendors/import-from-partbook", a.importFromPartbook)
+	r.Post("/vendors/sync-partbook", a.syncPartbook)
 	r.Put("/vendors/{id}", a.put)
+	r.Get("/partbook/suppliers", a.partbookSuppliers)
+	r.Get("/partbook/name-conflicts", a.partbookNameConflicts)
 	r.Get("/reference-rates", a.listRates)
 	r.Put("/reference-rates/{currency}", a.putRate)
 	r.Delete("/reference-rates/{currency}", a.deleteRate)
@@ -30,10 +35,16 @@ type vendorReq struct {
 	Website         string   `json:"website"`
 	Notes           string   `json:"notes"`
 	Active          bool     `json:"active"`
+	// PartbookCompanyID links the vendor on PUT; nil or null unlinks it.
+	PartbookCompanyID *string `json:"partbookCompanyId"`
 }
 
 func (q vendorReq) input() service.VendorInput {
-	return service.VendorInput{Name: q.Name, Aliases: q.Aliases, DefaultCurrency: q.DefaultCurrency, Website: q.Website, Notes: q.Notes, Active: q.Active}
+	in := service.VendorInput{Name: q.Name, Aliases: q.Aliases, DefaultCurrency: q.DefaultCurrency, Website: q.Website, Notes: q.Notes, Active: q.Active}
+	if q.PartbookCompanyID != nil {
+		in.PartbookCompanyID = *q.PartbookCompanyID
+	}
+	return in
 }
 
 func respondVendor(w http.ResponseWriter, r *http.Request, status int, v *domain.Vendor, err error) {
@@ -138,4 +149,85 @@ func (a *VendorsAPI) deleteRate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type partbookSupplierResp struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Website  string         `json:"website"`
+	VendorID *bson.ObjectID `json:"vendorId"`
+	// NameConflict is the local vendor using the company's name, for an unlinked company.
+	NameConflict *struct {
+		VendorID   bson.ObjectID `json:"vendorId"`
+		VendorName string        `json:"vendorName"`
+	} `json:"nameConflict"`
+}
+
+func (a *VendorsAPI) partbookSuppliers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	items, next, err := a.Vendors.ListPartbookSuppliers(r.Context(), CallerFrom(r.Context()).Actor, q.Get("q"), q.Get("cursor"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	resp := struct {
+		Items      []partbookSupplierResp `json:"items"`
+		NextCursor *string                `json:"nextCursor"`
+	}{Items: make([]partbookSupplierResp, len(items))}
+	for i, s := range items {
+		resp.Items[i] = partbookSupplierResp{ID: s.ID, Name: s.Name, Website: s.Website, VendorID: s.VendorID}
+		if s.NameConflict != nil {
+			resp.Items[i].NameConflict = &struct {
+				VendorID   bson.ObjectID `json:"vendorId"`
+				VendorName string        `json:"vendorName"`
+			}{s.NameConflict.VendorID, s.NameConflict.VendorName}
+		}
+	}
+	if next != "" {
+		resp.NextCursor = &next
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+func (a *VendorsAPI) partbookNameConflicts(w http.ResponseWriter, r *http.Request) {
+	items, err := a.Vendors.ListPartbookNameConflicts(r.Context(), CallerFrom(r.Context()).Actor)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	type item struct {
+		ID         string        `json:"id"`
+		Name       string        `json:"name"`
+		Website    string        `json:"website"`
+		VendorID   bson.ObjectID `json:"vendorId"`
+		VendorName string        `json:"vendorName"`
+	}
+	resp := struct {
+		Items []item `json:"items"`
+	}{Items: make([]item, len(items))}
+	for i, s := range items {
+		resp.Items[i] = item{s.ID, s.Name, s.Website, s.NameConflict.VendorID, s.NameConflict.VendorName}
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+func (a *VendorsAPI) importFromPartbook(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PartbookCompanyID string `json:"partbookCompanyId"`
+		DefaultCurrency   string `json:"defaultCurrency"`
+	}
+	if e := decode(r, &req); e != nil {
+		WriteError(w, e)
+		return
+	}
+	v, err := a.Vendors.ImportFromPartbook(r.Context(), CallerFrom(r.Context()).Actor, req.PartbookCompanyID, req.DefaultCurrency)
+	respondVendor(w, r, http.StatusCreated, v, err)
+}
+
+func (a *VendorsAPI) syncPartbook(w http.ResponseWriter, r *http.Request) {
+	if err := a.Vendors.ScheduleSyncPartbook(r.Context(), CallerFrom(r.Context()).Actor); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
 }

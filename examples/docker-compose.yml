@@ -7,6 +7,14 @@
 #
 # `serve` needs a reachable OIDC issuer (OIDC_ISSUER) at startup; see the
 # README in the repository root. The SPA is built and hosted separately.
+#
+# Optional partbook (the `partbook` profile): `docker compose --profile partbook
+# up -d` also starts a partbook server on the same MongoDB (database `partbook`)
+# at http://127.0.0.1:8081. It needs OIDC_ISSUER in .env, and a service account
+# for procurement-hub in your OIDC provider (docs/keycloak.md); then set in .env:
+#   PARTBOOK_URL=http://partbook:8080
+#   PARTBOOK_CLIENT_ID=...   PARTBOOK_CLIENT_SECRET=...
+# PARTBOOK_IMAGE overrides the partbook image.
 name: procurement-hub
 
 x-app: &app
@@ -71,6 +79,36 @@ services:
       mongo:
         condition: service_healthy
       migrate:
+        condition: service_completed_successfully
+
+  partbook-migrate:
+    image: ${PARTBOOK_IMAGE:-ghcr.io/team6083/partbook:main}
+    profiles: [partbook]
+    command: ["migrate"]
+    restart: "no"
+    environment: &partbook-env
+      MONGO_URI: mongodb://mongo:27017/partbook?replicaSet=rs0
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env to use partbook}
+      OIDC_AUDIENCE: partbook-api
+      MAINTAINER_ROLES: partbook-api:maintainer
+      ADMIN_ROLES: partbook-api:admin
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  partbook:
+    image: ${PARTBOOK_IMAGE:-ghcr.io/team6083/partbook:main}
+    profiles: [partbook]
+    command: ["serve"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment: *partbook-env
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      partbook-migrate:
         condition: service_completed_successfully
 
 volumes:
