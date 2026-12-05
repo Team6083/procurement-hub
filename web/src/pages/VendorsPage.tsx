@@ -7,6 +7,7 @@ import { useMeta } from '../api/meta';
 import { useSyncPartbook, useVendors } from '../api/vendors';
 import type { Vendor } from '../api/types';
 import { useAccess } from '../auth/useAccess';
+import { ClampedText } from '../components/ClampedText';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { ListSkeleton } from '../components/PageStates';
 import { SectionActions } from '../components/SectionLayout';
@@ -40,7 +41,7 @@ export function VendorsPage() {
         </HStack>
       ),
     },
-    { key: 'aliases', header: t('vendors.aliases'), priority: 'secondary', cell: (v) => v.aliases.join(', ') || '—' },
+    { key: 'aliases', header: t('vendors.aliases'), priority: 'secondary', cell: (v) => (v.aliases.length ? <ClampedText text={v.aliases.join(', ')} lines={1} maxW="xs" /> : '—') },
     { key: 'currency', header: t('vendors.currency'), cell: (v) => v.defaultCurrency },
     { key: 'status', header: t('vendors.status'), cell: (v) => (
       <HStack gap="1" wrap="wrap">
