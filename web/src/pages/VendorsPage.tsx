@@ -1,21 +1,23 @@
-import { Button, HStack, IconButton, Stack, Switch } from '@chakra-ui/react';
-import { DataTable, EmptyState, toaster, type DataColumn } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { Button, HStack, IconButton, Stack, Switch, Text } from '@chakra-ui/react';
+import { DataTable, EmptyState, toaster, type DataColumn } from '@team6083/ui';
 import { LuExternalLink, LuPencil, LuPlus, LuRefreshCw, LuStore } from 'react-icons/lu';
+
 import { errorMessage } from '../api/errors';
 import { useMeta } from '../api/meta';
-import { useSyncPartbook, useVendors } from '../api/vendors';
 import type { Vendor } from '../api/types';
+import { useSyncPartbook, useVendors } from '../api/vendors';
 import { useAccess } from '../auth/useAccess';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { ListSkeleton } from '../components/PageStates';
 import { SectionActions } from '../components/SectionLayout';
+import { StatusBadge } from '../components/StatusBadge';
 import { safeHttpUrl } from '../features/batches/itemForm';
 import { AliasList } from '../features/vendors/AliasList';
 import { NameConflictsNotice } from '../features/vendors/NameConflictsNotice';
 import { VendorModal } from '../features/vendors/VendorModal';
-import { StatusBadge } from '../components/StatusBadge';
 
 /** The shared vendor list: purchasers and system admins edit it (a tab of Purchasing or of Admin). */
 export function VendorsPage() {
@@ -65,7 +67,7 @@ export function VendorsPage() {
           {partbookEnabled && (
             <Button size="sm" variant="outline" loading={sync.isPending} onClick={syncPartbook}><LuRefreshCw />{t('vendors.syncPartbook')}</Button>
           )}
-          <Button size="sm" onClick={() => setEditing('new')}><LuPlus />{t('vendors.create')}</Button>
+          <Button size="sm" onClick={() => setEditing('new')}><LuPlus /><Text as="span" hideBelow="md">{t('vendors.create')}</Text></Button>
         </SectionActions>
       )}
       {canEdit && partbookEnabled && <NameConflictsNotice />}
