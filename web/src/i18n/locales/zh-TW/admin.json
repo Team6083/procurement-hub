@@ -42,6 +42,16 @@
     "showInactive": "顯示已停用的廠商",
     "syncPartbook": "與 partbook 同步",
     "syncScheduled": "已排程同步，名稱與網站稍後更新。",
+    "importPartbook": "從 partbook 匯入",
+    "importTitle": "從 partbook 匯入",
+    "importSearch": "搜尋供應商公司",
+    "importEmpty": "找不到供應商公司",
+    "importAction": "匯入",
+    "imported": "已匯入廠商。",
+    "linked": "已連結",
+    "nameTaken": "已有名為 {{name}} 的廠商",
+    "linkTo": "連結到 {{name}}",
+    "linkedToast": "已連結廠商。",
     "empty": "還沒有廠商"
   },
   "rates": {

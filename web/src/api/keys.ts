@@ -27,6 +27,7 @@ export const keys = {
   suggestions: (lineId: string) => ['delivery-line', lineId, 'suggestions'] as const,
   problems: (status: string) => ['problems', status] as const,
   vendors: (includeInactive: boolean) => ['vendors', includeInactive] as const,
+  partbookSuppliers: (q: string) => ['partbook', 'suppliers', q] as const,
   rates: ['reference-rates'] as const,
   roleMappings: ['role-mappings'] as const,
 };

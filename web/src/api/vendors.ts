@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useApi } from './context';
 import { keys } from './keys';
-import type { Page, ReferenceRate, Vendor } from './types';
+import type { Page, PartbookSupplier, ReferenceRate, Vendor } from './types';
 import { useGuardedMutation } from './useGuardedMutation';
 import { ifMatchHeader } from './versioned';
 
@@ -12,6 +12,8 @@ export interface VendorBody {
   website: string;
   notes: string;
   active: boolean;
+  /** PUT only: the partbook company to link; omitted or null unlinks, so an edit must send the current link. */
+  partbookCompanyId?: string | null;
 }
 
 /** GET /vendors; the list is open to every signed-in user. */
@@ -35,6 +37,26 @@ export function useSyncPartbook() {
   const api = useApi();
   return useGuardedMutation<void, void>({
     mutationFn: () => api.post<void>('/vendors/sync-partbook'),
+  });
+}
+
+/** GET /partbook/suppliers with cursor paging; `q` filters by name. */
+export function usePartbookSuppliers(q: string) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: keys.partbookSuppliers(q),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      api.get<Page<PartbookSupplier>>('/partbook/suppliers', { query: { q: q || undefined, cursor: pageParam }, signal }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
+/** POST /vendors/import-from-partbook: creates a vendor linked to the company. */
+export function useImportFromPartbook() {
+  const api = useApi();
+  return useGuardedMutation<string, Vendor>({
+    mutationFn: (partbookCompanyId) => api.post<Vendor>('/vendors/import-from-partbook', { partbookCompanyId }),
   });
 }
 

@@ -25,6 +25,16 @@ Only purchasers and system admins can use these endpoints. The company must exis
 | `422 partbook_invalid_company` | partbook's name or website cannot be used for a vendor |
 | `503 upstream_unavailable`, `504 upstream_timeout` | partbook failed or did not answer in `PARTBOOK_TIMEOUT` |
 
+### Import dialog
+
+Purchasers and system admins can do the same in the web app: the **Import from partbook** button on the vendors page (shown next to **Add vendor** when the integration is on) opens a dialog that lists partbook's supplier companies. Typing in the search box filters them by name, and **Load more** shows the next page. Each row shows the company's name and website and depends on its state:
+
+- **Linked**: a vendor is already linked to the company. The row shows a *Linked* badge and has no action.
+- **Name clash**: the company is not linked, but a local vendor has the same name or alias. The row says that a vendor with that name already exists and offers **Link to** that vendor, which links it with `PUT /api/v1/vendors/{id}` (the vendor's current fields plus `partbookCompanyId`). Nothing is created.
+- **Otherwise**: **Import** creates a vendor with `POST /api/v1/vendors/import-from-partbook`.
+
+After a successful import or link the row changes to *Linked*. An error from the server (for example `partbook_company_linked` or `vendor_name_taken`) is shown in the row.
+
 ## Sync
 
 The background job `vendors.sync_partbook` runs at startup and then every `PARTBOOK_SYNC_INTERVAL` (default 6 hours, `0` turns the periodic run off). It mirrors partbook's supplier companies. It first lists all of them; if partbook fails at any point the run is aborted (and retried by the job runner with backoff), so a partial list is never read as "missing". Then:

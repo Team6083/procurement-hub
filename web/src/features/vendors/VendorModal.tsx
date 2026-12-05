@@ -43,6 +43,7 @@ function Inner({ vendor, onClose }: { vendor: Vendor | null; onClose: () => void
     const body: VendorBody = {
       name: v.name.trim(), aliases: v.aliases.split('\n').map((a) => a.trim()).filter(Boolean), defaultCurrency: v.currency,
       website: v.website.trim(), notes: v.notes, active: v.active,
+      partbookCompanyId: vendor?.partbookCompanyId ?? null,
     };
     if (vendor) put.mutate({ vendor, body }, { onSuccess: onClose });
     else create.mutate(body, { onSuccess: onClose });

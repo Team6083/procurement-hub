@@ -42,6 +42,16 @@
     "showInactive": "Show inactive vendors",
     "syncPartbook": "Sync with partbook",
     "syncScheduled": "Sync scheduled. Names and websites update shortly.",
+    "importPartbook": "Import from partbook",
+    "importTitle": "Import from partbook",
+    "importSearch": "Search supplier companies",
+    "importEmpty": "No supplier companies found",
+    "importAction": "Import",
+    "imported": "Vendor imported.",
+    "linked": "Linked",
+    "nameTaken": "A vendor named {{name}} already exists",
+    "linkTo": "Link to {{name}}",
+    "linkedToast": "Vendor linked.",
     "empty": "No vendors yet"
   },
   "rates": {

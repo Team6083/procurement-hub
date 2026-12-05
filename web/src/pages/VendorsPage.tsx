@@ -2,7 +2,7 @@ import { Button, HStack, IconButton, Stack, Switch } from '@chakra-ui/react';
 import { DataTable, EmptyState, toaster, type DataColumn } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuExternalLink, LuPencil, LuPlus, LuRefreshCw, LuStore } from 'react-icons/lu';
+import { LuDownload, LuExternalLink, LuPencil, LuPlus, LuRefreshCw, LuStore } from 'react-icons/lu';
 import { useMeta } from '../api/meta';
 import { useSyncPartbook, useVendors } from '../api/vendors';
 import type { Vendor } from '../api/types';
@@ -11,6 +11,7 @@ import { ErrorAlert } from '../components/ErrorAlert';
 import { ListSkeleton } from '../components/PageStates';
 import { SectionActions } from '../components/SectionLayout';
 import { safeHttpUrl } from '../features/batches/itemForm';
+import { PartbookImportModal } from '../features/vendors/PartbookImportModal';
 import { VendorModal } from '../features/vendors/VendorModal';
 import { StatusBadge } from '../components/StatusBadge';
 
@@ -22,6 +23,7 @@ export function VendorsPage() {
   const vendors = useVendors(inactive);
   const partbookEnabled = useMeta().data?.partbookEnabled ?? false;
   const sync = useSyncPartbook();
+  const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<Vendor | 'new' | null>(null);
 
   const columns: DataColumn<Vendor>[] = [
@@ -52,6 +54,9 @@ export function VendorsPage() {
               <LuRefreshCw />{t('vendors.syncPartbook')}
             </Button>
           )}
+          {partbookEnabled && (
+            <Button size="sm" variant="outline" onClick={() => setImporting(true)}><LuDownload />{t('vendors.importPartbook')}</Button>
+          )}
           <Button size="sm" onClick={() => setEditing('new')}><LuPlus />{t('vendors.create')}</Button>
         </SectionActions>
       )}
@@ -70,6 +75,7 @@ export function VendorsPage() {
           empty={<EmptyState icon={<LuStore />} title={t('vendors.empty')} />}
         />
       )}
+      <PartbookImportModal open={importing} onClose={() => setImporting(false)} />
       <VendorModal open={editing !== null} vendor={editing && editing !== 'new' ? editing : null} onClose={() => setEditing(null)} />
     </Stack>
   );

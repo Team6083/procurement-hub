@@ -33,3 +33,27 @@ test('a purchaser imports a partbook supplier as a vendor', async ({ browser, pl
   expect(after[0]?.vendorId).toBe(vendor.id);
   await context.close();
 });
+
+test('a purchaser imports a partbook supplier from the vendors page', async ({ browser, playwright }) => {
+  const request = await playwright.request.newContext();
+  const name = `Partbook UI Supplier ${runId()}`;
+  const tokenRes = await request.post(`${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token`, {
+    form: { grant_type: 'client_credentials', client_id: 'partbook-e2e-seed', client_secret: 'e2e-only-seed-secret' },
+  });
+  expect(tokenRes.ok(), await tokenRes.text()).toBe(true);
+  const seedToken = ((await tokenRes.json()) as { access_token: string }).access_token;
+  const created = await request.post(`${PARTBOOK_URL}/api/v1/companies`, {
+    data: { name, website: 'https://supplier.example.org', isSupplier: true },
+    headers: { Authorization: `Bearer ${seedToken}` },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+
+  const { context, page } = await openWithToken(browser, 'pat');
+  await page.goto('/purchasing/vendors');
+  await page.getByRole('button', { name: 'Import from partbook', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Search supplier companies', exact: true }).fill(name);
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText('Linked', { exact: true })).toBeVisible();
+  await context.close();
+});
