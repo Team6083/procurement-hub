@@ -122,3 +122,91 @@ func TestHTTPPartbook(t *testing.T) {
 	off.do(t, call{token: off.root, method: "POST", path: vendors + "/sync-partbook"}).expect(503, "partbook_disabled")
 	off.do(t, call{token: off.root, method: "POST", path: vendors + "/import-from-partbook", body: map[string]any{"partbookCompanyId": "c1"}}).expect(503, "partbook_disabled")
 }
+
+func TestHTTPPartbookMirror(t *testing.T) {
+	w := setupWith(t, map[string]string{
+		"PARTBOOK_URL": "https://partbook.example.org", "PARTBOOK_CLIENT_ID": "hub", "PARTBOOK_CLIENT_SECRET": "s",
+	})
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	const vendors = "/api/v1/vendors"
+	w.partbook.PageSize = 1 // the sync must follow the cursor
+	w.partbook.Companies = []partbook.Company{
+		{ID: "m1", Name: "Mirror One", Website: "https://one.example.org", IsSupplier: true},
+		{ID: "m2", Name: "lc", IsSupplier: true},
+	}
+	local := w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "Local Co", "aliases": []string{"LC"}}}).expect(201)
+
+	// nameConflict is set only for an unlinked company whose name a vendor uses.
+	page := w.do(t, call{token: buyer, method: "GET", path: "/api/v1/partbook/suppliers"}).expect(200)
+	if it := page.Items()[0].(map[string]any); it["nameConflict"] != nil {
+		t.Errorf("m1 must have no conflict: %v", it)
+	}
+	page = w.do(t, call{token: buyer, method: "GET", path: "/api/v1/partbook/suppliers?cursor=" + page.String("nextCursor")}).expect(200)
+	nc, _ := page.Items()[0].(map[string]any)["nameConflict"].(map[string]any)
+	if nc["vendorId"] != local.String("id") || nc["vendorName"] != "Local Co" {
+		t.Errorf("m2 conflict: %s", page.Body)
+	}
+
+	byCompany := func() map[string]map[string]any {
+		if err := w.app.Vendors.SyncPartbook(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]map[string]any{}
+		for _, v := range w.do(t, call{token: buyer, method: "GET", path: vendors + "?includeInactive=true"}).expect(200).Items() {
+			m := v.(map[string]any)
+			if id, ok := m["partbookCompanyId"].(string); ok {
+				out[id] = m
+			}
+		}
+		return out
+	}
+	setActive := func(v map[string]any, active bool) map[string]any {
+		return w.do(t, call{token: buyer, method: "PUT", path: w.path("/vendors/{}", v["id"].(string)), ifMatch: `"` + strconv.Itoa(int(v["version"].(float64))) + `"`,
+			body: map[string]any{"name": v["name"], "active": active, "partbookCompanyId": v["partbookCompanyId"]}}).expect(200).JSON()
+	}
+
+	// Auto-create; a clashing name is skipped and the local vendor stays unlinked.
+	got := byCompany()
+	if v := got["m1"]; v == nil || v["active"] != true || v["name"] != "Mirror One" || v["website"] != "https://one.example.org" {
+		t.Errorf("auto-created vendor: %v", v)
+	}
+	if got["m2"] != nil {
+		t.Errorf("m2 must not be created or linked: %v", got["m2"])
+	}
+
+	// Missing company: deactivated by the sync; back in the list: reactivated.
+	m1 := w.partbook.Companies[0]
+	w.partbook.Companies = w.partbook.Companies[1:]
+	if v := byCompany()["m1"]; v["active"] != false {
+		t.Errorf("missing company must deactivate: %v", v)
+	}
+	w.partbook.Companies = append(w.partbook.Companies, m1)
+	got = byCompany()
+	if v := got["m1"]; v["active"] != true {
+		t.Errorf("sync-deactivated vendor must be reactivated: %v", v)
+	}
+
+	// A vendor a person deactivated is never reactivated, also after a sync deactivation was undone by hand.
+	setActive(got["m1"], false)
+	got = byCompany()
+	if got["m1"]["active"] != false {
+		t.Errorf("manually deactivated vendor must stay inactive: %v", got["m1"])
+	}
+	setActive(got["m1"], true)
+	w.partbook.Companies = w.partbook.Companies[:1]
+	got = byCompany() // m1 missing: the sync deactivates it and sets the marker
+	if got["m1"]["active"] != false {
+		t.Fatalf("expected sync deactivation: %v", got["m1"])
+	}
+	setActive(setActive(got["m1"], true), false) // a person changes active; the marker must go
+	w.partbook.Companies = append(w.partbook.Companies, m1)
+	if v := byCompany()["m1"]; v["active"] != false {
+		t.Errorf("a manual change must clear the sync marker: %v", v)
+	}
+
+	// An upstream failure aborts the run.
+	w.partbook.Err = partbook.ErrUpstream
+	if err := w.app.Vendors.SyncPartbook(context.Background()); err == nil {
+		t.Error("sync must fail when partbook fails")
+	}
+}

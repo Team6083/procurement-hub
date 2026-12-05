@@ -10,7 +10,7 @@ A linked vendor stores the company id in `partbookCompanyId` (unique: one vendor
 
 | Action | Endpoint |
 |---|---|
-| Find supplier companies | `GET /api/v1/partbook/suppliers?q=&cursor=`; each item has `vendorId`, the vendor already linked to it, or `null` |
+| Find supplier companies | `GET /api/v1/partbook/suppliers?q=&cursor=`; each item has `vendorId`, the vendor already linked to it, or `null`, and `nameConflict` (`{vendorId, vendorName}` or `null`): set only for an unlinked company whose name equals a local vendor's name or alias |
 | Create a vendor from a company | `POST /api/v1/vendors/import-from-partbook` with `{partbookCompanyId, defaultCurrency?}` |
 | Link or unlink an existing vendor | `PUT /api/v1/vendors/{id}` with or without `partbookCompanyId` (`PUT` replaces, so omitting it unlinks) |
 
@@ -27,11 +27,13 @@ Only purchasers and system admins can use these endpoints. The company must exis
 
 ## Sync
 
-The background job `vendors.sync_partbook` runs at startup and then every `PARTBOOK_SYNC_INTERVAL` (default 6 hours, `0` turns the periodic run off). For every linked vendor it:
+The background job `vendors.sync_partbook` runs at startup and then every `PARTBOOK_SYNC_INTERVAL` (default 6 hours, `0` turns the periodic run off). It mirrors partbook's supplier companies. It first lists all of them; if partbook fails at any point the run is aborted (and retried by the job runner with backoff), so a partial list is never read as "missing". Then:
 
-- updates the name and website from partbook;
-- sets `active = false` when the company was deleted or is no longer a supplier. The link stays, and a vendor is never reactivated automatically; a purchaser does that.
+- **A supplier company without a vendor** gets a new active vendor (name and website from partbook, the base currency as default currency, the same defaults as the import).
+- **A new company whose name equals any vendor's name or alias is skipped**: no vendor is created and nothing is linked automatically. It is written to the server log only. Local vendors stay as they are; link one by hand with `PUT /api/v1/vendors/{id}` and `partbookCompanyId`. `GET /api/v1/partbook/suppliers` shows such a clash in `nameConflict`, so a purchaser can find the vendor to link.
+- **A linked vendor whose company is listed** gets the company's name and website. A name that clashes with another vendor is skipped and logged. When the vendor is inactive because an earlier sync deactivated it, it is reactivated. A vendor a purchaser deactivated is never reactivated; changing `active` by hand clears the sync's mark.
+- **A linked vendor whose company is not listed** is checked with partbook: if the company was deleted or is no longer a supplier, the vendor is set to `active = false` and marked as deactivated by the sync (the link stays). If partbook says it is still a supplier, the vendor is left alone.
 
-Each change is an audit event by the actor `system:partbook` (`vendor.partbook_synced`, `vendor.partbook_deactivated`). A new name that clashes with another vendor's name or alias is skipped and written to the server log only. If partbook is unreachable the run fails and the job runner retries it with backoff.
+Each change is an audit event by the actor `system:partbook`: `vendor.partbook_created`, `vendor.partbook_synced`, `vendor.partbook_deactivated`, `vendor.partbook_reactivated`.
 
 To run the sync now, use the **Sync with partbook** button on the vendors page (shown to purchasers and system admins when the integration is on) or `POST /api/v1/vendors/sync-partbook`, which schedules the job to run immediately and answers `202`. The job runs in the background, so the list can take a moment to show the changes.

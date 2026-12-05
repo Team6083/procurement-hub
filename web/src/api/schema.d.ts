@@ -127,7 +127,9 @@ export interface paths {
          * List supplier companies of partbook, marking the ones already linked to a vendor (purchasers and system admins)
          * @description Proxies partbook's supplier companies (`isSupplier = true`) whose name contains `q` (all of them when `q` is empty),
          *     one page per call; pass the previous `nextCursor` as `cursor` (opaque; `null` on the last page). `vendorId` is the
-         *     vendor already linked to the company, or null. Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset),
+         *     vendor already linked to the company, or null. `nameConflict` is set only for a company that is not linked
+         *     (`vendorId` null) whose name equals a local vendor's name or alias (the same check as `vendor_name_taken`): the
+         *     sync does not create a vendor for it, so a purchaser links it to that vendor by hand (`PUT /vendors/{id}`). Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset),
          *     `upstream_unavailable` (503), `upstream_timeout` (504). Upstream error details are never returned.
          */
         get: operations["listPartbookSuppliers"];
@@ -174,9 +176,13 @@ export interface paths {
         /**
          * Run the partbook vendor sync now (purchasers and system admins)
          * @description Schedules the `vendors.sync_partbook` background job to run immediately and returns 202 without waiting for it.
-         *     The job reads every linked vendor's company from partbook, updates the vendor's name and website, and deactivates
-         *     the vendor (`active = false`, link kept, never reactivated automatically) when the company was deleted or is no longer a
-         *     supplier. A name that collides with another vendor's name or alias is skipped (logged). Every change is audited
+         *     The job mirrors partbook's supplier companies: it lists all of them (an upstream failure aborts the run and the job
+         *     is retried), creates an active vendor for each company that has no linked vendor (audit `vendor.partbook_created`;
+         *     skipped and logged when the name collides with any vendor's name or alias, so local vendors are never auto-linked),
+         *     updates the name and website of linked vendors, reactivates a vendor that an earlier sync deactivated
+         *     (`vendor.partbook_reactivated`; a vendor deactivated by a person stays inactive), and deactivates a linked vendor
+         *     whose company was deleted or is no longer a supplier (`vendor.partbook_deactivated`; link kept). A name that
+         *     collides with another vendor's name or alias is skipped (logged). Every change is audited
          *     with the actor `system:partbook`. The same job also runs periodically (`PARTBOOK_SYNC_INTERVAL`).
          *     503 `partbook_disabled` when the integration is off.
          */
@@ -1748,7 +1754,7 @@ export interface components {
             defaultCurrency?: string;
             website?: string;
             notes?: string;
-            /** @description Ignored on create (always true); on PUT, false deactivates. */
+            /** @description Ignored on create (always true); on PUT, false deactivates. A change of `active` here means the partbook sync no longer reactivates the vendor on its own. */
             active?: boolean;
             /** @description On PUT: the partbook company to link; omitted or null unlinks. Ignored on create. */
             partbookCompanyId?: string | null;
@@ -1765,6 +1771,13 @@ export interface components {
             website: string;
             /** @description The vendor already linked to this company, or null. */
             vendorId: string | null;
+            /** @description Set only when the company is not linked and its name equals a local vendor's name or alias; null otherwise. */
+            nameConflict: components["schemas"]["PartbookNameConflict"] | null;
+        };
+        PartbookNameConflict: {
+            /** @description The local vendor whose name or alias equals the company's name. */
+            vendorId: string;
+            vendorName: string;
         };
         PartbookSupplierPage: {
             items: components["schemas"]["PartbookSupplier"][];

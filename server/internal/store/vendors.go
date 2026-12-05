@@ -45,16 +45,19 @@ func (s *Store) ListVendors(ctx context.Context, includeInactive bool) ([]domain
 	return out, cur.All(ctx, &out)
 }
 
+// keyFilter matches vendors whose name or alias key is one of keys.
+func keyFilter(keys []string) bson.D {
+	return bson.D{{Key: "$or", Value: bson.A{
+		bson.D{{Key: "nameKey", Value: bson.D{{Key: "$in", Value: keys}}}},
+		bson.D{{Key: "aliasKeys", Value: bson.D{{Key: "$in", Value: keys}}}},
+	}}}
+}
+
 // VendorKeyOwner returns another vendor whose name or alias equals one of keys, if any.
 func (s *Store) VendorKeyOwner(ctx context.Context, self bson.ObjectID, keys []string) (*domain.Vendor, error) {
 	var v domain.Vendor
-	err := s.c("vendors").FindOne(ctx, bson.D{
-		{Key: "_id", Value: bson.D{{Key: "$ne", Value: self}}},
-		{Key: "$or", Value: bson.A{
-			bson.D{{Key: "nameKey", Value: bson.D{{Key: "$in", Value: keys}}}},
-			bson.D{{Key: "aliasKeys", Value: bson.D{{Key: "$in", Value: keys}}}},
-		}},
-	}).Decode(&v)
+	f := append(bson.D{{Key: "_id", Value: bson.D{{Key: "$ne", Value: self}}}}, keyFilter(keys)...)
+	err := s.c("vendors").FindOne(ctx, f).Decode(&v)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
@@ -62,6 +65,20 @@ func (s *Store) VendorKeyOwner(ctx context.Context, self bson.ObjectID, keys []s
 		return nil, err
 	}
 	return &v, nil
+}
+
+// VendorsByKeys returns every vendor whose name or alias equals one of keys
+// (the batch form of VendorKeyOwner).
+func (s *Store) VendorsByKeys(ctx context.Context, keys []string) ([]domain.Vendor, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	cur, err := s.c("vendors").Find(ctx, keyFilter(keys))
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Vendor
+	return out, cur.All(ctx, &out)
 }
 
 // UpdateVendor sets fields and removes the ones in unset (such as

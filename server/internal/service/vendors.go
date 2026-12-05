@@ -210,10 +210,13 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 			{Key: "nameKey", Value: next.NameKey}, {Key: "aliasKeys", Value: next.AliasKeys},
 		}
 		var unset []string
+		if next.Active != old.Active {
+			unset = append(unset, "partbookDeactivated") // a person decided; the sync must not undo it
+		}
 		if next.PartbookCompanyID != nil {
 			set = append(set, bson.E{Key: "partbookCompanyId", Value: *next.PartbookCompanyID})
 		} else {
-			unset = []string{"partbookCompanyId"}
+			unset = append(unset, "partbookCompanyId")
 		}
 		out, err = s.st.UpdateVendor(ctx, id, version, set, unset...)
 		if err != nil {

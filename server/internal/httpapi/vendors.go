@@ -155,6 +155,11 @@ type partbookSupplierResp struct {
 	Name     string         `json:"name"`
 	Website  string         `json:"website"`
 	VendorID *bson.ObjectID `json:"vendorId"`
+	// NameConflict is the local vendor using the company's name, for an unlinked company.
+	NameConflict *struct {
+		VendorID   bson.ObjectID `json:"vendorId"`
+		VendorName string        `json:"vendorName"`
+	} `json:"nameConflict"`
 }
 
 func (a *VendorsAPI) partbookSuppliers(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +175,12 @@ func (a *VendorsAPI) partbookSuppliers(w http.ResponseWriter, r *http.Request) {
 	}{Items: make([]partbookSupplierResp, len(items))}
 	for i, s := range items {
 		resp.Items[i] = partbookSupplierResp{ID: s.ID, Name: s.Name, Website: s.Website, VendorID: s.VendorID}
+		if s.NameConflict != nil {
+			resp.Items[i].NameConflict = &struct {
+				VendorID   bson.ObjectID `json:"vendorId"`
+				VendorName string        `json:"vendorName"`
+			}{s.NameConflict.VendorID, s.NameConflict.VendorName}
+		}
 	}
 	if next != "" {
 		resp.NextCursor = &next

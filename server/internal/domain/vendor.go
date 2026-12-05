@@ -19,6 +19,9 @@ type Vendor struct {
 	// PartbookCompanyID links the vendor to a partbook company; nil (field
 	// omitted in storage) when not linked. Unique among linked vendors.
 	PartbookCompanyID *string `bson:"partbookCompanyId,omitempty" json:"partbookCompanyId"`
+	// PartbookDeactivated marks a vendor that the partbook sync deactivated
+	// (as opposed to a person); only such a vendor is reactivated by the sync.
+	PartbookDeactivated bool `bson:"partbookDeactivated,omitempty" json:"-"`
 	// NameKey and AliasKeys are the normalised forms (see NameKey) used
 	// for uniqueness; AliasKeys is omitted when empty so the partial unique
 	// index ignores vendors without aliases.

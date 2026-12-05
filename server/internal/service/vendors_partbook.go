@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,12 +29,20 @@ const (
 // ErrPartbookDisabled means PARTBOOK_URL is unset (httpapi: 503 partbook_disabled).
 var ErrPartbookDisabled = errors.New("partbook integration is disabled")
 
+// NameConflict names the local vendor whose name or alias equals a company's name.
+type NameConflict struct {
+	VendorID   bson.ObjectID
+	VendorName string
+}
+
 // PartbookSupplier is a supplier company with the vendor already linked to it.
+// NameConflict is set only for an unlinked company whose name a vendor uses.
 type PartbookSupplier struct {
-	ID       string
-	Name     string
-	Website  string
-	VendorID *bson.ObjectID
+	ID           string
+	Name         string
+	Website      string
+	VendorID     *bson.ObjectID
+	NameConflict *NameConflict
 }
 
 // ListPartbookSuppliers proxies one page of partbook's supplier companies and
@@ -58,11 +67,30 @@ func (s *Vendors) ListPartbookSuppliers(ctx context.Context, actor authz.Actor, 
 		return nil, "", err
 	}
 	out := make([]PartbookSupplier, len(page.Items))
+	var keys []string
 	for i, c := range page.Items {
 		out[i] = PartbookSupplier{ID: c.ID, Name: c.Name, Website: c.Website}
 		if v, ok := linked[c.ID]; ok {
 			id := v.ID
 			out[i].VendorID = &id
+		} else if k := domain.NameKey(partbookName(c.Name)); k != "" {
+			keys = append(keys, k)
+		}
+	}
+	owners, err := s.st.VendorsByKeys(ctx, keys) // one query per page; same keys as checkKeys
+	if err != nil {
+		return nil, "", err
+	}
+	for i, c := range page.Items {
+		if out[i].VendorID != nil {
+			continue
+		}
+		key := domain.NameKey(partbookName(c.Name))
+		for _, v := range owners {
+			if v.NameKey == key || slices.Contains(v.AliasKeys, key) {
+				out[i].NameConflict = &NameConflict{VendorID: v.ID, VendorName: v.Name}
+				break
+			}
 		}
 	}
 	return out, page.NextCursor, nil
@@ -111,12 +139,19 @@ func (s *Vendors) ImportFromPartbook(ctx context.Context, actor authz.Actor, com
 	if err != nil {
 		return nil, err
 	}
+	return s.insertFromCompany(ctx, c, currency, actor.UserID.Hex(), "vendor.created")
+}
+
+// insertFromCompany creates an active vendor linked to the company (name and
+// website from partbook) and audits it as action by auditActor, in one
+// transaction. It fails with vendor_name_taken when a vendor uses the name.
+func (s *Vendors) insertFromCompany(ctx context.Context, c *partbook.Company, currency, auditActor, action string) (*domain.Vendor, error) {
 	v := &domain.Vendor{PartbookCompanyID: &c.ID}
 	in := VendorInput{Name: partbookName(c.Name), Website: partbookWebsite(c.Website), DefaultCurrency: currency, Active: true}
 	if err := s.normalise(in, v); err != nil {
 		return nil, err
 	}
-	err = s.st.WithTx(ctx, func(ctx context.Context) error {
+	err := s.st.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.checkCompanyFree(ctx, v.ID, c.ID); err != nil {
 			return err
 		}
@@ -126,8 +161,8 @@ func (s *Vendors) ImportFromPartbook(ctx context.Context, actor authz.Actor, com
 		if err := s.st.InsertVendor(ctx, v); err != nil {
 			return mapVendorErr(err)
 		}
-		return s.audit.Record(ctx, domain.AuditEvent{Actor: actor.UserID.Hex(), ObjectType: "vendor", ObjectID: v.ID.Hex(),
-			Action: "vendor.created", Changes: []domain.AuditChange{
+		return s.audit.Record(ctx, domain.AuditEvent{Actor: auditActor, ObjectType: "vendor", ObjectID: v.ID.Hex(),
+			Action: action, Changes: []domain.AuditChange{
 				{Field: "name", From: nil, To: v.Name}, {Field: "partbookCompanyId", From: nil, To: c.ID}}})
 	})
 	return v, err
@@ -165,88 +200,174 @@ func (s *Vendors) RunSyncJob(ctx context.Context, interval time.Duration) error 
 	return s.st.UpsertJob(ctx, JobVendorsSyncPartbookKey, JobVendorsSyncPartbook, bsonNow().Add(interval), bson.M{})
 }
 
-// SyncPartbook updates every linked vendor from its partbook company: name and
-// website follow partbook, and a company that was deleted or is no longer a
-// supplier deactivates the vendor (the link stays; it is never reactivated
-// here). A name that collides with another vendor is skipped and logged. An
-// upstream failure stops the run and is returned.
+// SyncPartbook mirrors partbook's supplier companies. It lists all of them
+// first; any upstream failure stops the run (nothing partial is read as
+// "missing"). Then, per company: one without a vendor gets an active vendor
+// (skipped and logged when its name collides with any vendor); a linked vendor
+// follows the company's name and website and is reactivated when an earlier
+// sync deactivated it. A linked vendor whose company is not listed is
+// deactivated when partbook confirms the company is gone or no longer a
+// supplier. A skipped vendor is logged, not an error.
 func (s *Vendors) SyncPartbook(ctx context.Context) error {
 	if s.pb == nil {
 		return ErrPartbookDisabled
+	}
+	var listed []partbook.Company
+	for cursor := ""; ; {
+		page, err := s.pb.ListSuppliers(ctx, "", cursor)
+		if err != nil {
+			return err
+		}
+		listed = append(listed, page.Items...)
+		if page.NextCursor == "" {
+			break
+		}
+		cursor = page.NextCursor
 	}
 	linked, err := s.st.ListLinkedVendors(ctx)
 	if err != nil {
 		return err
 	}
+	byCompany := make(map[string]bson.ObjectID, len(linked))
 	for _, v := range linked {
+		byCompany[*v.PartbookCompanyID] = v.ID
+	}
+	inList := make(map[string]bool, len(listed))
+	for i := range listed {
+		c := &listed[i]
+		inList[c.ID] = true
+		var err error
+		id, ok := byCompany[c.ID]
+		if ok {
+			err = s.syncOne(ctx, id, c)
+		} else {
+			_, err = s.insertFromCompany(ctx, c, "", SyncActor, "vendor.partbook_created")
+		}
+		if err := s.skipOrFail(err, c.ID); err != nil {
+			return err
+		}
+	}
+	for _, v := range linked {
+		if inList[*v.PartbookCompanyID] {
+			continue
+		}
 		c, err := s.pb.GetCompany(ctx, *v.PartbookCompanyID)
 		gone := errors.Is(err, partbook.ErrNotFound)
 		if err != nil && !gone {
 			return err
 		}
-		if err := s.syncOne(ctx, v.ID, c, gone); err != nil {
-			if errors.Is(err, ErrVersionConflict) {
-				slog.Info("partbook sync: vendor changed meanwhile; next run will see it", "vendor", v.ID.Hex())
-				continue
-			}
-			var re *RuleError
-			if errors.As(err, &re) {
-				slog.Warn("partbook sync: vendor skipped", "vendor", v.ID.Hex(), "code", re.Code, "error", re.Message)
-				continue
-			}
+		if !gone && c.IsSupplier {
+			continue // the list raced with a change; the next run decides
+		}
+		if err := s.skipOrFail(s.deactivateOne(ctx, v.ID, *v.PartbookCompanyID, gone), *v.PartbookCompanyID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Vendors) syncOne(ctx context.Context, id bson.ObjectID, c *partbook.Company, gone bool) error {
+// skipOrFail logs and swallows the errors that only skip one vendor (a stale
+// version, a rule such as a name collision) and returns the others.
+func (s *Vendors) skipOrFail(err error, companyID string) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrVersionConflict) {
+		slog.Info("partbook sync: vendor changed meanwhile; next run will see it", "company", companyID)
+		return nil
+	}
+	var re *RuleError
+	if errors.As(err, &re) {
+		slog.Warn("partbook sync: company skipped", "company", companyID, "code", re.Code, "error", re.Message)
+		return nil
+	}
+	var ve *ValidationError
+	if errors.As(err, &ve) {
+		slog.Warn("partbook sync: company skipped", "company", companyID, "error", err.Error())
+		return nil
+	}
+	return err
+}
+
+// syncOne applies a listed company to the vendor linked to it.
+func (s *Vendors) syncOne(ctx context.Context, id bson.ObjectID, c *partbook.Company) error {
 	return s.st.WithTx(ctx, func(ctx context.Context) error {
 		old, err := s.st.GetVendor(ctx, id)
 		if err != nil {
 			return mapStore(err)
 		}
-		if old.PartbookCompanyID == nil || (c != nil && c.ID != *old.PartbookCompanyID) {
+		if !ptrIs(old.PartbookCompanyID, c.ID) {
 			return ErrVersionConflict // unlinked or relinked since the list was read
 		}
-		ev := domain.AuditEvent{Actor: SyncActor, ObjectType: "vendor", ObjectID: id.Hex()}
-		var set bson.D
-		if gone || !c.IsSupplier {
-			if !old.Active {
-				return nil
-			}
-			set = bson.D{{Key: "active", Value: false}}
-			ev.Action = "vendor.partbook_deactivated"
-			ev.Changes = []domain.AuditChange{{Field: "active", From: true, To: false}}
-			if gone {
-				ev.Comment = "The partbook company no longer exists."
-			} else {
-				ev.Comment = "The partbook company is no longer a supplier."
-			}
-		} else {
-			next := &domain.Vendor{ID: id, PartbookCompanyID: old.PartbookCompanyID}
-			in := VendorInput{Name: partbookName(c.Name), Aliases: old.Aliases, DefaultCurrency: old.DefaultCurrency,
-				Website: partbookWebsite(c.Website), Notes: old.Notes, Active: old.Active}
-			if err := s.normalise(in, next); err != nil {
-				return Rule("partbook_invalid_company", "partbook's name or website is not usable: %v", err)
-			}
-			if next.Name == old.Name && next.Website == old.Website {
-				return nil
-			}
+		next := &domain.Vendor{ID: id, PartbookCompanyID: old.PartbookCompanyID}
+		in := VendorInput{Name: partbookName(c.Name), Aliases: old.Aliases, DefaultCurrency: old.DefaultCurrency,
+			Website: partbookWebsite(c.Website), Notes: old.Notes, Active: old.Active}
+		if err := s.normalise(in, next); err != nil {
+			return Rule("partbook_invalid_company", "partbook's name or website is not usable: %v", err)
+		}
+		reactivate := !old.Active && old.PartbookDeactivated
+		changed := next.Name != old.Name || next.Website != old.Website
+		if !changed && !reactivate {
+			return nil
+		}
+		set := bson.D{}
+		var unset []string
+		var events []domain.AuditEvent
+		if changed {
 			if err := s.checkKeys(ctx, next); err != nil {
 				return err
 			}
-			set = bson.D{{Key: "name", Value: next.Name}, {Key: "website", Value: next.Website},
-				{Key: "aliases", Value: next.Aliases}, {Key: "nameKey", Value: next.NameKey}, {Key: "aliasKeys", Value: next.AliasKeys}}
-			ev.Action = "vendor.partbook_synced"
+			set = append(set, bson.E{Key: "name", Value: next.Name}, bson.E{Key: "website", Value: next.Website},
+				bson.E{Key: "aliases", Value: next.Aliases}, bson.E{Key: "nameKey", Value: next.NameKey}, bson.E{Key: "aliasKeys", Value: next.AliasKeys})
+			ev := domain.AuditEvent{Actor: SyncActor, ObjectType: "vendor", ObjectID: id.Hex(), Action: "vendor.partbook_synced"}
 			if next.Name != old.Name {
 				ev.Changes = append(ev.Changes, domain.AuditChange{Field: "name", From: old.Name, To: next.Name})
 			}
 			if next.Website != old.Website {
 				ev.Changes = append(ev.Changes, domain.AuditChange{Field: "website", From: old.Website, To: next.Website})
 			}
+			events = append(events, ev)
 		}
-		if _, err := s.st.UpdateVendor(ctx, id, old.Version, set); err != nil {
+		if reactivate {
+			set = append(set, bson.E{Key: "active", Value: true})
+			unset = append(unset, "partbookDeactivated")
+			events = append(events, domain.AuditEvent{Actor: SyncActor, ObjectType: "vendor", ObjectID: id.Hex(),
+				Action: "vendor.partbook_reactivated", Changes: []domain.AuditChange{{Field: "active", From: false, To: true}},
+				Comment: "The partbook company is a supplier again."})
+		}
+		if _, err := s.st.UpdateVendor(ctx, id, old.Version, set, unset...); err != nil {
+			return mapVendorErr(err)
+		}
+		for _, ev := range events {
+			if err := s.audit.Record(ctx, ev); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// deactivateOne deactivates the vendor linked to a company partbook no longer
+// lists as a supplier and marks it as deactivated by the sync. An inactive
+// vendor is left as it is (its marker too).
+func (s *Vendors) deactivateOne(ctx context.Context, id bson.ObjectID, companyID string, gone bool) error {
+	return s.st.WithTx(ctx, func(ctx context.Context) error {
+		old, err := s.st.GetVendor(ctx, id)
+		if err != nil {
+			return mapStore(err)
+		}
+		if !ptrIs(old.PartbookCompanyID, companyID) {
+			return ErrVersionConflict
+		}
+		if !old.Active {
+			return nil
+		}
+		ev := domain.AuditEvent{Actor: SyncActor, ObjectType: "vendor", ObjectID: id.Hex(), Action: "vendor.partbook_deactivated",
+			Changes: []domain.AuditChange{{Field: "active", From: true, To: false}}, Comment: "The partbook company is no longer a supplier."}
+		if gone {
+			ev.Comment = "The partbook company no longer exists."
+		}
+		if _, err := s.st.UpdateVendor(ctx, id, old.Version, bson.D{{Key: "active", Value: false}, {Key: "partbookDeactivated", Value: true}}); err != nil {
 			return mapVendorErr(err)
 		}
 		return s.audit.Record(ctx, ev)
