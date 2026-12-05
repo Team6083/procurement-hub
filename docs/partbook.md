@@ -42,9 +42,15 @@ After a successful import or link the row changes to *Linked*. An error from the
 The background job `vendors.sync_partbook` runs at startup and then every `PARTBOOK_SYNC_INTERVAL` (default 6 hours, `0` turns the periodic run off). It mirrors partbook's supplier companies. It first lists all of them; if partbook fails at any point the run is aborted (and retried by the job runner with backoff), so a partial list is never read as "missing". Then:
 
 - **A supplier company without a vendor** gets a new active vendor (name and website from partbook, the base currency as default currency, the same defaults as the import).
-- **A new company whose name equals any vendor's name or alias is skipped**: no vendor is created and nothing is linked automatically. It is written to the server log only. Local vendors stay as they are; link one by hand with `PUT /api/v1/vendors/{id}` and `partbookCompanyId`. `GET /api/v1/partbook/suppliers` shows such a clash in `nameConflict`, so a purchaser can find the vendor to link.
+- **A new company whose name equals any vendor's name or alias is skipped**: no vendor is created and nothing is linked automatically. It is logged and listed for purchasers (see below). Local vendors stay as they are; link one by hand with `PUT /api/v1/vendors/{id}` and `partbookCompanyId`. `GET /api/v1/partbook/suppliers` shows such a clash in `nameConflict`.
 - **A linked vendor whose company is listed** gets the company's name and website. A name that clashes with another vendor is skipped and logged. When the vendor is inactive because an earlier sync deactivated it, it is reactivated. A vendor a purchaser deactivated is never reactivated; changing `active` by hand clears the sync's mark.
 - **A linked vendor whose company is not listed** is checked with partbook: if the company was deleted or is no longer a supplier, the vendor is set to `active = false` and marked as deactivated by the sync (the link stays). If partbook says it is still a supplier, the vendor is left alone.
+
+### Skipped companies
+
+`GET /api/v1/partbook/name-conflicts` (purchasers and system admins; errors as for `/partbook/suppliers`) lists the supplier companies the sync skipped: those that are not linked and whose name equals a local vendor's name or alias, using the same check as the sync. It reads all of partbook's suppliers, is not paged (`{items}`) and is sorted by name. Each item has the company's `id`, `name` and `website` and the clashing vendor's `vendorId` and `vendorName`.
+
+The vendors page shows them in a section above the list (purchasers and system admins, integration on; hidden when there are none) with a **Link to** button per company that links it to the clashing vendor. A failure of this query shows an error in the section only; the vendor list is not affected.
 
 Each change is an audit event by the actor `system:partbook`: `vendor.partbook_created`, `vendor.partbook_synced`, `vendor.partbook_deactivated`, `vendor.partbook_reactivated`.
 

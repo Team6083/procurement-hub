@@ -12,6 +12,7 @@ import { ListSkeleton } from '../components/PageStates';
 import { SectionActions } from '../components/SectionLayout';
 import { safeHttpUrl } from '../features/batches/itemForm';
 import { AliasList } from '../features/vendors/AliasList';
+import { NameConflictsSection } from '../features/vendors/NameConflictsSection';
 import { PartbookImportModal } from '../features/vendors/PartbookImportModal';
 import { VendorModal } from '../features/vendors/VendorModal';
 import { StatusBadge } from '../components/StatusBadge';
@@ -67,6 +68,7 @@ export function VendorsPage() {
         </SectionActions>
       )}
       {sync.error && <ErrorAlert error={sync.error} />}
+      {canEdit && partbookEnabled && <NameConflictsSection />}
       <Switch.Root size="sm" checked={inactive} onCheckedChange={(e) => setInactive(e.checked)}>
         <Switch.HiddenInput />
         <Switch.Control />

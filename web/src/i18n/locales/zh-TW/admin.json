@@ -60,6 +60,8 @@
     "unlinkBody": "廠商會保留目前的名稱與網站，成為一般的本地廠商，之後可自行編輯。",
     "unlinkSync": "只要這個名稱仍在使用，下次 partbook 同步就不會建立重複的廠商；若之後改了廠商名稱，同步會為該公司建立新廠商。",
     "unlinkedToast": "已取消連結 partbook。",
+    "conflictsTitle": "未匯入的 partbook 公司",
+    "conflictsBody": "有 {{count}} 間 partbook 公司與本地廠商同名，因此未匯入。將公司連結到該廠商即可使用。",
     "linkedToast": "已連結廠商。",
     "empty": "還沒有廠商"
   },

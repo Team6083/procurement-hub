@@ -3,31 +3,23 @@ import { EmptyState, toaster } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuStore } from 'react-icons/lu';
-import { useImportFromPartbook, usePartbookSuppliers, usePutVendor, useVendors } from '../../api/vendors';
+import { useImportFromPartbook, usePartbookSuppliers, useVendors } from '../../api/vendors';
 import type { PartbookSupplier, Vendor } from '../../api/types';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { ListSkeleton } from '../../components/PageStates';
 import { StatusBadge } from '../../components/StatusBadge';
 import { AppDialog, DialogFooter } from '../../components/ui/dialog';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useLinkCompany } from './useLinkCompany';
 
 /** One company: linked (badge), a name clash (link to that vendor) or importable. Each row owns its mutations. */
 function SupplierRow({ company, vendors }: { company: PartbookSupplier; vendors: Vendor[] | undefined }) {
   const { t } = useTranslation('admin');
   const importer = useImportFromPartbook();
-  const put = usePutVendor();
+  const linker = useLinkCompany(company.id);
   const conflict = company.nameConflict;
   const target = conflict ? vendors?.find((v) => v.id === conflict.vendorId) : undefined;
-  const error = importer.error ?? put.error;
-
-  const link = (vendor: Vendor) =>
-    put.mutate({
-      vendor,
-      body: {
-        name: vendor.name, aliases: vendor.aliases, defaultCurrency: vendor.defaultCurrency, website: vendor.website,
-        notes: vendor.notes, active: vendor.active, partbookCompanyId: company.id,
-      },
-    }, { onSuccess: () => toaster.success({ title: t('vendors.linkedToast') }) });
+  const error = importer.error ?? linker.error;
 
   return (
     <Stack gap="2" borderWidth="1px" rounded="l2" p="3">
@@ -40,7 +32,7 @@ function SupplierRow({ company, vendors }: { company: PartbookSupplier; vendors:
         {company.vendorId ? (
           <StatusBadge tone="done">{t('vendors.linked')}</StatusBadge>
         ) : conflict ? (
-          <Button size="sm" variant="outline" disabled={!target} loading={put.isPending} onClick={() => target && link(target)}>
+          <Button size="sm" variant="outline" disabled={!target} loading={linker.isPending} onClick={() => target && linker.link(target)}>
             {t('vendors.linkTo', { name: conflict.vendorName })}
           </Button>
         ) : (

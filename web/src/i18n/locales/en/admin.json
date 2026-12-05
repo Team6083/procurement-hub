@@ -60,6 +60,8 @@
     "unlinkBody": "The vendor keeps its current name and website and becomes a normal local vendor that you can edit.",
     "unlinkSync": "While this name is in use, the next partbook sync does not create a duplicate. If you rename the vendor later, the sync creates a new vendor for that company.",
     "unlinkedToast": "Vendor unlinked from partbook.",
+    "conflictsTitle": "Partbook companies not imported",
+    "conflictsBody": "{{count}} partbook companies share a name with a local vendor and were not imported. Link one to that vendor to use it.",
     "linkedToast": "Vendor linked.",
     "empty": "No vendors yet"
   },
