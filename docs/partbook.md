@@ -25,17 +25,11 @@ Only purchasers and system admins can use these endpoints. The company must exis
 | `422 partbook_invalid_company` | partbook's name or website cannot be used for a vendor |
 | `503 upstream_unavailable`, `504 upstream_timeout` | partbook failed or did not answer in `PARTBOOK_TIMEOUT` |
 
-### Import dialog
+### In the web app
 
-Purchasers and system admins can do the same in the web app: the **Import from partbook** button on the vendors page (shown next to **Add vendor** when the integration is on) opens a dialog that lists partbook's supplier companies. Typing in the search box filters them by name, and **Load more** shows the next page. Each row shows the company's name and website and depends on its state:
-
-- **Linked**: a vendor is already linked to the company. The row shows a *Linked* badge and has no action.
-- **Name clash**: the company is not linked, but a local vendor has the same name or alias. The row says that a vendor with that name already exists and offers **Link to** that vendor, which links it with `PUT /api/v1/vendors/{id}` (the vendor's current fields plus `partbookCompanyId`). Nothing is created.
-- **Otherwise**: **Import** creates a vendor with `POST /api/v1/vendors/import-from-partbook`.
+The web app has no import dialog: the sync creates a vendor for every new supplier company, and the only manual step is linking a company the sync skipped for a name clash (see [Skipped companies](#skipped-companies)). `GET /partbook/suppliers` and `POST /vendors/import-from-partbook` remain API-only.
 
 The vendors list shows a *Linked to partbook* badge next to the status of every linked vendor. The vendor edit dialog shows *Linked to partbook* or *Not linked to partbook* at the top. A linked vendor's name and website are read-only there. **Unlink from partbook** asks for confirmation and then sends `PUT /api/v1/vendors/{id}` with the vendor's fields and no link: the vendor keeps its current name and website and becomes a normal local vendor. The next sync does not create a duplicate while that name (or an alias) is in use; if the vendor is renamed later, the sync creates a new vendor for the company.
-
-After a successful import or link the row changes to *Linked*. An error from the server (for example `partbook_company_linked` or `vendor_name_taken`) is shown in the row.
 
 ## Sync
 
@@ -50,8 +44,8 @@ The background job `vendors.sync_partbook` runs at startup and then every `PARTB
 
 `GET /api/v1/partbook/name-conflicts` (purchasers and system admins; errors as for `/partbook/suppliers`) lists the supplier companies the sync skipped: those that are not linked and whose name equals a local vendor's name or alias, using the same check as the sync. It reads all of partbook's suppliers, is not paged (`{items}`) and is sorted by name. Each item has the company's `id`, `name` and `website` and the clashing vendor's `vendorId` and `vendorName`.
 
-The vendors page shows them in a section above the list (purchasers and system admins, integration on; hidden when there are none) with a **Link to** button per company that links it to the clashing vendor. A failure of this query shows an error in the section only; the vendor list is not affected.
+The vendors page shows a one-line warning above the list when there are any (purchasers and system admins, integration on; hidden when there are none), saying how many companies were not imported. Its **Review** button opens a dialog with one row per company: its name and website, the vendor that has the name, and a **Link to** button that links the company to that vendor with `PUT /api/v1/vendors/{id}` (the vendor's current fields plus `partbookCompanyId`). A linked company drops out of the list, and the dialog closes after the last one. An error from the server (for example `partbook_company_linked`) is shown in the row. A failure of the conflicts query shows an error above the list; the vendor list is not affected.
 
 Each change is an audit event by the actor `system:partbook`: `vendor.partbook_created`, `vendor.partbook_synced`, `vendor.partbook_deactivated`, `vendor.partbook_reactivated`.
 
-To run the sync now, use the **Sync with partbook** button on the vendors page (shown to purchasers and system admins when the integration is on) or `POST /api/v1/vendors/sync-partbook`, which schedules the job to run immediately and answers `202`. The job runs in the background, so the list can take a moment to show the changes.
+To run the sync now, use the **Sync with partbook** button on the vendors page (shown to purchasers and system admins when the integration is on) or `POST /api/v1/vendors/sync-partbook`, which schedules the job to run immediately and answers `202`. The page confirms with a toast, or shows a toast with the error when the job cannot be scheduled. The job runs in the background, so the list can take a moment to show the changes.

@@ -28,7 +28,6 @@ export const keys = {
   problems: (status: string) => ['problems', status] as const,
   vendors: (includeInactive: boolean) => ['vendors', includeInactive] as const,
   partbookNameConflicts: ['partbook', 'name-conflicts'] as const,
-  partbookSuppliers: (q: string) => ['partbook', 'suppliers', q] as const,
   rates: ['reference-rates'] as const,
   roleMappings: ['role-mappings'] as const,
 };

@@ -34,9 +34,15 @@ test('a purchaser imports a partbook supplier as a vendor', async ({ browser, pl
   await context.close();
 });
 
-test('a purchaser imports a partbook supplier from the vendors page', async ({ browser, playwright }) => {
+// A company whose name a local vendor already has is skipped by the sync and listed as a name clash; the vendors page
+// shows a notice for it, and the review dialog links the company to that vendor.
+test('a purchaser links a name-clash partbook supplier from the vendors page', async ({ browser, playwright }) => {
   const request = await playwright.request.newContext();
-  const name = `Partbook UI Supplier ${runId()}`;
+  const name = `Partbook Clash ${runId()}`;
+  const { context, page, token } = await openWithToken(browser, 'pat');
+  const api = apiAs(request, token);
+  const vendor = (await api('POST', '/vendors', { name, aliases: [], defaultCurrency: 'USD' })).body as { id: string };
+
   const tokenRes = await request.post(`${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token`, {
     form: { grant_type: 'client_credentials', client_id: 'partbook-e2e-seed', client_secret: 'e2e-only-seed-secret' },
   });
@@ -47,13 +53,13 @@ test('a purchaser imports a partbook supplier from the vendors page', async ({ b
     headers: { Authorization: `Bearer ${seedToken}` },
   });
   expect(created.ok(), await created.text()).toBe(true);
+  const companyId = ((await created.json()) as { id: string }).id;
 
-  const { context, page } = await openWithToken(browser, 'pat');
   await page.goto('/purchasing/vendors');
-  await page.getByRole('button', { name: 'Import from partbook', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Search supplier companies', exact: true }).fill(name);
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText('Linked', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: `Link to ${name}`, exact: true }).click();
+  await expect(page.getByText('Vendor linked.', { exact: true })).toBeVisible();
+  const vendors = (await api('GET', '/vendors')).body.items as { id: string; partbookCompanyId: string | null }[];
+  expect(vendors.find((v) => v.id === vendor.id)?.partbookCompanyId).toBe(companyId);
   await context.close();
 });

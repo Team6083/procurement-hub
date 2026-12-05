@@ -47,7 +47,6 @@ export type Fulfillment = components['schemas']['Fulfillment'];
 export type VendorTask = components['schemas']['VendorTask'];
 export type Vendor = components['schemas']['Vendor'];
 export type PartbookNameConflictItem = components['schemas']['PartbookNameConflictItem'];
-export type PartbookSupplier = components['schemas']['PartbookSupplier'];
 
 export type ItemWithLines = components['schemas']['ItemWithLines'];
 export type LinkedLine = components['schemas']['LinkedLine'];
