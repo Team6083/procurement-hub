@@ -30,6 +30,7 @@
     "edit": "編輯廠商",
     "name": "名稱",
     "aliases": "別名",
+    "aliasesMore": "另 {{count}} 個",
     "aliasesHelp": "一行一個。名稱與別名在所有廠商之間不可重複。",
     "currency": "預設幣別",
     "website": "網站",

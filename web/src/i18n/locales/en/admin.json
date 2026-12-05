@@ -30,6 +30,7 @@
     "edit": "Edit vendor",
     "name": "Name",
     "aliases": "Aliases",
+    "aliasesMore": "+{{count}} more",
     "aliasesHelp": "One per line. Names and aliases must be unique across vendors.",
     "currency": "Default currency",
     "website": "Website",
