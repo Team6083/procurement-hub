@@ -131,7 +131,9 @@ func (s *Vendors) ListPartbookNameConflicts(ctx context.Context, actor authz.Act
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(out, func(a, b PartbookSupplier) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	slices.SortFunc(out, func(a, b PartbookSupplier) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return out, nil
 }
 

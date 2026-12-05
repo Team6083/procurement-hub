@@ -152,7 +152,7 @@ export interface paths {
          * List the supplier companies the partbook sync skipped because a local vendor uses their name (purchasers and system admins)
          * @description Pages through all of partbook's supplier companies and returns the ones that are not linked to a vendor and whose
          *     name equals a local vendor's name or alias (the same check as `nameConflict` of `GET /partbook/suppliers` and as
-         *     `vendor_name_taken`), sorted by name. `vendorId` and `vendorName` are the clashing local vendor; a purchaser links
+         *     `vendor_name_taken`), sorted by name (case-insensitive). `vendorId` and `vendorName` are the clashing local vendor; a purchaser links
          *     the company to it by hand (`PUT /vendors/{id}` with `partbookCompanyId`). Not paged: the list is bounded by the
          *     vendors that exist. Codes: `partbook_disabled` (503, `PARTBOOK_URL` unset), `upstream_unavailable` (503),
          *     `upstream_timeout` (504). Upstream error details are never returned.
