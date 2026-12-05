@@ -159,7 +159,7 @@ The backend is configured only through environment variables. [`docs/configurati
 
 Product lookup is off by default (`LOOKUP_PROVIDER=none`). To fill an item's name, vendor, SKU, price and URL from a SKU or product URL, set `LOOKUP_PROVIDER=partfinder` and `PARTFINDER_URL` (the root URL of a part-finder server the backend can reach); `PARTFINDER_PRICE_CURRENCY` (default `USD`) and `LOOKUP_TIMEOUT` (default `10s`) are optional. See [`docs/product-lookup.md`](docs/product-lookup.md).
 
-partbook integration is off by default. Set `PARTBOOK_URL` and a service account (`PARTBOOK_CLIENT_ID`, `PARTBOOK_CLIENT_SECRET`) to link vendors to supplier companies in a partbook service and keep their name and website in sync. See [`docs/partbook.md`](docs/partbook.md).
+partbook integration is off by default. Set `PARTBOOK_URL` and a service account (`PARTBOOK_CLIENT_ID`, `PARTBOOK_CLIENT_SECRET`) to mirror the supplier companies of a partbook service as vendors: new suppliers become vendors automatically, and linked vendors keep their name and website in sync (a vendor that already exists locally under the same name is linked by hand). See [`docs/partbook.md`](docs/partbook.md).
 
 Role-mapping rules map token claim values to team roles. Example `ROLE_MAPPINGS_FILE`:
 
