@@ -78,6 +78,11 @@ describe('api client', () => {
     expect((fetchImpl.mock.calls[0]![1].headers as Record<string, string>)['If-Match']).toBe('"2"');
   });
 
+  it('treats 202 Accepted without a body as no content', async () => {
+    const { client } = setup([new Response(null, { status: 202 })]);
+    expect(await client.post('/x')).toBeUndefined();
+  });
+
   it('reports 403 missing_role (and only that 403) as denied access', async () => {
     const { client, onMissingRole } = setup([
       json(403, { error: { code: 'forbidden', message: 'no' } }),
