@@ -98,6 +98,12 @@ describe('api client', () => {
     expect(fetchImpl.mock.calls[0]![0]).toBe('https://api.example.org/api/v1/vendors?includeInactive=true');
   });
 
+  it('sends Accept: application/json from generated requests', async () => {
+    const { fetchImpl } = setup([json(200, { items: [] })]);
+    await listVendors();
+    expect(fetchImpl.mock.calls[0]![1].headers).toMatchObject({ Accept: 'application/json' });
+  });
+
   it('reports 403 missing_role (and only that 403) as denied access', async () => {
     const { client, onMissingRole } = setup([
       json(403, { error: { code: 'forbidden', message: 'no' } }),

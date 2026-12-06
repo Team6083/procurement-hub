@@ -13,9 +13,12 @@ import { ifMatch } from './versioned';
 
 export type VendorBody = VendorRequest;
 
+/** `select` for list queries: a stable function, so the query does not re-run it on every render. */
+const items = <T,>(page: { items: T[] }) => page.items;
+
 /** GET /vendors; the list is open to every signed-in user. */
 export function useVendors(includeInactive = false) {
-  return useListVendors({ includeInactive: includeInactive || undefined }, { query: { select: (page) => page.items } });
+  return useListVendors({ includeInactive: includeInactive || undefined }, { query: { select: items } });
 }
 
 export function useCreateVendor() {
@@ -32,7 +35,7 @@ export function usePutVendor() {
 
 /** GET /reference-rates: the global rates to the base currency, readable by everyone. */
 export function useReferenceRates() {
-  return useListReferenceRates({ query: { select: (page) => page.items } });
+  return useListReferenceRates({ query: { select: items } });
 }
 
 /** PUT /reference-rates/{currency}: creates without If-Match, replaces with the rate's version. */

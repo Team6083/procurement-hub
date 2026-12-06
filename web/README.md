@@ -113,7 +113,7 @@ await replaceVendor(id, body, { 'If-Match': '"3"' });               // PUT /vend
 
 Paths, parameters, headers, bodies and responses come from the contract, so a call that does not match it does not compile. `If-Match` is a typed header wherever the contract declares it; build it with `ifMatch(version)` from `versioned.ts`. Models are in `generated/model` (`schema.d.ts`, from openapi-typescript, is still generated and used by `types.ts`).
 
-Every generated request goes through `src/api/mutator.ts` to the app's API client (`client.ts`): one fetch wrapper that adds the token, renews on `401`, reports `403 missing_role` and throws `ApiError` for every non-2xx answer. `createApiClient` registers the client it builds as the one the generated code uses.
+Every generated request goes through `src/api/mutator.ts` to the app's API client (`client.ts`): one fetch wrapper that adds the token, renews on `401`, reports `403 missing_role` and throws `ApiError` for every non-2xx answer; hook errors are typed as `ApiError` (`ErrorType` in `mutator.ts`). `createApiClient` registers the client it builds as the one the generated code uses.
 
 - Every successful write refetches all queries (`queryClient.ts`), so no query key is invalidated by hand.
 - Writes run through `useGuardedMutation` (and `useVersionedMutation` for records written as a whole) with a generated function as the `mutationFn`.
