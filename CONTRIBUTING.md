@@ -36,8 +36,7 @@ Use the golangci-lint version pinned in `ci.yml` (`GOLANGCI_LINT_VERSION`), for 
 ### Web (`web/`)
 
 ```sh
-npm ci
-npm run gen:api && git diff --exit-code src/api   # generated API types must be committed
+npm ci                 # also generates the API client (postinstall: npm run gen:api)
 npm run typecheck
 npm run lint
 npm test
@@ -73,7 +72,7 @@ CI also builds the image from [`server/Dockerfile`](server/Dockerfile) without p
 1. **Change the contract first.** Every new or changed endpoint, parameter, request or response field, status code and error code goes into `openapi.yaml` in the same pull request.
 2. **Route coverage.** A test fails if a registered route is missing from `openapi.yaml` or an operation in `openapi.yaml` has no route.
 3. **HTTP-level tests.** Add tests in `server/internal/app/http_*_test.go`. They go through the real router and middleware with JWTs signed by the test JWKS, and validate every request and response against `openapi.yaml` with kin-openapi. With `HTTP_COVERAGE_STRICT=1` an operation that no HTTP test exercises fails the run. Service-level tests alone do not cover an endpoint. A test that deliberately sends an invalid request sets `skipRequestValidation`.
-4. **Regenerate frontend types.** Run `npm run gen:api` in `web/` and commit `web/src/api`.
+4. **Regenerate the frontend client.** Run `npm run gen:api` in `web/` and update the web code to the new client. The generated files (`web/src/api/schema.d.ts`, `web/src/api/generated/`) are not committed; `npm ci`, `npm run dev` and `npm run build` generate them.
 5. **OpenAPI 3.1 nullability.** Write nullable fields as `type: [string, "null"]` or with `oneOf: [..., {type: "null"}]`; an empty schema `{}` is not treated as nullable.
 6. **Error codes** are lowercase `snake_case` and listed in the `ErrorCode` enum; add frontend translations for new codes in both `en` and `zh-TW`.
 
@@ -125,6 +124,7 @@ In addition to the [API contract rules](#api-contract-rules):
 
 ### Web UI
 
+- New API calls use the generated client (`web/src/api/generated`, see [`web/README.md`](web/README.md#api-client)), not the untyped `api.get/post/...` helpers.
 - Every text goes through an i18n key in both `en` and `zh-TW`; no hard-coded strings.
 - User content is shown as plain text; never use `dangerouslySetInnerHTML`.
 - The whole app uses one page width; do not change the width for one page or section.

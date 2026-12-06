@@ -19,6 +19,11 @@ export function ifMatchHeader(version: number | undefined): Record<string, strin
   return { 'If-Match': `"${version}"` };
 }
 
+/** The `If-Match` header parameter of a typed request (`params.header`), for operations that declare it. */
+export function ifMatch(version: number): { 'If-Match': string } {
+  return { 'If-Match': `"${version}"` };
+}
+
 export function isVersionConflict(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 412 || (err.status === 409 && err.code === 'version_conflict'));
 }

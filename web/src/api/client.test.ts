@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from './client';
+import { listVendors, replaceVendor } from './generated/endpoints';
 import { ApiError } from '@team6083/ui';
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -76,6 +77,25 @@ describe('api client', () => {
     const r = await client.delete('/x', { headers: { 'If-Match': '"2"' } });
     expect(r).toBeUndefined();
     expect((fetchImpl.mock.calls[0]![1].headers as Record<string, string>)['If-Match']).toBe('"2"');
+  });
+
+  it('sends generated requests through the same auth path, resending the body after renewal', async () => {
+    const vendor = { id: 'v1', version: 3 };
+    const { fetchImpl, renew } = setup([json(401, { error: { code: 'unauthenticated', message: 'x' } }), json(200, vendor)]);
+    const body = { name: 'Acme', aliases: [], defaultCurrency: 'USD', website: '', notes: '', active: true };
+    await expect(replaceVendor('v1', body, { 'If-Match': '"2"' })).resolves.toEqual(vendor);
+    expect(renew).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[1]!;
+    expect(url).toBe('https://api.example.org/api/v1/vendors/v1');
+    expect(init.method).toBe('PUT');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer new-token', 'If-Match': '"2"' });
+    expect(JSON.parse(init.body)).toEqual(body);
+  });
+
+  it('throws ApiError from generated requests, with the query string kept', async () => {
+    const { fetchImpl } = setup([json(409, { error: { code: 'version_conflict', message: 'm' } })]);
+    await expect(listVendors({ includeInactive: true })).rejects.toMatchObject({ status: 409, code: 'version_conflict' });
+    expect(fetchImpl.mock.calls[0]![0]).toBe('https://api.example.org/api/v1/vendors?includeInactive=true');
   });
 
   it('reports 403 missing_role (and only that 403) as denied access', async () => {
