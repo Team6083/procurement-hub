@@ -37,7 +37,7 @@ npm run preview           # serve dist/ locally
 npm run typecheck
 npm run lint              # ESLint + typescript-eslint + react-hooks
 npm test                  # Vitest
-npm run gen:api           # regenerate src/api/schema.d.ts from ../api/openapi.yaml
+npm run gen:api           # regenerate src/api/schema.d.ts and src/api/generated from ../api/openapi.yaml (also runs on npm install, dev and build)
 npm run e2e:ci            # end-to-end tests: start the environment, run Playwright, tear it down
 ```
 
@@ -101,6 +101,25 @@ Other static hosts: run `npm run build`, put your `config.json` in `dist/`, serv
 - The API client sends `Authorization: Bearer <access token>`. On `401` it renews once and retries once; if that still fails it starts a new sign-in. A second such failure within a minute shows a "session not accepted" page instead of redirecting again, so a misconfigured API cannot cause a redirect loop.
 - Sign-out calls `signoutRedirect` with `post_logout_redirect_uri` set to the app root.
 - When any API call answers `403 missing_role` (in practice `GET /me` right after sign-in), the whole app is replaced by a "no access" page with only a sign-out button (`src/auth/AccessGate.tsx`).
+
+## API client
+
+`npm run gen:api` generates the client from `api/openapi.yaml` with [Orval](https://orval.dev) (`orval.config.mjs`) into `src/api/generated/`, one function and one React Query hook per `operationId`. The generated files are not committed: `npm install`/`npm ci`, `npm run dev` and `npm run build` regenerate them, and after changing the contract run `npm run gen:api` yourself for the typecheck, tests and editor.
+
+```ts
+import { replaceVendor, useListVendors } from './generated/endpoints';
+
+const vendors = useListVendors({ includeInactive: true });          // GET /vendors
+await replaceVendor(id, body, { 'If-Match': '"3"' });               // PUT /vendors/{id}
+```
+
+Paths, parameters, headers, bodies and responses come from the contract, so a call that does not match it does not compile. `If-Match` is a typed header wherever the contract declares it; build it with `ifMatch(version)` from `versioned.ts`. Models are in `generated/model` (`schema.d.ts`, from openapi-typescript, is still generated and used by `types.ts`).
+
+Every generated request goes through `src/api/mutator.ts` to the app's API client (`client.ts`): one fetch wrapper that adds the token, renews on `401`, reports `403 missing_role` and throws `ApiError` for every non-2xx answer; hook errors are typed as `ApiError` (`ErrorType` in `mutator.ts`). `createApiClient` registers the client it builds as the one the generated code uses.
+
+- Every successful write refetches all queries (`queryClient.ts`), so no query key is invalidated by hand.
+- Writes run through `useGuardedMutation` (and `useVersionedMutation` for records written as a whole) with a generated function as the `mutationFn`.
+- The resource files (`vendors.ts`, `batches.ts`, …) keep their hand-written hooks for now. `vendors.ts` calls the generated code inside them; the others still use the untyped `api.get/post/put/patch/delete` helpers.
 
 ## UI
 

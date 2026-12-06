@@ -94,13 +94,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       # Later steps use !cancelled() so one failing check does not hide the others.
-      - name: generated API types are up to date
-        run: |
-          npm run gen:api
-          git diff --exit-code -- src/api || {
-            echo "src/api is stale: run 'npm run gen:api' in web/ and commit the result."
-            exit 1
-          }
       - name: typecheck
         if: ${{ !cancelled() }}
         run: npm run typecheck

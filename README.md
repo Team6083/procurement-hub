@@ -120,8 +120,7 @@ go test -race ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
 cd web
-npm ci
-npm run gen:api && git diff --exit-code src/api   # generated types up to date
+npm ci                 # also generates the API client from api/openapi.yaml
 npm run typecheck && npm run lint && npm test && npm run build
 npm audit --audit-level=high
 ```
@@ -207,7 +206,7 @@ server/                   Go module github.com/team6083/procurement-hub/server
   internal/jobs/          lease-based background jobs
   internal/audit/         audit records
   Dockerfile, .env.example, .golangci.yml
-web/                      React SPA (Vite); src/api holds the generated API types, see web/README.md
+web/                      React SPA (Vite); src/api holds the API client generated from api/openapi.yaml, see web/README.md
 examples/                 docker-compose.yml for a local trial
 docs/                     configuration.md, keycloak.md, partbook.md, product-lookup.md
 .github/                  CI, release and Dependabot configuration
