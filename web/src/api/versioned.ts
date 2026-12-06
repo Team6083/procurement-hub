@@ -15,7 +15,11 @@ import { useGuardedMutation } from './useGuardedMutation';
 
 /** Builds the `If-Match` request header for a resource version. */
 export function ifMatchHeader(version: number | undefined): Record<string, string> {
-  if (version === undefined) return {};
+  return version === undefined ? {} : ifMatch(version);
+}
+
+/** The `If-Match` header parameter of a typed request (`params.header`), for operations that declare it. */
+export function ifMatch(version: number): { 'If-Match': string } {
   return { 'If-Match': `"${version}"` };
 }
 
