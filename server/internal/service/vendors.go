@@ -182,9 +182,7 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 		case company != nil:
 			req.Name, req.Website = partbookName(company.Name), partbookWebsite(company.Website)
 			req.Aliases = company.Aliases
-			if cur := s.partbookCurrency(company); cur != "" {
-				req.DefaultCurrency = cur
-			}
+			req.DefaultCurrency = s.partbookCurrency(company)
 			next.PartbookCompanyID = &company.ID
 		case in.PartbookCompanyID != "":
 			req.Name, req.Website, req.Aliases, req.DefaultCurrency = old.Name, old.Website, old.Aliases, old.DefaultCurrency

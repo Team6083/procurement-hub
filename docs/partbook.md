@@ -6,7 +6,7 @@ The integration is off unless `PARTBOOK_URL` is set; `GET /api/v1/meta` then rep
 
 ## Linking a vendor
 
-A linked vendor stores the company id in `partbookCompanyId` (unique: one vendor per company). While it is linked, its name, aliases, default currency and website come from partbook and are read-only. A partbook company without a default currency, or with one the hub does not support, leaves the vendor's currency as it is (the base currency for a new vendor).
+A linked vendor stores the company id in `partbookCompanyId` (unique: one vendor per company). While it is linked, its name, aliases, default currency and website come from partbook and are read-only. A partbook company without a default currency, or with one the hub does not support, gives the vendor the base currency.
 
 | Action | Endpoint |
 |---|---|

@@ -357,11 +357,7 @@ func (s *Vendors) syncOne(ctx context.Context, id bson.ObjectID, c *partbook.Com
 			return ErrVersionConflict // unlinked or relinked since the list was read
 		}
 		next := &domain.Vendor{ID: id, PartbookCompanyID: old.PartbookCompanyID}
-		cur := s.partbookCurrency(c)
-		if cur == "" {
-			cur = old.DefaultCurrency // partbook has none (or one we do not support)
-		}
-		in := VendorInput{Name: partbookName(c.Name), Aliases: c.Aliases, DefaultCurrency: cur,
+		in := VendorInput{Name: partbookName(c.Name), Aliases: c.Aliases, DefaultCurrency: s.partbookCurrency(c), // "": base currency
 			Website: partbookWebsite(c.Website), Notes: old.Notes, Active: old.Active}
 		if err := s.normalise(in, next); err != nil {
 			return Rule("partbook_invalid_company", "partbook's name or website is not usable: %v", err)
@@ -450,7 +446,7 @@ func (s *Vendors) deactivateOne(ctx context.Context, id bson.ObjectID, companyID
 
 // partbookName trims a company name to what a vendor name may hold.
 // partbookCurrency is the company's default currency when it is one the hub
-// supports, else "" (the caller falls back to the stored or base currency).
+// supports, else "" (normalise then uses the base currency).
 func (s *Vendors) partbookCurrency(c *partbook.Company) string {
 	cur := strings.ToUpper(strings.TrimSpace(c.DefaultCurrency))
 	if cur == s.base || contains(s.supported, cur) {

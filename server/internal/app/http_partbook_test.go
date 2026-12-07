@@ -132,7 +132,7 @@ func TestHTTPPartbookMirror(t *testing.T) {
 	const vendors = "/api/v1/vendors"
 	w.partbook.PageSize = 1 // the sync must follow the cursor
 	w.partbook.Companies = []partbook.Company{
-		{ID: "m1", Name: "Mirror One", Website: "https://one.example.org", IsSupplier: true, Aliases: []string{"M1"}, DefaultCurrency: "USD"},
+		{ID: "m1", Name: "Mirror One", Website: "https://one.example.org", IsSupplier: true, Aliases: []string{"M1"}, DefaultCurrency: "TWD"},
 		{ID: "m2", Name: "lc", IsSupplier: true},
 	}
 	local := w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "Local Co", "aliases": []string{"LC"}}}).expect(201)
@@ -174,7 +174,7 @@ func TestHTTPPartbookMirror(t *testing.T) {
 	if got["m2"] != nil {
 		t.Errorf("m2 must not be created or linked: %v", got["m2"])
 	}
-	if v := got["m1"]; fmt.Sprint(v["aliases"]) != "[M1]" || v["defaultCurrency"] != "USD" {
+	if v := got["m1"]; fmt.Sprint(v["aliases"]) != "[M1]" || v["defaultCurrency"] != "TWD" {
 		t.Errorf("aliases and currency must come from partbook: %v", v)
 	}
 
@@ -183,7 +183,7 @@ func TestHTTPPartbookMirror(t *testing.T) {
 	w.do(t, call{token: buyer, method: "PUT", path: w.path("/vendors/{}", got["m1"]["id"].(string)), ifMatch: `"` + strconv.Itoa(int(got["m1"]["version"].(float64))) + `"`,
 		body: map[string]any{"name": "x", "aliases": []string{"mine"}, "defaultCurrency": "TWD", "active": true, "partbookCompanyId": "m1"}}).expect(200)
 	if v := byCompany()["m1"]; fmt.Sprint(v["aliases"]) != "[M1 One]" || v["defaultCurrency"] != "USD" {
-		t.Errorf("sync must apply aliases and keep the currency when partbook has none: %v", v)
+		t.Errorf("sync must apply aliases and fall back to the base currency when partbook has none: %v", v)
 	}
 
 	// Missing company: deactivated by the sync; back in the list: reactivated.

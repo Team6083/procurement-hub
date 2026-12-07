@@ -287,8 +287,8 @@ paths:
 
         `partbookCompanyId` links the vendor to a partbook company; omitted or null unlinks it (PUT replaces). While
         the vendor is linked, `name`, `aliases`, `defaultCurrency` and `website` are read-only: the request's values are
-        ignored and the stored ones kept. Linking (or changing the link) sets them from partbook (`defaultCurrency` only
-        when partbook has one that the hub supports; otherwise the request's value counts); unlinking takes the request's values.
+        ignored and the stored ones kept. Linking (or changing the link) sets them from partbook (`defaultCurrency` is the
+        base currency when partbook has none or one the hub does not support); unlinking takes the request's values.
         Linking errors: 422 `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`,
         `vendor_name_taken`; 503 `partbook_disabled`, `upstream_unavailable`; 504 `upstream_timeout`. Keeping an
         existing link needs no call to partbook.

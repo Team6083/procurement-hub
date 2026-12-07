@@ -72,15 +72,15 @@ function Inner({ vendor, onClose }: { vendor: Vendor | null; onClose: () => void
                 {linked && <Text fontSize="sm" color="fg.muted">{t('vendors.linkedNote')}</Text>}
               </Stack>
             )}
-            <FormField label={t('vendors.name')} required errorText={fieldError(err.name)}><Input maxLength={200} readOnly={linked} {...form.register('name')} /></FormField>
+            <FormField label={t('vendors.name')} required errorText={fieldError(err.name)}><Input maxLength={200} readOnly={linked} bg={linked ? 'bg.muted' : undefined} {...form.register('name')} /></FormField>
             <FormField label={t('vendors.aliases')} helperText={t('vendors.aliasesHelp')}>
-              <Textarea autoresize rows={2} readOnly={linked} {...form.register('aliases')} />
+              <Textarea autoresize rows={2} readOnly={linked} bg={linked ? 'bg.muted' : undefined} {...form.register('aliases')} />
             </FormField>
             <Controller control={form.control} name="currency" render={({ field }) => (
               <SelectField label={t('vendors.currency')} name={field.name} value={field.value} onChange={field.onChange} onBlur={field.onBlur} disabled={linked} options={currencies.length ? currencies : [base]} />
             )} />
             <FormField label={t('vendors.website')} errorText={fieldError(err.website)}>
-              <Input inputMode="url" readOnly={linked} {...form.register('website')} />
+              <Input inputMode="url" readOnly={linked} bg={linked ? 'bg.muted' : undefined} {...form.register('website')} />
             </FormField>
             <FormField label={t('vendors.notes')}><Textarea autoresize rows={2} {...form.register('notes')} /></FormField>
             {vendor && (
