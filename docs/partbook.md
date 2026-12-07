@@ -1,12 +1,12 @@
 # partbook integration
 
-procurement-hub can link its vendors to supplier companies in a partbook service. partbook owns who a company is (name and website); procurement-hub keeps the vendors and their purchasing fields (aliases, default currency, `active`, notes). Vendors are copied and synced, never read live, so purchasing keeps working when partbook is down.
+procurement-hub can link its vendors to supplier companies in a partbook service. partbook owns who a company is (name, website, aliases and default currency); procurement-hub keeps the vendors and their purchasing fields (`active`, notes). Vendors are copied and synced, never read live, so purchasing keeps working when partbook is down.
 
 The integration is off unless `PARTBOOK_URL` is set; `GET /api/v1/meta` then reports `partbookEnabled: true`. Setup: [`configuration.md`](configuration.md#partbook) (variables) and [`keycloak.md`](keycloak.md#partbook-integration) (the service account).
 
 ## Linking a vendor
 
-A linked vendor stores the company id in `partbookCompanyId` (unique: one vendor per company). While it is linked, its name and website come from partbook and are read-only.
+A linked vendor stores the company id in `partbookCompanyId` (unique: one vendor per company). While it is linked, its name, aliases, default currency and website come from partbook and are read-only. A partbook company without a default currency, or with one the hub does not support, leaves the vendor's currency as it is (the base currency for a new vendor).
 
 | Action | Endpoint |
 |---|---|
@@ -29,15 +29,15 @@ Only purchasers and system admins can use these endpoints. The company must exis
 
 The web app has no import dialog: the sync creates a vendor for every new supplier company, and the only manual step is linking a company the sync skipped for a name clash (see [Skipped companies](#skipped-companies)). `GET /partbook/suppliers` and `POST /vendors/import-from-partbook` remain API-only.
 
-The vendors list shows a *Linked to partbook* badge next to the status of every linked vendor. The vendor edit dialog shows *Linked to partbook* or *Not linked to partbook* at the top. A linked vendor's name and website are read-only there. **Unlink from partbook** asks for confirmation and then sends `PUT /api/v1/vendors/{id}` with the vendor's fields and no link: the vendor keeps its current name and website and becomes a normal local vendor. The next sync does not create a duplicate while that name (or an alias) is in use; if the vendor is renamed later, the sync creates a new vendor for the company.
+The vendors list shows a *Linked to partbook* badge next to the status of every linked vendor. The vendor edit dialog shows *Linked to partbook* or *Not linked to partbook* at the top. A linked vendor's name, aliases, default currency and website are read-only there. **Unlink from partbook** asks for confirmation and then sends `PUT /api/v1/vendors/{id}` with the vendor's fields and no link: the vendor keeps its current name, aliases, default currency and website and becomes a normal local vendor. The next sync does not create a duplicate while that name (or an alias) is in use; if the vendor is renamed later, the sync creates a new vendor for the company.
 
 ## Sync
 
 The background job `vendors.sync_partbook` runs at startup and then every `PARTBOOK_SYNC_INTERVAL` (default 6 hours, `0` turns the periodic run off). It mirrors partbook's supplier companies. It first lists all of them; if partbook fails at any point the run is aborted (and retried by the job runner with backoff), so a partial list is never read as "missing". Then:
 
-- **A supplier company without a vendor** gets a new active vendor (name and website from partbook, the base currency as default currency, the same defaults as the import).
+- **A supplier company without a vendor** gets a new active vendor (name, aliases, website and default currency from partbook, the base currency when partbook has none; the same as the import).
 - **A new company whose name equals any vendor's name or alias is skipped**: no vendor is created and nothing is linked automatically. It is logged and listed for purchasers (see below). Local vendors stay as they are; link one by hand with `PUT /api/v1/vendors/{id}` and `partbookCompanyId`. `GET /api/v1/partbook/suppliers` shows such a clash in `nameConflict`.
-- **A linked vendor whose company is listed** gets the company's name and website. A name that clashes with another vendor is skipped and logged. When the vendor is inactive because an earlier sync deactivated it, it is reactivated. A vendor a purchaser deactivated is never reactivated; changing `active` by hand clears the sync's mark.
+- **A linked vendor whose company is listed** gets the company's name, aliases, default currency and website. A name or alias that clashes with another vendor is skipped and logged. When the vendor is inactive because an earlier sync deactivated it, it is reactivated. A vendor a purchaser deactivated is never reactivated; changing `active` by hand clears the sync's mark.
 - **A linked vendor whose company is not listed** is checked with partbook: if the company was deleted or is no longer a supplier, the vendor is set to `active = false` and marked as deactivated by the sync (the link stays). If partbook says it is still a supplier, the vendor is left alone.
 
 ### Skipped companies

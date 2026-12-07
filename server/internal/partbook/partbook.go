@@ -23,11 +23,13 @@ var (
 
 // Company is the part of a partbook company that procurement-hub uses.
 type Company struct {
-	ID             string
-	Name           string
-	Website        string // empty when partbook has none
-	IsSupplier     bool
-	IsManufacturer bool
+	ID              string
+	Name            string
+	Website         string // empty when partbook has none
+	IsSupplier      bool
+	IsManufacturer  bool
+	Aliases         []string // never nil from the HTTP client
+	DefaultCurrency string   // empty when partbook has none
 }
 
 // CompanyPage is one page of companies. NextCursor is empty on the last page.

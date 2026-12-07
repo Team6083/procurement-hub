@@ -36,10 +36,10 @@ func newServer(t *testing.T, tokens *atomic.Int32) (*httptest.Server, *HTTPClien
 				return
 			}
 			if r.URL.Query().Get("cursor") == "c2" {
-				_, _ = w.Write([]byte(`{"items":[{"id":"2","name":"B","website":null,"isSupplier":true,"isManufacturer":false}],"nextCursor":null}`))
+				_, _ = w.Write([]byte(`{"items":[{"id":"2","name":"B","website":null,"isSupplier":true,"isManufacturer":false,"aliases":[],"defaultCurrency":null}],"nextCursor":null}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"items":[{"id":"1","name":"A","website":"https://a.example.org","isSupplier":true,"isManufacturer":true}],"nextCursor":"c2"}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":"1","name":"A","website":"https://a.example.org","isSupplier":true,"isManufacturer":true,"aliases":["Alpha"],"defaultCurrency":"USD"}],"nextCursor":"c2"}`))
 		case "/api/v1/companies/1":
 			_, _ = w.Write([]byte(`{"id":"1","name":"A","website":"https://a.example.org","isSupplier":true,"isManufacturer":true}`))
 		case "/api/v1/companies/boom":
@@ -60,11 +60,13 @@ func TestHTTPClient(t *testing.T) {
 	ctx := context.Background()
 
 	p, err := c.ListSuppliers(ctx, "", "")
-	if err != nil || len(p.Items) != 1 || p.NextCursor != "c2" || p.Items[0].Website != "https://a.example.org" {
+	if err != nil || len(p.Items) != 1 || p.NextCursor != "c2" || p.Items[0].Website != "https://a.example.org" ||
+		len(p.Items[0].Aliases) != 1 || p.Items[0].Aliases[0] != "Alpha" || p.Items[0].DefaultCurrency != "USD" {
 		t.Fatalf("page 1: %+v %v", p, err)
 	}
 	p, err = c.ListSuppliers(ctx, "", p.NextCursor)
-	if err != nil || len(p.Items) != 1 || p.NextCursor != "" || p.Items[0].Website != "" {
+	if err != nil || len(p.Items) != 1 || p.NextCursor != "" || p.Items[0].Website != "" ||
+		p.Items[0].Aliases == nil || p.Items[0].DefaultCurrency != "" {
 		t.Fatalf("page 2: %+v %v", p, err)
 	}
 	if co, err := c.GetCompany(ctx, "1"); err != nil || co.Name != "A" {

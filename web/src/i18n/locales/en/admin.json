@@ -48,7 +48,7 @@
     "linkTo": "Link to {{name}}",
     "partbookBadge": "Linked to partbook",
     "notLinked": "Not linked to partbook",
-    "linkedNote": "The name and website come from partbook and cannot be edited here.",
+    "linkedNote": "The name, aliases, default currency and website come from partbook and cannot be edited here.",
     "unlink": "Unlink from partbook",
     "unlinkTitle": "Unlink from partbook?",
     "unlinkBody": "The vendor keeps its current name and website and becomes a normal local vendor that you can edit.",

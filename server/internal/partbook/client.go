@@ -27,15 +27,23 @@ type HTTPClient struct {
 
 // companyJSON is the ONLY place that knows partbook's company shape.
 type companyJSON struct {
-	ID             string  `json:"id"`
-	Name           string  `json:"name"`
-	Website        *string `json:"website"`
-	IsSupplier     bool    `json:"isSupplier"`
-	IsManufacturer bool    `json:"isManufacturer"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Website         *string  `json:"website"`
+	IsSupplier      bool     `json:"isSupplier"`
+	IsManufacturer  bool     `json:"isManufacturer"`
+	Aliases         []string `json:"aliases"`
+	DefaultCurrency *string  `json:"defaultCurrency"`
 }
 
 func (c companyJSON) company() Company {
-	out := Company{ID: c.ID, Name: c.Name, IsSupplier: c.IsSupplier, IsManufacturer: c.IsManufacturer}
+	out := Company{ID: c.ID, Name: c.Name, IsSupplier: c.IsSupplier, IsManufacturer: c.IsManufacturer, Aliases: c.Aliases}
+	if out.Aliases == nil {
+		out.Aliases = []string{}
+	}
+	if c.DefaultCurrency != nil {
+		out.DefaultCurrency = *c.DefaultCurrency
+	}
 	if c.Website != nil {
 		out.Website = *c.Website
 	}

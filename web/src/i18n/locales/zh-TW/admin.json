@@ -48,7 +48,7 @@
     "linkTo": "連結到 {{name}}",
     "partbookBadge": "已連結 partbook",
     "notLinked": "未連結 partbook",
-    "linkedNote": "名稱與網站來自 partbook，無法在此編輯。",
+    "linkedNote": "名稱、別名、預設幣別與網站來自 partbook，無法在此編輯。",
     "unlink": "取消連結 partbook",
     "unlinkTitle": "取消連結 partbook？",
     "unlinkBody": "廠商會保留目前的名稱與網站，成為一般的本地廠商，之後可自行編輯。",

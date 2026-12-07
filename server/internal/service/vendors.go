@@ -151,7 +151,7 @@ func (s *Vendors) Create(ctx context.Context, actor authz.Actor, in VendorInput)
 
 // Replace is PUT: every editable field is replaced. While the vendor is
 // linked to a partbook company its name and website are kept as stored (they
-// follow partbook); linking or changing the link takes them from partbook.
+// follow partbook, and so do its aliases and default currency); linking or changing the link takes them from partbook.
 func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, in VendorInput) (*domain.Vendor, error) {
 	if !canWriteVendors(actor) {
 		return nil, ErrForbidden
@@ -181,9 +181,13 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 		switch {
 		case company != nil:
 			req.Name, req.Website = partbookName(company.Name), partbookWebsite(company.Website)
+			req.Aliases = company.Aliases
+			if cur := s.partbookCurrency(company); cur != "" {
+				req.DefaultCurrency = cur
+			}
 			next.PartbookCompanyID = &company.ID
 		case in.PartbookCompanyID != "":
-			req.Name, req.Website = old.Name, old.Website
+			req.Name, req.Website, req.Aliases, req.DefaultCurrency = old.Name, old.Website, old.Aliases, old.DefaultCurrency
 			next.PartbookCompanyID = old.PartbookCompanyID
 		}
 		if err := s.normalise(req, next); err != nil {
@@ -207,9 +211,14 @@ func (s *Vendors) Replace(ctx context.Context, actor authz.Actor, id bson.Object
 		set := bson.D{
 			{Key: "name", Value: next.Name}, {Key: "aliases", Value: next.Aliases}, {Key: "defaultCurrency", Value: next.DefaultCurrency},
 			{Key: "website", Value: next.Website}, {Key: "notes", Value: next.Notes}, {Key: "active", Value: next.Active},
-			{Key: "nameKey", Value: next.NameKey}, {Key: "aliasKeys", Value: next.AliasKeys},
+			{Key: "nameKey", Value: next.NameKey},
 		}
 		var unset []string
+		if len(next.AliasKeys) > 0 {
+			set = append(set, bson.E{Key: "aliasKeys", Value: next.AliasKeys})
+		} else {
+			unset = append(unset, "aliasKeys") // null would collide in the partial unique index
+		}
 		if next.Active != old.Active {
 			unset = append(unset, "partbookDeactivated") // a person decided; the sync must not undo it
 		}

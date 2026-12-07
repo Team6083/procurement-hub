@@ -206,7 +206,10 @@ func (s *Vendors) ImportFromPartbook(ctx context.Context, actor authz.Actor, com
 // transaction. It fails with vendor_name_taken when a vendor uses the name.
 func (s *Vendors) insertFromCompany(ctx context.Context, c *partbook.Company, currency, auditActor, action string) (*domain.Vendor, error) {
 	v := &domain.Vendor{PartbookCompanyID: &c.ID}
-	in := VendorInput{Name: partbookName(c.Name), Website: partbookWebsite(c.Website), DefaultCurrency: currency, Active: true}
+	if currency == "" {
+		currency = s.partbookCurrency(c)
+	}
+	in := VendorInput{Name: partbookName(c.Name), Aliases: c.Aliases, Website: partbookWebsite(c.Website), DefaultCurrency: currency, Active: true}
 	if err := s.normalise(in, v); err != nil {
 		return nil, err
 	}
@@ -354,13 +357,18 @@ func (s *Vendors) syncOne(ctx context.Context, id bson.ObjectID, c *partbook.Com
 			return ErrVersionConflict // unlinked or relinked since the list was read
 		}
 		next := &domain.Vendor{ID: id, PartbookCompanyID: old.PartbookCompanyID}
-		in := VendorInput{Name: partbookName(c.Name), Aliases: old.Aliases, DefaultCurrency: old.DefaultCurrency,
+		cur := s.partbookCurrency(c)
+		if cur == "" {
+			cur = old.DefaultCurrency // partbook has none (or one we do not support)
+		}
+		in := VendorInput{Name: partbookName(c.Name), Aliases: c.Aliases, DefaultCurrency: cur,
 			Website: partbookWebsite(c.Website), Notes: old.Notes, Active: old.Active}
 		if err := s.normalise(in, next); err != nil {
 			return Rule("partbook_invalid_company", "partbook's name or website is not usable: %v", err)
 		}
 		reactivate := !old.Active && old.PartbookDeactivated
-		changed := next.Name != old.Name || next.Website != old.Website
+		changed := next.Name != old.Name || next.Website != old.Website ||
+			!slices.Equal(next.Aliases, old.Aliases) || next.DefaultCurrency != old.DefaultCurrency
 		if !changed && !reactivate {
 			return nil
 		}
@@ -372,13 +380,25 @@ func (s *Vendors) syncOne(ctx context.Context, id bson.ObjectID, c *partbook.Com
 				return err
 			}
 			set = append(set, bson.E{Key: "name", Value: next.Name}, bson.E{Key: "website", Value: next.Website},
-				bson.E{Key: "aliases", Value: next.Aliases}, bson.E{Key: "nameKey", Value: next.NameKey}, bson.E{Key: "aliasKeys", Value: next.AliasKeys})
+				bson.E{Key: "defaultCurrency", Value: next.DefaultCurrency},
+				bson.E{Key: "aliases", Value: next.Aliases}, bson.E{Key: "nameKey", Value: next.NameKey})
+			if len(next.AliasKeys) > 0 {
+				set = append(set, bson.E{Key: "aliasKeys", Value: next.AliasKeys})
+			} else {
+				unset = append(unset, "aliasKeys") // null would collide in the partial unique index
+			}
 			ev := domain.AuditEvent{Actor: SyncActor, ObjectType: "vendor", ObjectID: id.Hex(), Action: "vendor.partbook_synced"}
 			if next.Name != old.Name {
 				ev.Changes = append(ev.Changes, domain.AuditChange{Field: "name", From: old.Name, To: next.Name})
 			}
 			if next.Website != old.Website {
 				ev.Changes = append(ev.Changes, domain.AuditChange{Field: "website", From: old.Website, To: next.Website})
+			}
+			if !slices.Equal(next.Aliases, old.Aliases) {
+				ev.Changes = append(ev.Changes, domain.AuditChange{Field: "aliases", From: old.Aliases, To: next.Aliases})
+			}
+			if next.DefaultCurrency != old.DefaultCurrency {
+				ev.Changes = append(ev.Changes, domain.AuditChange{Field: "defaultCurrency", From: old.DefaultCurrency, To: next.DefaultCurrency})
 			}
 			events = append(events, ev)
 		}
@@ -429,6 +449,16 @@ func (s *Vendors) deactivateOne(ctx context.Context, id bson.ObjectID, companyID
 }
 
 // partbookName trims a company name to what a vendor name may hold.
+// partbookCurrency is the company's default currency when it is one the hub
+// supports, else "" (the caller falls back to the stored or base currency).
+func (s *Vendors) partbookCurrency(c *partbook.Company) string {
+	cur := strings.ToUpper(strings.TrimSpace(c.DefaultCurrency))
+	if cur == s.base || contains(s.supported, cur) {
+		return cur
+	}
+	return ""
+}
+
 func partbookName(n string) string {
 	n = strings.TrimSpace(n)
 	if r := []rune(n); len(r) > 200 {
