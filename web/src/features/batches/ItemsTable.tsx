@@ -75,9 +75,12 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
   );
 }
 
-/** A small line under the item's name: a purpose-like detail, a review comment or a reason. Keeps the writer's line breaks. */
-function NoteLine({ color, children }: { color: string; children: ReactNode }) {
-  return <Text as="span" display="block" textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap">{children}</Text>;
+/**
+ * A small line under the item's name: the purpose, a review comment or a reason. Keeps the writer's line breaks and stops
+ * after two lines; the whole text shows on hover or focus.
+ */
+function NoteLine({ color, text }: { color: string; text: string }) {
+  return <ClampedText text={text} lines={2} textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap" />;
 }
 
 /** The status column sorts in workflow order, not by the translated name: waiting on someone first, then done, then out. */
@@ -126,13 +129,13 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
                 </Box>
               )}
             </Flex>
-            {it.purpose && <ClampedText text={it.purpose} lines={2} display="block" textStyle="xs" fontWeight="normal" color="fg.muted" />}
-            {it.relatedItemId && <NoteLine color="fg.muted">{t('item.relatedTo', { seq: seqById.get(it.relatedItemId) ?? '?' })}</NoteLine>}
-            {it.status === 'returned' && it.review?.comment && <NoteLine color="fg.warning">{t('item.returnedComment', { comment: it.review.comment })}</NoteLine>}
-            {it.resubmitNote && it.status === 'pending' && <NoteLine color="fg.info">{t('item.resubmitNoteLine', { note: it.resubmitNote })}</NoteLine>}
-            {it.status === 'rejected' && it.review?.comment && <NoteLine color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</NoteLine>}
-            {it.external?.reason && <NoteLine color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</NoteLine>}
-            {it.unpurchasable?.reason && <NoteLine color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</NoteLine>}
+            {it.purpose && <NoteLine color="fg.muted" text={it.purpose} />}
+            {it.relatedItemId && <NoteLine color="fg.muted" text={t('item.relatedTo', { seq: seqById.get(it.relatedItemId) ?? '?' })} />}
+            {it.status === 'returned' && it.review?.comment && <NoteLine color="fg.warning" text={t('item.returnedComment', { comment: it.review.comment })} />}
+            {it.resubmitNote && it.status === 'pending' && <NoteLine color="fg.info" text={t('item.resubmitNoteLine', { note: it.resubmitNote })} />}
+            {it.status === 'rejected' && it.review?.comment && <NoteLine color="fg.error" text={t('item.rejectedComment', { comment: it.review.comment })} />}
+            {it.external?.reason && <NoteLine color="fg.muted" text={t('item.externalReason', { reason: it.external.reason })} />}
+            {it.unpurchasable?.reason && <NoteLine color="fg.muted" text={t('item.unpurchasableReason', { reason: it.unpurchasable.reason })} />}
           </Box>
         );
       },
