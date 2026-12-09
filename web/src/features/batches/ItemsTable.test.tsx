@@ -61,6 +61,13 @@ describe('ItemsTable', () => {
     expect(names()).toEqual(['Cable', 'Bolt', 'Arduino']);
   });
 
+  it('sorts by priority', () => {
+    renderUI(<Harness />);
+    fireEvent.click(sortButton('Priority'));
+    // Bolt P2, Cable P3, Arduino P5
+    expect(names()).toEqual(['Bolt', 'Cable', 'Arduino']);
+  });
+
   it('selects rows and all rows, and marks selected rows', async () => {
     const onChange = vi.fn();
     renderUI(<Harness onChange={onChange} />);

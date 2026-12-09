@@ -1,4 +1,4 @@
-import { Box, Flex, Grid, HStack, Link, Text } from '@chakra-ui/react';
+import { Box, Flex, HStack, Link, Text } from '@chakra-ui/react';
 import { DataTable, InfoTip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
 import { ClampedText } from '../../components/ClampedText';
 import { InlineEdit } from '../../components/InlineEdit';
@@ -14,7 +14,7 @@ import { lineTotal } from './estimates';
 import { safeHttpUrl } from './itemForm';
 import { FulfillmentBadge, ItemStatusBadge, ItemStatusIcon } from './StatusBadges';
 
-type SortKey = 'name' | 'requester' | 'subgroup' | 'quantity' | 'lineTotal' | 'vendor' | 'status';
+type SortKey = 'name' | 'priority' | 'requester' | 'subgroup' | 'quantity' | 'lineTotal' | 'vendor' | 'status';
 
 interface Props {
   items: Item[];
@@ -104,46 +104,35 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
       cell: (it) => {
         const url = safeHttpUrl(it.productUrl);
         return (
-          // A grid of the name, the notes marker with the priority, and the lines under the name. In the table the marker and the
-          // priority sit at the right, centred in the cell like the other columns' badges and avatar, so they line up across the
-          // row however many lines the name has. On a phone's card nothing sits beside the name: they follow its first line.
-          <Grid
-            as="span"
-            textAlign="start"
-            columnGap={{ base: '1.5', md: '3' }}
-            alignItems="start"
-            gridTemplateColumns={{ base: 'minmax(0, max-content) auto', md: 'minmax(0, 1fr) auto' }}
-          >
-            <Flex as="span" align="flex-start" gap="1.5" gridColumn="1" gridRow="1" minW="0">
-              {/* One line tall, so the status icon centres on the first line of the name. */}
+          <Box as="span" display="block" textAlign="start" overflowWrap="anywhere">
+            <Flex as="span" align="flex-start" gap="1.5">
+              {/* Markers sit in a box one line tall, so they centre on the first line of the name. */}
               {reviewAsIcon && <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}><ItemStatusIcon status={it.status} /></Box>}
               <ClampedText text={`#${it.seqNo} ${it.name}`} flex="0 1 auto" minW="0">
                 <Text as="span" color="fg.muted" fontWeight="normal" fontVariantNumeric="tabular-nums" me="1.5">#{it.seqNo}</Text>
                 {url ? <Link display="inline" href={url} target="_blank" rel="noopener noreferrer" color="fg" textUnderlineOffset="3px">{it.name}</Link> : it.name}
               </ClampedText>
-            </Flex>
-            <HStack as="span" gap="1.5" gridColumn="2" gridRow={{ base: '1', md: '1 / span 2' }} alignSelf={{ base: 'start', md: 'center' }} h={{ base: '1lh', md: 'auto' }}>
               {/* A marker that this item has notes; the notes show on click or focus. */}
               {it.notes && (
-                <InfoTip buttonProps={{ 'aria-label': `${t('item.notes')}: #${it.seqNo}` }}>
-                  <Text whiteSpace="pre-wrap" overflowWrap="anywhere" maxW="xs">{it.notes}</Text>
-                </InfoTip>
+                <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}>
+                  <InfoTip buttonProps={{ 'aria-label': `${t('item.notes')}: #${it.seqNo}` }}>
+                    <Text whiteSpace="pre-wrap" overflowWrap="anywhere" maxW="xs">{it.notes}</Text>
+                  </InfoTip>
+                </Box>
               )}
-              <PriorityBadge priority={it.priority} label={prio(it.priority)} />
-            </HStack>
-            <Box as="span" display="block" gridColumn={{ base: '1 / -1', md: '1' }} gridRow="2" minW="0" overflowWrap="anywhere">
-              {it.purpose && <ClampedText text={it.purpose} lines={2} display="block" textStyle="xs" fontWeight="normal" color="fg.muted" />}
-              {it.relatedItemId && <NoteLine color="fg.muted">{t('item.relatedTo', { seq: seqById.get(it.relatedItemId) ?? '?' })}</NoteLine>}
-              {it.status === 'returned' && it.review?.comment && <NoteLine color="fg.warning">{t('item.returnedComment', { comment: it.review.comment })}</NoteLine>}
-              {it.resubmitNote && it.status === 'pending' && <NoteLine color="fg.info">{t('item.resubmitNoteLine', { note: it.resubmitNote })}</NoteLine>}
-              {it.status === 'rejected' && it.review?.comment && <NoteLine color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</NoteLine>}
-              {it.external?.reason && <NoteLine color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</NoteLine>}
-              {it.unpurchasable?.reason && <NoteLine color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</NoteLine>}
-            </Box>
-          </Grid>
+            </Flex>
+            {it.purpose && <ClampedText text={it.purpose} lines={2} display="block" textStyle="xs" fontWeight="normal" color="fg.muted" />}
+            {it.relatedItemId && <NoteLine color="fg.muted">{t('item.relatedTo', { seq: seqById.get(it.relatedItemId) ?? '?' })}</NoteLine>}
+            {it.status === 'returned' && it.review?.comment && <NoteLine color="fg.warning">{t('item.returnedComment', { comment: it.review.comment })}</NoteLine>}
+            {it.resubmitNote && it.status === 'pending' && <NoteLine color="fg.info">{t('item.resubmitNoteLine', { note: it.resubmitNote })}</NoteLine>}
+            {it.status === 'rejected' && it.review?.comment && <NoteLine color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</NoteLine>}
+            {it.external?.reason && <NoteLine color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</NoteLine>}
+            {it.unpurchasable?.reason && <NoteLine color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</NoteLine>}
+          </Box>
         );
       },
     }),
+    col('priority', t('item.priority'), (i) => i.priority, { cell: (it) => <PriorityBadge priority={it.priority} label={prio(it.priority)} /> }),
     ...(showRequester ? [col('requester', t('item.requester'), (i) => nameOf(i.requesterId), { cell: (it) => <PersonAvatar name={nameOf(it.requesterId)} /> })] : []),
     col('subgroup', t('item.subgroup'), (i) => subgroupName(i.subgroupId), { cell: (it) => subgroupName(it.subgroupId) || null }),
     col('vendor', t('item.vendor'), (i) => i.vendorName, { priority: 'secondary', cell: (it) => it.vendorName || null }),
