@@ -1,6 +1,7 @@
-import { Box, Flex, Grid, HStack, Input, Link, Text } from '@chakra-ui/react';
+import { Box, Flex, Grid, HStack, Link, Text } from '@chakra-ui/react';
 import { DataTable, InfoTip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
 import { ClampedText } from '../../components/ClampedText';
+import { InlineEdit } from '../../components/InlineEdit';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Item, Team } from '../../api/types';
@@ -38,10 +39,14 @@ interface Props {
   onQuantityChange?: (item: Item, quantity: number) => Promise<unknown>;
 }
 
+/** A valid quantity: a whole number of at least 1. */
+const WHOLE = /^[1-9]\d*$/;
+
 /**
- * A quantity input inside the table: Enter or leaving the field saves, Escape reverts; invalid input is flagged and not sent.
- * While a save and its refetch are in flight the input is read-only (it keeps focus): a second edit would carry the old
- * If-Match and conflict. An unsaved draft survives refreshes of the row unless the quantity itself changed.
+ * The quantity as an editable number: click or focus it to type; Enter or leaving the field saves, Escape cancels. Input
+ * that is not a whole number of at least 1 is flagged while typing and, when committed, gives way to the saved quantity
+ * without being sent. While a save and its refetch are in flight it cannot be edited again: a second edit would carry the
+ * old If-Match and conflict. An unsaved draft survives refreshes of the row unless the quantity itself changed.
  */
 function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) => Promise<unknown> }) {
   const { t } = useTranslation('batches');
@@ -54,36 +59,18 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
   }
   const draft = edit ?? String(item.quantity);
   const [busy, setBusy] = useState(false);
-  const valid = /^[1-9]\d*$/.test(draft.trim());
-  const commit = () => {
-    const q = Number(draft);
-    if (busy || !valid || q === item.quantity) return;
+  const commit = (typed: string) => {
+    const text = typed.trim();
+    if (!WHOLE.test(text) || Number(text) === item.quantity) { setEdit(null); return; }
     setBusy(true);
-    onCommit(q).then(
-      () => setBusy(false),
-      () => { setBusy(false); setEdit(null); },
-    );
+    onCommit(Number(text)).then(() => setBusy(false), () => { setBusy(false); setEdit(null); });
   };
   return (
-    <Input
-      size="xs"
-      w="5rem"
-      ms="auto"
-      textAlign="end"
-      inputMode="numeric"
-      aria-label={`${t('item.quantity')}: #${item.seqNo} ${item.name}`}
-      aria-invalid={!valid}
-      aria-busy={busy}
-      readOnly={busy}
-      title={valid ? undefined : t('validation.quantity')}
-      value={draft}
-      onChange={(e) => { if (!busy) setEdit(e.target.value); }}
+    <InlineEdit
+      ms="auto" value={draft} onValueChange={setEdit} onCommit={commit} onRevert={() => setEdit(null)} busy={busy}
+      invalid={!WHOLE.test(draft.trim())} label={`${t('item.quantity')}: #${item.seqNo} ${item.name}`}
+      inputProps={{ inputMode: 'numeric', title: t('validation.quantity') }}
       onClick={(e) => e.stopPropagation()}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape' && !busy) setEdit(null);
-      }}
     />
   );
 }

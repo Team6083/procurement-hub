@@ -30,6 +30,15 @@ function Harness({ onChange, selectable = true }: { onChange?: (s: string[]) => 
 const names = () => screen.getAllByRole('row').slice(1).map((r) => ['Bolt', 'Arduino', 'Cable'].find((n) => r.textContent?.includes(n)));
 const header = (name: string) => screen.getByRole('columnheader', { name: new RegExp(name) });
 const sortButton = (name: string) => within(header(name)).getByRole('button');
+const preview = () => document.querySelector<HTMLElement>('[data-scope="editable"][data-part="preview"]')!;
+const input = () => document.querySelector<HTMLInputElement>('[data-scope="editable"][data-part="input"]')!;
+/** Focus the quantity, which opens it for editing, and type into it. */
+const type = async (value: string) => {
+  // The editable's state machine settles after the event, so each step runs in an async act.
+  // In a browser focus leaves the value after a commit; jsdom leaves it on the preview, so move it away first.
+  await act(async () => { preview().blur(); preview().focus(); });
+  await act(async () => { fireEvent.change(input(), { target: { value } }); });
+};
 
 describe('ItemsTable', () => {
   it('sorts by a column, toggling ascending, descending and back to the batch order', () => {
@@ -100,70 +109,63 @@ describe('ItemsTable', () => {
     expect(screen.queryByRole('link', { name: 'Cable' })).toBeNull();
   });
 
-  it('saves an edited quantity inline and ignores an invalid one', () => {
+  it('saves an edited quantity inline and drops an invalid one', async () => {
     const onQuantityChange = vi.fn(() => new Promise(() => {}));
     renderUI(<ItemsTable items={items} team={team()} nameOf={() => 'Alice'} canEditQuantity={(i) => i.name === 'Bolt'} onQuantityChange={onQuantityChange} />);
-    expect(screen.getAllByRole('textbox')).toHaveLength(1);
-    const input = screen.getByRole('textbox');
-    fireEvent.change(input, { target: { value: '0' } });
-    fireEvent.blur(input);
+    expect(document.querySelectorAll('[data-scope="editable"][data-part="root"]')).toHaveLength(1);
+    await type('0');
+    await act(async () => { fireEvent.keyDown(input(), { key: 'Enter' }); });
     expect(onQuantityChange).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { value: '7' } });
-    fireEvent.blur(input);
-    expect(onQuantityChange).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bolt' }), 7);
-    fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.blur(input);
+    expect(preview().textContent).toBe('4');
+    await type('7');
+    await act(async () => { fireEvent.keyDown(input(), { key: 'Enter' }); });
+    fireEvent.blur(input());
     expect(onQuantityChange).toHaveBeenCalledTimes(1);
+    expect(onQuantityChange).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bolt' }), 7);
   });
 
-  it('makes the input read-only, keeping focus, until the save and its refetch settle', async () => {
+  it('cannot be edited again until the save and its refetch settle', async () => {
     let resolve!: () => void;
     const onQuantityChange = vi.fn(() => new Promise<void>((r) => { resolve = r; }));
     const bolt = items[0]!;
     const view = renderUI(<ItemsTable items={[bolt]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
-    const input = screen.getByRole<HTMLInputElement>('textbox');
-    input.focus();
-    fireEvent.change(input, { target: { value: '7' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.readOnly).toBe(true);
-    expect(input.getAttribute('aria-busy')).toBe('true');
-    expect(document.activeElement).toBe(input);
+    await type('7');
+    await act(async () => { fireEvent.keyDown(input(), { key: 'Enter' }); });
+    expect(preview().getAttribute('aria-busy')).toBe('true');
+    expect(preview().textContent).toBe('7');
     // A second edit cannot go out with the old If-Match.
-    fireEvent.change(input, { target: { value: '8' } });
-    fireEvent.blur(input);
+    await act(async () => preview().focus());
+    expect(input().hidden).toBe(true);
     expect(onQuantityChange).toHaveBeenCalledTimes(1);
-    expect(input.value).toBe('7');
     // The refetch brings the saved version, then the save settles.
     view.rerender(<ItemsTable items={[{ ...bolt, quantity: 7, version: bolt.version + 1 }]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
     await act(async () => { resolve(); });
-    expect(input.readOnly).toBe(false);
-    expect(input.value).toBe('7');
+    expect(preview().getAttribute('aria-busy')).toBe('false');
+    expect(preview().textContent).toBe('7');
   });
 
   it('shows the server quantity again after a failed save and resends the same value when retyped', async () => {
     let reject!: () => void;
     const onQuantityChange = vi.fn(() => new Promise<void>((_, r) => { reject = () => r(new Error('400')); }));
     renderUI(<ItemsTable items={[items[0]!]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={onQuantityChange} />);
-    const input = screen.getByRole<HTMLInputElement>('textbox');
-    fireEvent.change(input, { target: { value: '7' } });
-    fireEvent.blur(input);
+    await type('7');
+    // Enter, not a blur: jsdom does not leave edit mode on a blur, as a browser does.
+    await act(async () => { fireEvent.keyDown(input(), { key: 'Enter' }); });
     await act(async () => { reject(); });
-    expect(input.readOnly).toBe(false);
-    expect(input.value).toBe('4');
-    fireEvent.change(input, { target: { value: '7' } });
-    fireEvent.blur(input);
+    expect(preview().textContent).toBe('4');
+    await type('7');
+    fireEvent.blur(input());
     expect(onQuantityChange).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps an unsaved draft when the row refreshes with the same quantity, and follows a changed quantity', () => {
+  it('keeps an unsaved draft when the row refreshes with the same quantity, and follows a changed quantity', async () => {
     const bolt = items[0]!;
     const table = (it: typeof bolt) => <ItemsTable items={[it]} team={team()} nameOf={() => 'Alice'} canEditQuantity={() => true} onQuantityChange={vi.fn(() => new Promise(() => {}))} />;
     const view = renderUI(table(bolt));
-    const input = screen.getByRole<HTMLInputElement>('textbox');
-    fireEvent.change(input, { target: { value: '9' } });
+    await type('9');
     view.rerender(table({ ...bolt, name: 'Bolt M3', version: bolt.version + 1 }));
-    expect(input.value).toBe('9');
+    expect(input().value).toBe('9');
     view.rerender(table({ ...bolt, quantity: 6, version: bolt.version + 2 }));
-    expect(input.value).toBe('6');
+    expect(input().value).toBe('6');
   });
 });

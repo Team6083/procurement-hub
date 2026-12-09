@@ -200,7 +200,15 @@ describe('ItemsTab review workspace', () => {
 describe('ItemsTab inline quantity', () => {
   const collecting = batch({ status: 'collecting' });
   const rows = [item(1, { name: 'Wheel', quantity: 5 }), item(2, { name: 'Gear', quantity: 2 })];
-  const qty = (name: string) => within(rowWith(name)).getByRole<HTMLInputElement>('textbox');
+  const part = <E extends HTMLElement>(name: string, p: string) => rowWith(name).querySelector<E>(`[data-scope="editable"][data-part="${p}"]`)!;
+  const qty = (name: string) => part<HTMLInputElement>(name, 'input');
+  const shown = (name: string) => part(name, 'preview');
+  /** Open a row's quantity for editing and type into it; the editable settles after each event, hence the async acts. */
+  const type = async (name: string, value: string) => {
+    // In a browser focus leaves the value after a commit; jsdom leaves it on the preview, so move it away first.
+    await act(async () => { shown(name).blur(); shown(name).focus(); });
+    await act(async () => { fireEvent.change(qty(name), { target: { value } }); });
+  };
 
   it('reports a failed save even when another row is saved before it returns, and resends the value when retyped', async () => {
     let wheelPuts = 0;
@@ -208,19 +216,17 @@ describe('ItemsTab inline quantity', () => {
       'PUT /items/i1': () => (++wheelPuts === 1 ? apiError(400, 'invalid_request', { fields: { purpose: 'required' } }) : item(1, { name: 'Wheel', quantity: 7, version: 2 })),
       'PUT /items/i2': item(2, { name: 'Gear', quantity: 3, version: 2 }),
     });
-    await act(async () => {
-      fireEvent.change(qty('Wheel'), { target: { value: '7' } });
-      fireEvent.blur(qty('Wheel'));
-      fireEvent.change(qty('Gear'), { target: { value: '3' } });
-      fireEvent.keyDown(qty('Gear'), { key: 'Enter' });
-    });
+    await type('Wheel', '7');
+    await act(async () => { fireEvent.blur(qty('Wheel')); });
+    await type('Gear', '3');
+    await act(async () => { fireEvent.keyDown(qty('Gear'), { key: 'Enter' }); });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('#1 Wheel: the quantity was not saved because the item has invalid data.');
     expect(alert.textContent).toContain('purpose: required');
     expect(alert.textContent).not.toContain('highlighted');
-    await waitFor(() => expect(qty('Wheel').value).toBe('5'));
-    expect(qty('Wheel').disabled).toBe(false);
-    fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+    await waitFor(() => expect(shown('Wheel').textContent).toBe('5'));
+    expect(shown('Wheel').getAttribute('aria-busy')).toBe('false');
+    await type('Wheel', '7');
     await act(async () => { fireEvent.blur(qty('Wheel')); });
     await waitFor(() => expect(calls.filter((c) => c.method === 'PUT' && c.path === '/items/i1')).toHaveLength(2));
     // The next successful save clears the alert.
@@ -232,12 +238,12 @@ describe('ItemsTab inline quantity', () => {
       'PUT /items/i1': apiError(400, 'invalid_request', { fields: { purpose: 'required' } }),
       'PUT /items/i2': item(2, { name: 'Gear', quantity: 3, version: 2 }),
     });
-    fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+    await type('Wheel', '7');
     await act(async () => { fireEvent.blur(qty('Wheel')); });
     expect((await screen.findByRole('alert')).textContent).toContain('#1 Wheel');
-    fireEvent.change(qty('Gear'), { target: { value: '3' } });
+    await type('Gear', '3');
     await act(async () => { fireEvent.blur(qty('Gear')); });
-    await waitFor(() => expect(qty('Gear').readOnly).toBe(false));
+    await waitFor(() => expect(shown('Gear').getAttribute('aria-busy')).toBe('false'));
     expect(screen.getByRole('alert').textContent).toContain('#1 Wheel');
   });
 
@@ -252,10 +258,10 @@ describe('ItemsTab inline quantity', () => {
       'PUT /items/i1': item(1, { name: 'Wheel', quantity: 7, version: 2 }),
     });
     await screen.findByRole('table');
-    fireEvent.change(qty('Wheel'), { target: { value: '7' } });
+    await type('Wheel', '7');
     await act(async () => { fireEvent.blur(qty('Wheel')); });
     await waitFor(() => expect(gets).toBeGreaterThan(1));
-    await waitFor(() => expect(qty('Wheel').readOnly).toBe(false));
+    await waitFor(() => expect(shown('Wheel').getAttribute('aria-busy')).toBe('false'));
   });
 
   it('offers to resubmit a returned item saved inline, with the saved version', async () => {
@@ -264,7 +270,7 @@ describe('ItemsTab inline quantity', () => {
       'PUT /items/i1': { ...returned, quantity: 4, version: 2 },
       'POST /items/i1/resubmit': { ...returned, quantity: 4, status: 'pending', version: 3 },
     });
-    fireEvent.change(qty('Wheel'), { target: { value: '4' } });
+    await type('Wheel', '4');
     await act(async () => { fireEvent.blur(qty('Wheel')); });
     expect(await screen.findByText('#1 Wheel was saved. Resubmit it to send it back to the approver.')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resubmit' })); });
