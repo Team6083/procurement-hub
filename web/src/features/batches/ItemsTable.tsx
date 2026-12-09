@@ -77,7 +77,7 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
 
 /** A small line under the item's name: a purpose-like detail, a review comment or a reason. Keeps the writer's line breaks. */
 function NoteLine({ color, children }: { color: string; children: ReactNode }) {
-  return <Text textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap">{children}</Text>;
+  return <Text as="span" display="block" textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap">{children}</Text>;
 }
 
 const total = (i: Item) => {
@@ -145,8 +145,8 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
       },
     }),
     ...(showRequester ? [col('requester', t('item.requester'), (i) => nameOf(i.requesterId), { cell: (it) => <PersonAvatar name={nameOf(it.requesterId)} /> })] : []),
-    col('subgroup', t('item.subgroup'), (i) => subgroupName(i.subgroupId), { cell: (it) => subgroupName(it.subgroupId) || '—' }),
-    col('vendor', t('item.vendor'), (i) => i.vendorName, { priority: 'secondary', cell: (it) => it.vendorName || '—' }),
+    col('subgroup', t('item.subgroup'), (i) => subgroupName(i.subgroupId), { cell: (it) => subgroupName(it.subgroupId) || null }),
+    col('vendor', t('item.vendor'), (i) => i.vendorName, { priority: 'secondary', cell: (it) => it.vendorName || null }),
     col('quantity', t('item.quantity'), (i) => i.quantity, {
       numeric: true,
       cell: (it) => (onQuantityChange && canEditQuantity?.(it)
@@ -185,6 +185,7 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
       selection={selection}
       rowActions={rowActions}
       empty={empty}
+      emptyCell={'—'}
     />
   );
 }
