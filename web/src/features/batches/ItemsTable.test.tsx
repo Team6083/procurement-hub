@@ -68,6 +68,20 @@ describe('ItemsTable', () => {
     expect(names()).toEqual(['Bolt', 'Cable', 'Arduino']);
   });
 
+  it('sorts the status in workflow order, and by the fulfillment it shows while purchasing', () => {
+    const rows = [
+      item(1, { name: 'Bolt', status: 'approved', fulfillment: 'received' }),
+      item(2, { name: 'Arduino', status: 'pending', fulfillment: null }),
+      item(3, { name: 'Cable', status: 'returned', fulfillment: 'not_ordered' }),
+    ];
+    const view = renderUI(<ItemsTable items={rows} team={team()} nameOf={() => 'Alice'} />);
+    fireEvent.click(sortButton('Status'));
+    expect(names()).toEqual(['Arduino', 'Cable', 'Bolt']);
+    view.rerender(<ItemsTable items={rows} team={team()} nameOf={() => 'Alice'} reviewAsIcon />);
+    // No fulfillment sorts last.
+    expect(names()).toEqual(['Cable', 'Bolt', 'Arduino']);
+  });
+
   it('selects rows and all rows, and marks selected rows', async () => {
     const onChange = vi.fn();
     renderUI(<Harness onChange={onChange} />);

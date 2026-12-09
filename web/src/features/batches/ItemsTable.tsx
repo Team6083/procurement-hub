@@ -4,7 +4,7 @@ import { ClampedText } from '../../components/ClampedText';
 import { InlineEdit } from '../../components/InlineEdit';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Item, Team } from '../../api/types';
+import type { Fulfillment, Item, ItemStatus, Team } from '../../api/types';
 import { PersonAvatar } from '../../components/PersonAvatar';
 import { PriorityBadge } from './PriorityBadge';
 import { priorityLabel, type PriorityKey } from '../teams/priority';
@@ -80,6 +80,11 @@ function NoteLine({ color, children }: { color: string; children: ReactNode }) {
   return <Text as="span" display="block" textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap">{children}</Text>;
 }
 
+/** The status column sorts in workflow order, not by the translated name: waiting on someone first, then done, then out. */
+const STATUS_ORDER: ItemStatus[] = ['pending', 'returned', 'approved', 'rejected', 'withdrawn'];
+/** While purchasing runs the column shows the fulfillment, so it sorts by that: from not ordered to received, then the ones handled elsewhere. */
+const FULFILLMENT_ORDER: Fulfillment[] = ['not_ordered', 'partially_ordered', 'ordered', 'partially_received', 'received', 'closed', 'external', 'unpurchasable'];
+
 const total = (i: Item) => {
   const d = lineTotal(i);
   return Number(d.n) / 10 ** d.s;
@@ -94,7 +99,7 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
 
   // Like a spreadsheet: the first click sorts ascending, the second descending, the third restores the batch order.
   const [by, setBy] = useState<DataSort['by']>(null);
-  const col = (key: SortKey, label: string, sortValue: (i: Item) => string | number, rest: Omit<DataColumn<Item>, 'key' | 'header' | 'label' | 'sortValue'>): DataColumn<Item> => ({
+  const col = (key: SortKey, label: string, sortValue: (i: Item) => string | number | null, rest: Omit<DataColumn<Item>, 'key' | 'header' | 'label' | 'sortValue'>): DataColumn<Item> => ({
     key, header: label, sortValue, ...rest,
   });
 
@@ -152,7 +157,7 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
         </Box>
       ),
     }),
-    col('status', t('item.status'), (i) => t(`itemStatus.${i.status}`, { defaultValue: i.status }), { cell: (it) => (
+    col('status', t('item.status'), (i) => (reviewAsIcon ? (i.fulfillment ? FULFILLMENT_ORDER.indexOf(i.fulfillment) : null) : STATUS_ORDER.indexOf(i.status)), { cell: (it) => (
       reviewAsIcon
         ? (it.fulfillment ? <FulfillmentBadge value={it.fulfillment} /> : '—')
         : (
