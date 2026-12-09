@@ -1,9 +1,10 @@
-import { Box, Flex, HStack, Link, Text } from '@chakra-ui/react';
-import { DataTable, InfoTip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
+import { Box, Flex, HStack, Icon, Link, Text, VisuallyHidden } from '@chakra-ui/react';
+import { DataTable, InfoTip, Tooltip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
 import { ClampedText } from '../../components/ClampedText';
 import { InlineEdit } from '../../components/InlineEdit';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LuChevronsUp } from 'react-icons/lu';
 import type { Fulfillment, Item, ItemStatus, Team } from '../../api/types';
 import { PersonAvatar } from '../../components/PersonAvatar';
 import { PriorityBadge } from './PriorityBadge';
@@ -102,8 +103,9 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
 
   // Like a spreadsheet: the first click sorts ascending, the second descending, the third restores the batch order.
   const [by, setBy] = useState<DataSort['by']>(null);
-  const col = (key: SortKey, label: string, sortValue: (i: Item) => string | number | null, rest: Omit<DataColumn<Item>, 'key' | 'header' | 'label' | 'sortValue'>): DataColumn<Item> => ({
-    key, header: label, sortValue, ...rest,
+  // `label` names the column on a phone's card and in the sort menu; `rest.header` may replace what the table header shows.
+  const col = (key: SortKey, label: string, sortValue: (i: Item) => string | number | null, rest: Omit<DataColumn<Item>, 'key' | 'header' | 'label' | 'sortValue'> & { header?: ReactNode }): DataColumn<Item> => ({
+    key, label, sortValue, ...rest, header: rest.header ?? label,
   });
 
   const columns: DataColumn<Item>[] = [
@@ -140,7 +142,15 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
         );
       },
     }),
-    col('priority', t('item.priority'), (i) => i.priority, { cell: (it) => <PriorityBadge priority={it.priority} label={prio(it.priority)} /> }),
+    // An icon for a header: the word would be far wider than the P1–P5 badges under it.
+    col('priority', t('item.priority'), (i) => i.priority, {
+      header: (
+        <Tooltip content={t('item.priority')}>
+          <Box as="span" display="inline-flex"><Icon as={LuChevronsUp} boxSize="4" aria-hidden /><VisuallyHidden>{t('item.priority')}</VisuallyHidden></Box>
+        </Tooltip>
+      ),
+      cell: (it) => <PriorityBadge priority={it.priority} label={prio(it.priority)} />,
+    }),
     ...(showRequester ? [col('requester', t('item.requester'), (i) => nameOf(i.requesterId), { cell: (it) => <PersonAvatar name={nameOf(it.requesterId)} /> })] : []),
     col('subgroup', t('item.subgroup'), (i) => subgroupName(i.subgroupId), { cell: (it) => subgroupName(it.subgroupId) || null }),
     col('vendor', t('item.vendor'), (i) => i.vendorName, { priority: 'secondary', cell: (it) => it.vendorName || null }),
@@ -162,7 +172,7 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
     }),
     col('status', t('item.status'), (i) => (reviewAsIcon ? (i.fulfillment ? FULFILLMENT_ORDER.indexOf(i.fulfillment) : null) : STATUS_ORDER.indexOf(i.status)), { cell: (it) => (
       reviewAsIcon
-        ? (it.fulfillment ? <FulfillmentBadge value={it.fulfillment} /> : '—')
+        ? (it.fulfillment ? <FulfillmentBadge value={it.fulfillment} /> : null)
         : (
           <HStack gap="1" wrap="nowrap">
             <ItemStatusBadge status={it.status} />
