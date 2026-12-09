@@ -1,9 +1,11 @@
-import { Box, Flex, HStack, Input, Link, Text } from '@chakra-ui/react';
-import { DataTable, InfoTip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
+import { Box, Flex, HStack, Icon, Link, Text, VisuallyHidden } from '@chakra-ui/react';
+import { DataTable, InfoTip, Tooltip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
 import { ClampedText } from '../../components/ClampedText';
-import { useState, type ReactNode } from 'react';
+import { InlineEdit } from '../../components/InlineEdit';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Item, Team } from '../../api/types';
+import { LuChevronsUp } from 'react-icons/lu';
+import type { Fulfillment, Item, ItemStatus, Team } from '../../api/types';
 import { PersonAvatar } from '../../components/PersonAvatar';
 import { PriorityBadge } from './PriorityBadge';
 import { priorityLabel, type PriorityKey } from '../teams/priority';
@@ -13,10 +15,12 @@ import { lineTotal } from './estimates';
 import { safeHttpUrl } from './itemForm';
 import { FulfillmentBadge, ItemStatusBadge, ItemStatusIcon } from './StatusBadges';
 
-type SortKey = 'name' | 'requester' | 'subgroup' | 'quantity' | 'lineTotal' | 'vendor' | 'status';
+type SortKey = 'name' | 'priority' | 'requester' | 'subgroup' | 'quantity' | 'lineTotal' | 'vendor' | 'status';
 
 interface Props {
   items: Item[];
+  /** Every item of the batch, when `items` is filtered: a related item is looked up here so it shows even if filtered out. */
+  allItems?: Item[];
   team: Team | undefined;
   nameOf: (userId: string) => string;
   /** False for viewers who cannot read the team's members: the requester column is left out. */
@@ -36,10 +40,14 @@ interface Props {
   onQuantityChange?: (item: Item, quantity: number) => Promise<unknown>;
 }
 
+/** A valid quantity: a whole number of at least 1. */
+const WHOLE = /^[1-9]\d*$/;
+
 /**
- * A quantity input inside the table: Enter or leaving the field saves, Escape reverts; invalid input is flagged and not sent.
- * While a save and its refetch are in flight the input is read-only (it keeps focus): a second edit would carry the old
- * If-Match and conflict. An unsaved draft survives refreshes of the row unless the quantity itself changed.
+ * The quantity as an editable number: click or focus it to type; Enter or leaving the field saves, Escape cancels. Input
+ * that is not a whole number of at least 1 is flagged while typing and, when committed, gives way to the saved quantity
+ * without being sent. While a save and its refetch are in flight it cannot be edited again: a second edit would carry the
+ * old If-Match and conflict. An unsaved draft survives refreshes of the row unless the quantity itself changed.
  */
 function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) => Promise<unknown> }) {
   const { t } = useTranslation('batches');
@@ -52,39 +60,34 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
   }
   const draft = edit ?? String(item.quantity);
   const [busy, setBusy] = useState(false);
-  const valid = /^[1-9]\d*$/.test(draft.trim());
-  const commit = () => {
-    const q = Number(draft);
-    if (busy || !valid || q === item.quantity) return;
+  const commit = (typed: string) => {
+    const text = typed.trim();
+    if (!WHOLE.test(text) || Number(text) === item.quantity) { setEdit(null); return; }
     setBusy(true);
-    onCommit(q).then(
-      () => setBusy(false),
-      () => { setBusy(false); setEdit(null); },
-    );
+    onCommit(Number(text)).then(() => setBusy(false), () => { setBusy(false); setEdit(null); });
   };
   return (
-    <Input
-      size="xs"
-      w="5rem"
-      ms="auto"
-      textAlign="end"
-      inputMode="numeric"
-      aria-label={`${t('item.quantity')}: #${item.seqNo} ${item.name}`}
-      aria-invalid={!valid}
-      aria-busy={busy}
-      readOnly={busy}
-      title={valid ? undefined : t('validation.quantity')}
-      value={draft}
-      onChange={(e) => { if (!busy) setEdit(e.target.value); }}
+    <InlineEdit
+      ms="auto" value={draft} onValueChange={setEdit} onCommit={commit} onRevert={() => setEdit(null)} busy={busy}
+      invalid={!WHOLE.test(draft.trim())} label={`${t('item.quantity')}: #${item.seqNo} ${item.name}`}
+      inputProps={{ inputMode: 'numeric', title: t('validation.quantity') }}
       onClick={(e) => e.stopPropagation()}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape' && !busy) setEdit(null);
-      }}
     />
   );
 }
+
+/**
+ * A small line under the item's name: the purpose, a review comment or a reason. Keeps the writer's line breaks and stops
+ * after two lines; the whole text shows on hover or focus.
+ */
+function NoteLine({ color, text }: { color: string; text: string }) {
+  return <ClampedText text={text} lines={2} textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap" />;
+}
+
+/** The status column sorts in workflow order, not by the translated name: waiting on someone first, then done, then out. */
+const STATUS_ORDER: ItemStatus[] = ['pending', 'returned', 'approved', 'rejected', 'withdrawn'];
+/** While purchasing runs the column shows the fulfillment, so it sorts by that: from not ordered to received, then the ones handled elsewhere. */
+const FULFILLMENT_ORDER: Fulfillment[] = ['not_ordered', 'partially_ordered', 'ordered', 'partially_received', 'received', 'closed', 'external', 'unpurchasable'];
 
 const total = (i: Item) => {
   const d = lineTotal(i);
@@ -92,15 +95,17 @@ const total = (i: Item) => {
 };
 
 /** The batch's items: name first, numbers right-aligned, detail columns dropped on narrow screens; sortable by any column. */
-export function ItemsTable({ items, team, nameOf, showRequester = true, rowActions, selection, empty, reviewAsIcon = false, canEditQuantity, onQuantityChange }: Props) {
+export function ItemsTable({ items, allItems = items, team, nameOf, showRequester = true, rowActions, selection, empty, reviewAsIcon = false, canEditQuantity, onQuantityChange }: Props) {
   const { t } = useTranslation('batches');
   const subgroupName = (id: string) => team?.subgroups.find((g) => g.id === id)?.name ?? '';
+  const seqById = useMemo(() => new Map(allItems.map((i) => [i.id, i.seqNo])), [allItems]);
   const prio = (p: number) => priorityLabel(team?.priorityLabels, String(p) as PriorityKey, (k) => t(`teams:priority.default.${k}`));
 
   // Like a spreadsheet: the first click sorts ascending, the second descending, the third restores the batch order.
   const [by, setBy] = useState<DataSort['by']>(null);
-  const col = (key: SortKey, label: string, sortValue: (i: Item) => string | number, rest: Omit<DataColumn<Item>, 'key' | 'header' | 'label' | 'sortValue'>): DataColumn<Item> => ({
-    key, header: label, sortValue, ...rest,
+  // `label` names the column on a phone's card and in the sort menu; `rest.header` may replace what the table header shows.
+  const col = (key: SortKey, label: string, sortValue: (i: Item) => string | number | null, rest: Omit<DataColumn<Item>, 'key' | 'header' | 'label' | 'sortValue'> & { header?: ReactNode }): DataColumn<Item> => ({
+    key, label, sortValue, ...rest, header: rest.header ?? label,
   });
 
   const columns: DataColumn<Item>[] = [
@@ -111,7 +116,7 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
         return (
           <Box as="span" display="block" textAlign="start" overflowWrap="anywhere">
             <Flex as="span" align="flex-start" gap="1.5">
-              {/* One line tall, whatever the font size, so the icon centres on the first line of the name. */}
+              {/* Markers sit in a box one line tall, so they centre on the first line of the name. */}
               {reviewAsIcon && <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}><ItemStatusIcon status={it.status} /></Box>}
               <ClampedText text={`#${it.seqNo} ${it.name}`} flex="0 1 auto" minW="0">
                 <Text as="span" color="fg.muted" fontWeight="normal" fontVariantNumeric="tabular-nums" me="1.5">#{it.seqNo}</Text>
@@ -120,44 +125,35 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
               {/* A marker that this item has notes; the notes show on click or focus. */}
               {it.notes && (
                 <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}>
-                  <InfoTip buttonProps={{ 'aria-label': `${t('item.notes')}: ${it.notes}` }}>
+                  <InfoTip buttonProps={{ 'aria-label': `${t('item.notes')}: #${it.seqNo}` }}>
                     <Text whiteSpace="pre-wrap" overflowWrap="anywhere" maxW="xs">{it.notes}</Text>
                   </InfoTip>
                 </Box>
               )}
-              {/* The priority and the notes marker ride along with the name instead of taking columns of their own (B3: the
-                  table must fit); each is one line tall so it centres on the first line of the name. */}
-              <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}>
-                <PriorityBadge priority={it.priority} label={prio(it.priority)} />
-              </Box>
-              
             </Flex>
-            {it.purpose && <ClampedText text={it.purpose} lines={2} display="block" textStyle="xs" fontWeight="normal" color="fg.muted" />}
-            {it.status === 'returned' && it.review?.comment && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.warning">{t('item.returnedComment', { comment: it.review.comment })}</Text>
-            )}
-            {it.resubmitNote && it.status === 'pending' && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.info" whiteSpace="pre-wrap" overflowWrap="anywhere">{t('item.resubmitNoteLine', { note: it.resubmitNote })}</Text>
-            )}
-            {it.relatedItemId && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.relatedTo', { seq: items.find((o) => o.id === it.relatedItemId)?.seqNo ?? '?' })}</Text>
-            )}
-            {it.status === 'rejected' && it.review?.comment && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</Text>
-            )}
-            {it.external?.reason && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</Text>
-            )}
-            {it.unpurchasable?.reason && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</Text>
-            )}
+            {it.purpose && <NoteLine color="fg.muted" text={it.purpose} />}
+            {it.relatedItemId && <NoteLine color="fg.muted" text={t('item.relatedTo', { seq: seqById.get(it.relatedItemId) ?? '?' })} />}
+            {it.status === 'returned' && it.review?.comment && <NoteLine color="fg.warning" text={t('item.returnedComment', { comment: it.review.comment })} />}
+            {it.resubmitNote && it.status === 'pending' && <NoteLine color="fg.info" text={t('item.resubmitNoteLine', { note: it.resubmitNote })} />}
+            {it.status === 'rejected' && it.review?.comment && <NoteLine color="fg.error" text={t('item.rejectedComment', { comment: it.review.comment })} />}
+            {it.external?.reason && <NoteLine color="fg.muted" text={t('item.externalReason', { reason: it.external.reason })} />}
+            {it.unpurchasable?.reason && <NoteLine color="fg.muted" text={t('item.unpurchasableReason', { reason: it.unpurchasable.reason })} />}
           </Box>
         );
       },
     }),
+    // An icon for a header: the word would be far wider than the P1–P5 badges under it.
+    col('priority', t('item.priority'), (i) => i.priority, {
+      header: (
+        <Tooltip content={t('item.priority')}>
+          <Box as="span" display="inline-flex"><Icon as={LuChevronsUp} boxSize="4" aria-hidden /><VisuallyHidden>{t('item.priority')}</VisuallyHidden></Box>
+        </Tooltip>
+      ),
+      cell: (it) => <PriorityBadge priority={it.priority} label={prio(it.priority)} />,
+    }),
     ...(showRequester ? [col('requester', t('item.requester'), (i) => nameOf(i.requesterId), { cell: (it) => <PersonAvatar name={nameOf(it.requesterId)} /> })] : []),
-    col('subgroup', t('item.subgroup'), (i) => subgroupName(i.subgroupId), { cell: (it) => subgroupName(it.subgroupId) || '—' }),
-    col('vendor', t('item.vendor'), (i) => i.vendorName, { priority: 'secondary', cell: (it) => it.vendorName || '—' }),
+    col('subgroup', t('item.subgroup'), (i) => subgroupName(i.subgroupId), { cell: (it) => subgroupName(it.subgroupId) || null }),
+    col('vendor', t('item.vendor'), (i) => i.vendorName, { priority: 'secondary', cell: (it) => it.vendorName || null }),
     col('quantity', t('item.quantity'), (i) => i.quantity, {
       numeric: true,
       cell: (it) => (onQuantityChange && canEditQuantity?.(it)
@@ -174,9 +170,9 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
         </Box>
       ),
     }),
-    col('status', t('item.status'), (i) => t(`itemStatus.${i.status}`, { defaultValue: i.status }), { cell: (it) => (
+    col('status', t('item.status'), (i) => (reviewAsIcon ? (i.fulfillment ? FULFILLMENT_ORDER.indexOf(i.fulfillment) : null) : STATUS_ORDER.indexOf(i.status)), { cell: (it) => (
       reviewAsIcon
-        ? (it.fulfillment ? <FulfillmentBadge value={it.fulfillment} /> : '—')
+        ? (it.fulfillment ? <FulfillmentBadge value={it.fulfillment} /> : null)
         : (
           <HStack gap="1" wrap="nowrap">
             <ItemStatusBadge status={it.status} />
@@ -196,6 +192,7 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
       selection={selection}
       rowActions={rowActions}
       empty={empty}
+      emptyCell={'—'}
     />
   );
 }

@@ -1,8 +1,9 @@
 import { ClampedText } from '../../components/ClampedText';
+import { InlineEdit } from '../../components/InlineEdit';
 import { currencyFractionDigits, formatMoney, validateAmount } from '../money';
-import { Editable, HStack, IconButton, Link, Stack, Text } from '@chakra-ui/react';
+import { HStack, IconButton, Link, Stack, Text } from '@chakra-ui/react';
 import { DataTable, ToggleTip, type DataColumn, type RowAction } from '@team6083/ui';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { LuInfo, LuPackage, LuPencil, LuTrash2, LuTriangleAlert, LuUndo2, LuX } from 'react-icons/lu';
@@ -40,16 +41,12 @@ function PriceCell({ order, line, put }: { order: VendorOrder; line: VendorOrder
   };
   const error = problem(value);
   const failed = !!put.error && put.variables?.line.id === line.id;
-  const cancelled = useRef(false);
-  // Enter and the blur that follows it both save: the second one must not send the same price again.
-  const sent = useRef<string | null>(null);
   const save = (typed: string) => {
     const next = typed.trim();
     if (next === (line.unitPrice ?? '')) return;
     // A price that cannot be saved is not kept on screen: an empty one on a placed order goes back to the saved price.
     if (!next && problem(next)) { setValue(line.unitPrice ?? ''); return; }
-    if (problem(next) || next === sent.current) return;
-    sent.current = next;
+    if (problem(next)) return;
     put.mutate({ line, body: { teamId: line.teamId, name: line.name, sku: line.sku, quantity: line.quantity, unitPrice: next || null } });
   };
   const est = line.estimatedUnitPrice;
@@ -59,18 +56,11 @@ function PriceCell({ order, line, put }: { order: VendorOrder; line: VendorOrder
   const placeholder = { preview: t('line.priceUnset'), edit: hint ?? '' };
   return (
     <Stack gap="1" align="flex-end">
-      <Editable.Root
-        size="sm" w="fit-content" submitMode="both" value={value} placeholder={placeholder} invalid={!!error || failed}
-        onValueChange={(e) => setValue(e.value)} onValueCommit={(e) => save(e.value)}
-        onValueRevert={() => setValue(line.unitPrice ?? '')}
-      >
-        <Editable.Preview />
-        <Editable.Input
-          onFocus={() => { cancelled.current = false; sent.current = null; }}
-          onKeyDown={(e) => { if (e.key === 'Escape') cancelled.current = true; }}
-          onBlur={(e) => { if (!cancelled.current) save(e.currentTarget.value); }}
-          fieldSizing="content" minW="3ch" textAlign="end" inputMode="decimal" aria-label={t('line.priceOf', { n: line.lineNo })} />
-      </Editable.Root>
+      <InlineEdit
+        value={value} onValueChange={setValue} onCommit={save} onRevert={() => setValue(line.unitPrice ?? '')}
+        placeholder={placeholder} invalid={!!error || failed} label={t('line.priceOf', { n: line.lineNo })}
+        inputProps={{ inputMode: 'decimal' }}
+      />
       {error && value.trim() && <Text textStyle="xs" color="fg.error">{t(`amount.${error}`)}</Text>}
       {failed && !error && <Text textStyle="xs" color="fg.error">{t('line.notSaved')}</Text>}
     </Stack>
