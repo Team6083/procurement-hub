@@ -1,7 +1,7 @@
-import { Box, Flex, HStack, Input, Link, Text } from '@chakra-ui/react';
+import { Box, Flex, Grid, HStack, Input, Link, Text } from '@chakra-ui/react';
 import { DataTable, InfoTip, type DataColumn, type DataSort, type DataTableSelection, type RowAction } from '@team6083/ui';
 import { ClampedText } from '../../components/ClampedText';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Item, Team } from '../../api/types';
 import { PersonAvatar } from '../../components/PersonAvatar';
@@ -17,6 +17,8 @@ type SortKey = 'name' | 'requester' | 'subgroup' | 'quantity' | 'lineTotal' | 'v
 
 interface Props {
   items: Item[];
+  /** Every item of the batch, when `items` is filtered: a related item is looked up here so it shows even if filtered out. */
+  allItems?: Item[];
   team: Team | undefined;
   nameOf: (userId: string) => string;
   /** False for viewers who cannot read the team's members: the requester column is left out. */
@@ -86,15 +88,21 @@ function QuantityInput({ item, onCommit }: { item: Item; onCommit: (q: number) =
   );
 }
 
+/** A small line under the item's name: a purpose-like detail, a review comment or a reason. Keeps the writer's line breaks. */
+function NoteLine({ color, children }: { color: string; children: ReactNode }) {
+  return <Text textStyle="xs" fontWeight="normal" color={color} whiteSpace="pre-wrap">{children}</Text>;
+}
+
 const total = (i: Item) => {
   const d = lineTotal(i);
   return Number(d.n) / 10 ** d.s;
 };
 
 /** The batch's items: name first, numbers right-aligned, detail columns dropped on narrow screens; sortable by any column. */
-export function ItemsTable({ items, team, nameOf, showRequester = true, rowActions, selection, empty, reviewAsIcon = false, canEditQuantity, onQuantityChange }: Props) {
+export function ItemsTable({ items, allItems = items, team, nameOf, showRequester = true, rowActions, selection, empty, reviewAsIcon = false, canEditQuantity, onQuantityChange }: Props) {
   const { t } = useTranslation('batches');
   const subgroupName = (id: string) => team?.subgroups.find((g) => g.id === id)?.name ?? '';
+  const seqById = useMemo(() => new Map(allItems.map((i) => [i.id, i.seqNo])), [allItems]);
   const prio = (p: number) => priorityLabel(team?.priorityLabels, String(p) as PriorityKey, (k) => t(`teams:priority.default.${k}`));
 
   // Like a spreadsheet: the first click sorts ascending, the second descending, the third restores the batch order.
@@ -109,49 +117,43 @@ export function ItemsTable({ items, team, nameOf, showRequester = true, rowActio
       cell: (it) => {
         const url = safeHttpUrl(it.productUrl);
         return (
-          <Box as="span" display="block" textAlign="start" overflowWrap="anywhere">
-            <Flex as="span" align="flex-start" gap="1.5">
-              {/* One line tall, whatever the font size, so the icon centres on the first line of the name. */}
+          // A grid of the name, the notes marker with the priority, and the lines under the name. In the table the marker and the
+          // priority sit at the right, centred in the cell like the other columns' badges and avatar, so they line up across the
+          // row however many lines the name has. On a phone's card nothing sits beside the name: they follow its first line.
+          <Grid
+            as="span"
+            textAlign="start"
+            columnGap={{ base: '1.5', md: '3' }}
+            alignItems="start"
+            gridTemplateColumns={{ base: 'minmax(0, max-content) auto', md: 'minmax(0, 1fr) auto' }}
+          >
+            <Flex as="span" align="flex-start" gap="1.5" gridColumn="1" gridRow="1" minW="0">
+              {/* One line tall, so the status icon centres on the first line of the name. */}
               {reviewAsIcon && <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}><ItemStatusIcon status={it.status} /></Box>}
               <ClampedText text={`#${it.seqNo} ${it.name}`} flex="0 1 auto" minW="0">
                 <Text as="span" color="fg.muted" fontWeight="normal" fontVariantNumeric="tabular-nums" me="1.5">#{it.seqNo}</Text>
                 {url ? <Link display="inline" href={url} target="_blank" rel="noopener noreferrer" color="fg" textUnderlineOffset="3px">{it.name}</Link> : it.name}
               </ClampedText>
+            </Flex>
+            <HStack as="span" gap="1.5" gridColumn="2" gridRow={{ base: '1', md: '1 / span 2' }} alignSelf={{ base: 'start', md: 'center' }} h={{ base: '1lh', md: 'auto' }}>
               {/* A marker that this item has notes; the notes show on click or focus. */}
               {it.notes && (
-                <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}>
-                  <InfoTip buttonProps={{ 'aria-label': `${t('item.notes')}: ${it.notes}` }}>
-                    <Text whiteSpace="pre-wrap" overflowWrap="anywhere" maxW="xs">{it.notes}</Text>
-                  </InfoTip>
-                </Box>
+                <InfoTip buttonProps={{ 'aria-label': `${t('item.notes')}: #${it.seqNo}` }}>
+                  <Text whiteSpace="pre-wrap" overflowWrap="anywhere" maxW="xs">{it.notes}</Text>
+                </InfoTip>
               )}
-              {/* The priority and the notes marker ride along with the name instead of taking columns of their own (B3: the
-                  table must fit); each is one line tall so it centres on the first line of the name. */}
-              <Box as="span" display="inline-flex" alignItems="center" h="1lh" flexShrink={0}>
-                <PriorityBadge priority={it.priority} label={prio(it.priority)} />
-              </Box>
-              
-            </Flex>
-            {it.purpose && <ClampedText text={it.purpose} lines={2} display="block" textStyle="xs" fontWeight="normal" color="fg.muted" />}
-            {it.status === 'returned' && it.review?.comment && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.warning">{t('item.returnedComment', { comment: it.review.comment })}</Text>
-            )}
-            {it.resubmitNote && it.status === 'pending' && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.info" whiteSpace="pre-wrap" overflowWrap="anywhere">{t('item.resubmitNoteLine', { note: it.resubmitNote })}</Text>
-            )}
-            {it.relatedItemId && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.relatedTo', { seq: items.find((o) => o.id === it.relatedItemId)?.seqNo ?? '?' })}</Text>
-            )}
-            {it.status === 'rejected' && it.review?.comment && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</Text>
-            )}
-            {it.external?.reason && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</Text>
-            )}
-            {it.unpurchasable?.reason && (
-              <Text textStyle="xs" fontWeight="normal" color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</Text>
-            )}
-          </Box>
+              <PriorityBadge priority={it.priority} label={prio(it.priority)} />
+            </HStack>
+            <Box as="span" display="block" gridColumn={{ base: '1 / -1', md: '1' }} gridRow="2" minW="0" overflowWrap="anywhere">
+              {it.purpose && <ClampedText text={it.purpose} lines={2} display="block" textStyle="xs" fontWeight="normal" color="fg.muted" />}
+              {it.relatedItemId && <NoteLine color="fg.muted">{t('item.relatedTo', { seq: seqById.get(it.relatedItemId) ?? '?' })}</NoteLine>}
+              {it.status === 'returned' && it.review?.comment && <NoteLine color="fg.warning">{t('item.returnedComment', { comment: it.review.comment })}</NoteLine>}
+              {it.resubmitNote && it.status === 'pending' && <NoteLine color="fg.info">{t('item.resubmitNoteLine', { note: it.resubmitNote })}</NoteLine>}
+              {it.status === 'rejected' && it.review?.comment && <NoteLine color="fg.error">{t('item.rejectedComment', { comment: it.review.comment })}</NoteLine>}
+              {it.external?.reason && <NoteLine color="fg.muted">{t('item.externalReason', { reason: it.external.reason })}</NoteLine>}
+              {it.unpurchasable?.reason && <NoteLine color="fg.muted">{t('item.unpurchasableReason', { reason: it.unpurchasable.reason })}</NoteLine>}
+            </Box>
+          </Grid>
         );
       },
     }),

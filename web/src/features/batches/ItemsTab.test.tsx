@@ -193,7 +193,7 @@ describe('ItemsTab review workspace', () => {
     renderWithApi(<ItemsTab batch={ordering} team={team()} caller={caller()} items={[item(1, { name: 'Wheel', status: 'approved', toPurchaseQuantity: 1, purpose: 'Replace the worn drive wheel', notes: 'Black, 6 in' })]} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {});
     expect(screen.getByText('Replace the worn drive wheel')).toBeTruthy();
     // Notes are marked by an info button; the text opens in its popover.
-    expect(screen.getByLabelText('Notes: Black, 6 in')).toBeTruthy();
+    expect(screen.getByLabelText('Notes: #1')).toBeTruthy();
   });
 });
 

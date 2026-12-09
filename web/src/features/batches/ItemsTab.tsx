@@ -208,6 +208,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         canEditQuantity={(it) => canModifyItem(it, batch, caller)}
         onQuantityChange={saveQuantity}
         items={visible}
+        allItems={items}
         reviewAsIcon={inPurchasing(batch)}
         team={team}
         nameOf={nameOf}

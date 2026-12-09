@@ -74,6 +74,12 @@ describe('ItemsTable', () => {
     expect(screen.getByRole('img', { name: 'Former member' })).toBeTruthy();
   });
 
+  it('names a related item by its number even when the related item is filtered out', () => {
+    const related = item(2, { name: 'Nut', relatedItemId: 'i1' });
+    renderUI(<ItemsTable items={[related]} allItems={[items[0]!, related]} team={team()} nameOf={() => 'Alice'} />);
+    expect(screen.getByText('Related to #1')).toBeTruthy();
+  });
+
   it('leaves the requester out for viewers who cannot see names', () => {
     renderUI(<ItemsTable items={items} team={team()} nameOf={() => 'Alice'} showRequester={false} />);
     expect(screen.queryByRole('columnheader', { name: /Requester/ })).toBeNull();
