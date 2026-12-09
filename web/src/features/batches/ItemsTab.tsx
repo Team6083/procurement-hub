@@ -195,9 +195,11 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       <ErrorAlert error={!deciding && review.variables?.decisions[0]?.decision === 'approve' ? review.error : null} />
       <ErrorAlert error={qtyError?.error} invalidText={qtyError && t('item.quantityInvalid', { seq: qtyError.item.seqNo, name: qtyError.item.name })} />
       {resubmitOffer && (
-        <Alert.Root status="info">
+        <Alert.Root status="info" alignItems="center">
           <Alert.Indicator />
-          <Alert.Description>{t('item.quantitySavedReturned', { seq: resubmitOffer.seqNo, name: resubmitOffer.name })}</Alert.Description>
+          <Alert.Content>
+            <Alert.Description>{t('item.quantitySavedReturned', { seq: resubmitOffer.seqNo, name: resubmitOffer.name })}</Alert.Description>
+          </Alert.Content>
           <Button size="xs" variant="outline" alignSelf="center" onClick={() => { action.reset(); setResubmitting(resubmitOffer); setSavedReturned(null); }}>{t('item.resubmit')}</Button>
           <CloseButton size="sm" aria-label={t('common:actions.close')} onClick={() => setSavedReturned(null)} />
         </Alert.Root>
