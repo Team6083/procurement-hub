@@ -161,7 +161,8 @@ test('a purchaser puts both teams\' items into one USD order, adds a third team\
     const row = itemRow(lines, name);
     // The price is text until clicked, then an input.
     await row.locator('[data-scope="editable"][data-part="preview"]').click();
-    const input = row.getByLabel(/^Unit price of line/);
+    // The preview carries the same label, so match the input by its role.
+    const input = row.getByRole('textbox', { name: /^Unit price of line/ });
     const saved = page.waitForResponse((r) => r.url().includes('/vendor-order-lines/') && r.request().method() === 'PUT');
     await input.fill(price);
     await input.press('Enter');

@@ -186,7 +186,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         {internal && (
           <FilterSelect label={t('item.requester')} value={others.requester} onChange={set('requester')} allLabel={t('filters.all')} options={withChosen(distinct(items.map((i) => i.requesterId)), others.requester).map((id) => ({ value: id, label: nameOf(id) }))} />
         )}
-        <FilterSelect label={t('item.priority')} value={others.priority} onChange={set('priority')} allLabel={t('filters.all')} options={PRIORITIES.map((p) => ({ value: p, label: priorityLabel(team?.priorityLabels, p, (k) => t(`teams:priority.default.${k}`)) }))} />
+        <FilterSelect label={t('item.priority')} value={others.priority} onChange={set('priority')} allLabel={t('filters.all')} options={PRIORITIES.map((p) => ({ value: p, label: `P${p} - ${priorityLabel(team?.priorityLabels, p, (k) => t(`teams:priority.default.${k}`))}` }))} />
         <FilterSelect label={t('item.vendor')} value={others.vendor} onChange={set('vendor')} allLabel={t('filters.all')} options={withChosen(distinct(items.map((i) => i.vendorName)), others.vendor).map((o) => ({ value: o, label: o }))} />
       </FilterBar>
 
@@ -195,9 +195,11 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       <ErrorAlert error={!deciding && review.variables?.decisions[0]?.decision === 'approve' ? review.error : null} />
       <ErrorAlert error={qtyError?.error} invalidText={qtyError && t('item.quantityInvalid', { seq: qtyError.item.seqNo, name: qtyError.item.name })} />
       {resubmitOffer && (
-        <Alert.Root status="info">
+        <Alert.Root status="info" alignItems="center">
           <Alert.Indicator />
-          <Alert.Description>{t('item.quantitySavedReturned', { seq: resubmitOffer.seqNo, name: resubmitOffer.name })}</Alert.Description>
+          <Alert.Content>
+            <Alert.Description>{t('item.quantitySavedReturned', { seq: resubmitOffer.seqNo, name: resubmitOffer.name })}</Alert.Description>
+          </Alert.Content>
           <Button size="xs" variant="outline" alignSelf="center" onClick={() => { action.reset(); setResubmitting(resubmitOffer); setSavedReturned(null); }}>{t('item.resubmit')}</Button>
           <CloseButton size="sm" aria-label={t('common:actions.close')} onClick={() => setSavedReturned(null)} />
         </Alert.Root>
@@ -206,6 +208,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         canEditQuantity={(it) => canModifyItem(it, batch, caller)}
         onQuantityChange={saveQuantity}
         items={visible}
+        allItems={items}
         reviewAsIcon={inPurchasing(batch)}
         team={team}
         nameOf={nameOf}
