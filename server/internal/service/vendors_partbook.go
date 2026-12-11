@@ -29,14 +29,14 @@ const (
 // ErrPartbookDisabled means PARTBOOK_URL is unset (httpapi: 503 partbook_disabled).
 var ErrPartbookDisabled = errors.New("partbook integration is disabled")
 
-// NameConflict names the local vendor whose name or alias equals a company's name.
+// NameConflict names the local vendor whose name or alias equals a company's name or one of its aliases.
 type NameConflict struct {
 	VendorID   bson.ObjectID
 	VendorName string
 }
 
 // PartbookSupplier is a supplier company with the vendor already linked to it.
-// NameConflict is set only for an unlinked company whose name a vendor uses.
+// NameConflict is set only for an unlinked company whose name or alias a vendor uses.
 type PartbookSupplier struct {
 	ID           string
 	Name         string
@@ -66,7 +66,8 @@ func (s *Vendors) ListPartbookSuppliers(ctx context.Context, actor authz.Actor, 
 }
 
 // annotate marks which companies are linked to a vendor and, for the unlinked
-// ones, which local vendor uses their name. Two queries for the whole slice.
+// ones, which local vendor uses their name or one of their aliases. Two
+// queries for the whole slice.
 func (s *Vendors) annotate(ctx context.Context, items []partbook.Company) ([]PartbookSupplier, error) {
 	ids := make([]string, len(items))
 	for i, c := range items {
@@ -77,27 +78,28 @@ func (s *Vendors) annotate(ctx context.Context, items []partbook.Company) ([]Par
 		return nil, err
 	}
 	out := make([]PartbookSupplier, len(items))
+	companyKeys := make([][]string, len(items))
 	var keys []string
 	for i, c := range items {
 		out[i] = PartbookSupplier{ID: c.ID, Name: c.Name, Website: c.Website}
 		if v, ok := linked[c.ID]; ok {
 			id := v.ID
 			out[i].VendorID = &id
-		} else if k := domain.NameKey(partbookName(c.Name)); k != "" {
-			keys = append(keys, k)
+			continue
 		}
+		companyKeys[i] = companyNameKeys(&c)
+		keys = append(keys, companyKeys[i]...)
 	}
 	owners, err := s.st.VendorsByKeys(ctx, keys) // one query per slice; same keys as checkKeys
 	if err != nil {
 		return nil, err
 	}
-	for i, c := range items {
+	for i := range items {
 		if out[i].VendorID != nil {
 			continue
 		}
-		key := domain.NameKey(partbookName(c.Name))
 		for _, v := range owners {
-			if v.NameKey == key || slices.Contains(v.AliasKeys, key) {
+			if slices.Contains(companyKeys[i], v.NameKey) || slices.ContainsFunc(v.AliasKeys, func(k string) bool { return slices.Contains(companyKeys[i], k) }) {
 				out[i].NameConflict = &NameConflict{VendorID: v.ID, VendorName: v.Name}
 				break
 			}
@@ -106,8 +108,20 @@ func (s *Vendors) annotate(ctx context.Context, items []partbook.Company) ([]Par
 	return out, nil
 }
 
+// companyNameKeys returns the keys of a company's name and aliases: the keys
+// checkKeys tests when the sync creates a vendor from the company.
+func companyNameKeys(c *partbook.Company) []string {
+	var keys []string
+	for _, n := range append([]string{partbookName(c.Name)}, c.Aliases...) {
+		if k := domain.NameKey(n); k != "" && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
 // ListPartbookNameConflicts returns the supplier companies the sync skips: not
-// linked, and a local vendor uses their name or alias. Sorted by name.
+// linked, and a local vendor uses their name or one of their aliases. Sorted by name.
 func (s *Vendors) ListPartbookNameConflicts(ctx context.Context, actor authz.Actor) ([]PartbookSupplier, error) {
 	if !canWriteVendors(actor) {
 		return nil, ErrForbidden
@@ -185,8 +199,8 @@ func (s *Vendors) checkCompanyFree(ctx context.Context, self bson.ObjectID, comp
 }
 
 // ImportFromPartbook creates an active vendor linked to the company, taking
-// its name and website from partbook.
-func (s *Vendors) ImportFromPartbook(ctx context.Context, actor authz.Actor, companyID, currency string) (*domain.Vendor, error) {
+// its name, aliases, default currency and website from partbook.
+func (s *Vendors) ImportFromPartbook(ctx context.Context, actor authz.Actor, companyID string) (*domain.Vendor, error) {
 	if !canWriteVendors(actor) {
 		return nil, ErrForbidden
 	}
@@ -198,18 +212,16 @@ func (s *Vendors) ImportFromPartbook(ctx context.Context, actor authz.Actor, com
 	if err != nil {
 		return nil, err
 	}
-	return s.insertFromCompany(ctx, c, currency, actor.UserID.Hex(), "vendor.created")
+	return s.insertFromCompany(ctx, c, actor.UserID.Hex(), "vendor.created")
 }
 
-// insertFromCompany creates an active vendor linked to the company (name and
-// website from partbook) and audits it as action by auditActor, in one
-// transaction. It fails with vendor_name_taken when a vendor uses the name.
-func (s *Vendors) insertFromCompany(ctx context.Context, c *partbook.Company, currency, auditActor, action string) (*domain.Vendor, error) {
+// insertFromCompany creates an active vendor linked to the company (name,
+// aliases, default currency and website from partbook) and audits it as action
+// by auditActor, in one transaction. It fails with vendor_name_taken when a
+// vendor uses the name or an alias.
+func (s *Vendors) insertFromCompany(ctx context.Context, c *partbook.Company, auditActor, action string) (*domain.Vendor, error) {
 	v := &domain.Vendor{PartbookCompanyID: &c.ID}
-	if currency == "" {
-		currency = s.partbookCurrency(c)
-	}
-	in := VendorInput{Name: partbookName(c.Name), Aliases: c.Aliases, Website: partbookWebsite(c.Website), DefaultCurrency: currency, Active: true}
+	in := VendorInput{Name: partbookName(c.Name), Aliases: c.Aliases, Website: partbookWebsite(c.Website), DefaultCurrency: s.partbookCurrency(c), Active: true}
 	if err := s.normalise(in, v); err != nil {
 		return nil, err
 	}
@@ -298,7 +310,7 @@ func (s *Vendors) SyncPartbook(ctx context.Context) error {
 		if ok {
 			err = s.syncOne(ctx, id, c)
 		} else {
-			_, err = s.insertFromCompany(ctx, c, "", SyncActor, "vendor.partbook_created")
+			_, err = s.insertFromCompany(ctx, c, SyncActor, "vendor.partbook_created")
 		}
 		if err := s.skipOrFail(err, c.ID); err != nil {
 			return err

@@ -214,13 +214,12 @@ func (a *VendorsAPI) partbookNameConflicts(w http.ResponseWriter, r *http.Reques
 func (a *VendorsAPI) importFromPartbook(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		PartbookCompanyID string `json:"partbookCompanyId"`
-		DefaultCurrency   string `json:"defaultCurrency"`
 	}
 	if e := decode(r, &req); e != nil {
 		WriteError(w, e)
 		return
 	}
-	v, err := a.Vendors.ImportFromPartbook(r.Context(), CallerFrom(r.Context()).Actor, req.PartbookCompanyID, req.DefaultCurrency)
+	v, err := a.Vendors.ImportFromPartbook(r.Context(), CallerFrom(r.Context()).Actor, req.PartbookCompanyID)
 	respondVendor(w, r, http.StatusCreated, v, err)
 }
 

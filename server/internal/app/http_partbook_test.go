@@ -235,18 +235,22 @@ func TestHTTPPartbookNameConflicts(t *testing.T) {
 		{ID: "a1", Name: "alpha", IsSupplier: true},
 		{ID: "l1", Name: "Linked Co", IsSupplier: true},
 		{ID: "n1", Name: "No Clash", IsSupplier: true},
+		{ID: "b1", Name: "Beta Corp", Aliases: []string{"Beta"}, IsSupplier: true}, // clashes by its alias only
 	}
 	w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "Zeta"}}).expect(201)
 	alpha := w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "Alpha Ltd", "aliases": []string{"ALPHA"}}}).expect(201)
+	beta := w.do(t, call{token: buyer, method: "POST", path: vendors, body: map[string]any{"name": "beta"}}).expect(201)
 	w.do(t, call{token: buyer, method: "POST", path: vendors + "/import-from-partbook", body: map[string]any{"partbookCompanyId": "l1"}}).expect(201)
 
 	w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(403, "forbidden")
 	got := w.do(t, call{token: buyer, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(200).Items()
-	if len(got) != 2 {
-		t.Fatalf("want 2 conflicts (linked and non-clashing excluded): %v", got)
+	if len(got) != 3 {
+		t.Fatalf("want 3 conflicts (linked and non-clashing excluded): %v", got)
 	}
-	first, second := got[0].(map[string]any), got[1].(map[string]any)
-	if first["id"] != "a1" || first["vendorId"] != alpha.String("id") || first["vendorName"] != "Alpha Ltd" || second["id"] != "z1" || second["website"] != "https://zeta.example.org" {
+	first, second, third := got[0].(map[string]any), got[1].(map[string]any), got[2].(map[string]any)
+	if first["id"] != "a1" || first["vendorId"] != alpha.String("id") || first["vendorName"] != "Alpha Ltd" ||
+		second["id"] != "b1" || second["vendorId"] != beta.String("id") ||
+		third["id"] != "z1" || third["website"] != "https://zeta.example.org" {
 		t.Errorf("conflicts (sorted by name): %v", got)
 	}
 	w.partbook.Err = partbook.ErrUpstream
