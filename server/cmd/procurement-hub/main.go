@@ -184,6 +184,14 @@ func serve() error {
 		}
 		return services.Orders.RecomputeCurrency(ctx, cur)
 	})
+	runner.Register(service.JobVendorsSyncPartbook, func(ctx context.Context, _ *store.Job) error {
+		return services.Vendors.RunSyncJob(ctx, cfg.PartbookSyncInterval)
+	})
+	if services.Partbook != nil {
+		if err := services.Vendors.EnsureSyncJob(ctx); err != nil {
+			return err
+		}
+	}
 	// Deadline reminders become notifications once notifications are sent; until then the
 	// job is consumed so it does not linger.
 	runner.Register(service.JobBatchDeadlineReminder, func(context.Context, *store.Job) error { return nil })

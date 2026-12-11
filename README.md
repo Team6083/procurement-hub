@@ -158,6 +158,8 @@ The backend is configured only through environment variables. [`docs/configurati
 
 Product lookup is off by default (`LOOKUP_PROVIDER=none`). To fill an item's name, vendor, SKU, price and URL from a SKU or product URL, set `LOOKUP_PROVIDER=partfinder` and `PARTFINDER_URL` (the root URL of a part-finder server the backend can reach); `PARTFINDER_PRICE_CURRENCY` (default `USD`) and `LOOKUP_TIMEOUT` (default `10s`) are optional. See [`docs/product-lookup.md`](docs/product-lookup.md).
 
+partbook integration is off by default. Set `PARTBOOK_URL` and a service account (`PARTBOOK_CLIENT_ID`, `PARTBOOK_CLIENT_SECRET`) to mirror the supplier companies of a partbook service as vendors: new suppliers become vendors automatically, and linked vendors keep their name, aliases, default currency and website in sync (a vendor that already exists locally under the same name or an alias is linked by hand). See [`docs/partbook.md`](docs/partbook.md).
+
 Role-mapping rules map token claim values to team roles. Example `ROLE_MAPPINGS_FILE`:
 
 ```yaml
@@ -206,7 +208,7 @@ server/                   Go module github.com/team6083/procurement-hub/server
   Dockerfile, .env.example, .golangci.yml
 web/                      React SPA (Vite); src/api holds the API client generated from api/openapi.yaml, see web/README.md
 examples/                 docker-compose.yml for a local trial
-docs/                     configuration.md, keycloak.md, product-lookup.md
+docs/                     configuration.md, keycloak.md, partbook.md, product-lookup.md
 .github/                  CI, release and Dependabot configuration
 ```
 

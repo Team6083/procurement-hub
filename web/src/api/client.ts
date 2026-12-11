@@ -95,7 +95,7 @@ export function createApiClient(opts: ApiClientOptions) {
       { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal: o.signal },
       o.auth !== false,
     );
-    if (res.status === 204) return undefined as T;
+    if (res.status === 204 || res.status === 202) return undefined as T;
     return (await res.json()) as T;
   }
 

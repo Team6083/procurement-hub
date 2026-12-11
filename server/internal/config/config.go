@@ -66,6 +66,16 @@ type Config struct {
 	PartfinderURL           string
 	PartfinderPriceCurrency string
 	LookupTimeout           time.Duration
+
+	// PartbookURL is empty when the partbook integration is disabled. The
+	// token URL may be empty: it is then discovered from OIDCIssuer.
+	PartbookURL          string
+	PartbookTokenURL     string
+	PartbookClientID     string
+	PartbookClientSecret string
+	PartbookTimeout      time.Duration
+	// PartbookSyncInterval is the time between two syncs of linked vendors; 0 means manual only.
+	PartbookSyncInterval time.Duration
 }
 
 // Load reads configuration from the given lookup function (os.Getenv in
@@ -142,10 +152,26 @@ func Load(getenv func(string) string) (*Config, error) {
 		PartfinderURL:           get("PARTFINDER_URL"),
 		PartfinderPriceCurrency: strings.ToUpper(str("PARTFINDER_PRICE_CURRENCY", "USD")),
 		LookupTimeout:           dur("LOOKUP_TIMEOUT", "10s"),
+		PartbookURL:             get("PARTBOOK_URL"),
+		PartbookTokenURL:        get("PARTBOOK_TOKEN_URL"),
+		PartbookClientID:        get("PARTBOOK_CLIENT_ID"),
+		PartbookClientSecret:    getenv("PARTBOOK_CLIENT_SECRET"),
+		PartbookTimeout:         dur("PARTBOOK_TIMEOUT", "10s"),
+		PartbookSyncInterval:    dur("PARTBOOK_SYNC_INTERVAL", "6h"),
 	}
 	httpURL("FRONTEND_URL", c.FrontendURL)
 	httpURL("OIDC_ISSUER", c.OIDCIssuer)
 	httpURL("PARTFINDER_URL", c.PartfinderURL)
+	httpURL("PARTBOOK_URL", c.PartbookURL)
+	httpURL("PARTBOOK_TOKEN_URL", c.PartbookTokenURL)
+	if c.PartbookURL != "" {
+		if c.PartbookClientID == "" {
+			fail("PARTBOOK_CLIENT_ID is required when PARTBOOK_URL is set")
+		}
+		if c.PartbookClientSecret == "" {
+			fail("PARTBOOK_CLIENT_SECRET is required when PARTBOOK_URL is set")
+		}
+	}
 
 	if v := str("METRICS_LISTEN_ADDR", ":9090"); v != MetricsOff {
 		c.MetricsListenAddr = addr("METRICS_LISTEN_ADDR", ":9090")

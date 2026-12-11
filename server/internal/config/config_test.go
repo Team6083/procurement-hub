@@ -275,3 +275,20 @@ func TestEffectiveConfigLogMasksSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadPartbook(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.PartbookURL != "" {
+		t.Fatalf("disabled by default: %+v %v", c, err)
+	}
+	e := validEnv()
+	e["PARTBOOK_URL"] = "https://partbook.example.org"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "PARTBOOK_CLIENT_ID") {
+		t.Fatalf("want client id error, got %v", err)
+	}
+	e["PARTBOOK_CLIENT_ID"], e["PARTBOOK_CLIENT_SECRET"] = "procurement-hub", "s3cret"
+	c, err = Load(env(e))
+	if err != nil || c.PartbookURL == "" || c.PartbookTimeout != 10*time.Second {
+		t.Fatalf("enabled: %+v %v", c, err)
+	}
+}

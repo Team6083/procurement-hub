@@ -79,6 +79,11 @@ describe('api client', () => {
     expect((fetchImpl.mock.calls[0]![1].headers as Record<string, string>)['If-Match']).toBe('"2"');
   });
 
+  it('treats 202 Accepted without a body as no content', async () => {
+    const { client } = setup([new Response(null, { status: 202 })]);
+    expect(await client.post('/x')).toBeUndefined();
+  });
+
   it('sends generated requests through the same auth path, resending the body after renewal', async () => {
     const vendor = { id: 'v1', version: 3 };
     const { fetchImpl, renew } = setup([json(401, { error: { code: 'unauthenticated', message: 'x' } }), json(200, vendor)]);

@@ -7,6 +7,7 @@ Two clients are involved, named after the application:
 | Client | Purpose |
 |---|---|
 | `procurement-hub-web` | The SPA. A public client that signs users in. |
+| `procurement-hub-partbook` | Optional. A service account (client credentials) the backend uses to call partbook; see [partbook integration](#partbook-integration). |
 | `procurement-hub-api` | The API. It only serves as the token audience and holds the application's client roles (for example `admin`, `user`); nobody signs in with it. |
 
 The sections below follow a fixed order: client, mapper, roles, token lifetimes, post-logout redirect URI.
@@ -82,9 +83,23 @@ Sign-out sends the user to Keycloak's end-session endpoint with `post_logout_red
 |---|---|
 | Valid post logout redirect URIs | `https://app.example.org/` (add `http://localhost:5173/` for local development) |
 
+## partbook integration
+
+Only needed when `PARTBOOK_URL` is set (see [`configuration.md`](configuration.md#partbook)). The backend calls partbook as a service account with the OIDC client-credentials grant, so partbook's token audience (`partbook-api`, partbook's `OIDC_AUDIENCE`) must be in that token. Create the client `procurement-hub-partbook` in the same realm:
+
+| Setting | Value |
+|---|---|
+| Client authentication | On (confidential client); copy its secret to `PARTBOOK_CLIENT_SECRET` |
+| Service accounts roles | On (client credentials grant) |
+| Standard flow, Direct access grants, Implicit flow | Off |
+| **Full scope allowed** | **Off** |
+| Mapper (*Client scopes → procurement-hub-partbook-dedicated → Mappers*) | **Audience**, *Included Client Audience* = `partbook-api`, *Add to access token* = on |
+
+`PARTBOOK_CLIENT_ID=procurement-hub-partbook`; `PARTBOOK_TOKEN_URL` is discovered from `OIDC_ISSUER` when unset. The service account only reads companies, which partbook allows to every caller its `ALLOWED_ROLES` admits (unset: any authenticated caller). If you restrict `ALLOWED_ROLES` in partbook, grant the service account one of those roles through the dedicated scope; it needs no maintainer or admin role. The `partbook-api` client itself (audience and roles, no flows) is set up as described in partbook's own Keycloak guide.
+
 ## Reference realm
 
-The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycloak/realm-example.json`](../web/e2e/keycloak/realm-example.json) (Keycloak's realm export format, for plain-http localhost origins and with test users). It shows the settings as JSON keys: `fullScopeAllowed: false`, the two mappers under the client's `protocolMappers` (its dedicated scope), the role assignments to the dedicated scope under `clientScopeMappings`, `pkce.code.challenge.method` and `post.logout.redirect.uris` under `attributes`, and `accessTokenLifespan`, `revokeRefreshToken` and `refreshTokenMaxReuse` on the realm.
+The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycloak/realm-example.json`](../web/e2e/keycloak/realm-example.json) (Keycloak's realm export format, for plain-http localhost origins and with test users). It shows the settings as JSON keys: `fullScopeAllowed: false`, the two mappers under the client's `protocolMappers` (its dedicated scope), the role assignments to the dedicated scope under `clientScopeMappings`, `pkce.code.challenge.method` and `post.logout.redirect.uris` under `attributes`, and `accessTokenLifespan`, `revokeRefreshToken` and `refreshTokenMaxReuse` on the realm. It also contains the partbook clients described above (with test-only secrets) and a test fixture client, `partbook-e2e-seed`, whose maintainer role lets the end-to-end tests create companies in partbook.
 
 ## Checklist
 
@@ -94,5 +109,6 @@ The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycl
 - [ ] Audience mapper adds `procurement-hub-api` to the access token; `OIDC_AUDIENCE=procurement-hub-api`
 - [ ] Group Membership mapper adds `groups` to the access token (if role-mapping rules use groups)
 - [ ] `ADMIN_ROLES` (and optionally `PURCHASER_ROLES`, `RECEIVER_ROLES`, `ALLOWED_ROLES`) name roles that appear in the access token
+- [ ] With `PARTBOOK_URL`: service-account client `procurement-hub-partbook` with an Audience mapper for `partbook-api`, Full scope allowed off
 - [ ] Access token lifespan 5 minutes; refresh token rotation on; **no** `offline_access`
 - [ ] Post-logout redirect URI registered, with the trailing slash

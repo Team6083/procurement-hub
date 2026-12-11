@@ -3,6 +3,8 @@ import {
   deleteReferenceRate,
   putReferenceRate,
   replaceVendor,
+  syncVendorsFromPartbook,
+  useListPartbookNameConflicts,
   useListReferenceRates,
   useListVendors,
 } from './generated/endpoints';
@@ -25,6 +27,18 @@ export function useCreateVendor() {
   return useGuardedMutation<VendorBody, Vendor>({
     mutationFn: (body) => createVendor(body),
   });
+}
+
+/** POST /vendors/sync-partbook: schedules the partbook vendor sync to run now (202, no body). */
+export function useSyncPartbook() {
+  return useGuardedMutation<void, void>({
+    mutationFn: () => syncVendorsFromPartbook(),
+  });
+}
+
+/** GET /partbook/name-conflicts: unlinked supplier companies a local vendor shares a name with (not paged). Only for users who may edit vendors. */
+export function usePartbookNameConflicts(enabled: boolean) {
+  return useListPartbookNameConflicts({ query: { enabled, select: items } });
 }
 
 export function usePutVendor() {
