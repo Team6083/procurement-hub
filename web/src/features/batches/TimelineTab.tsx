@@ -6,7 +6,7 @@ import type { AuditEvent } from '../../api/types';
 import { AuditTimeline, auditActionKey, isSystemActor } from '../../components/AuditTimeline';
 
 const actionIcons: Record<string, ReactNode> = {
-  'batch.created': <LuFilePlus />, 'batch.proposed': <LuSend />, 'batch.updated': <LuPencil />, 'batch.assignments_changed': <LuUsers />,
+  'batch.created': <LuFilePlus />, 'batch.proposed': <LuSend />, 'batch.submit_proposal': <LuSend />, 'batch.updated': <LuPencil />, 'batch.assignments_changed': <LuUsers />,
   'batch.open': <LuPlay />, 'batch.start_review': <LuEye />, 'batch.close': <LuCircleCheck />, 'batch.reopen': <LuRotateCcw />,
   'batch.cancel': <LuBan />, 'batch.reject_proposal': <LuX />, 'batch.withdraw_proposal': <LuUndo2 />, 'batch.auto_transition': <LuPlay />,
   'item.created': <LuFilePlus />, 'item.updated': <LuPencil />, 'item.withdrawn': <LuUndo2 />, 'item.deleted': <LuTrash2 />, 'item.resubmitted': <LuSend />,

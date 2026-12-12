@@ -22,7 +22,7 @@
     "assignments_incomplete": "請先指派至少一位審核者。",
     "deadline_required": "必須設定截止時間。",
     "deadline_not_in_future": "截止時間必須在未來。",
-    "no_pending_items": "沒有待審核的品項。",
+    "no_pending_items": "沒有待處理的品項。",
     "reason_required": "必須填寫原因。",
     "item_not_deletable": "此品項已無法刪除，請改用撤回。",
     "item_not_editable": "此品項已無法編輯或撤回。",

@@ -12,7 +12,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 |---|---|
 | Sign-in with OIDC (Keycloak), access-token validation, `ADMIN_ROLES`, `PURCHASER_ROLES`, `RECEIVER_ROLES`, `ALLOWED_ROLES` | Works |
 | Teams, members, subgroups, role-mapping rules (from `ROLE_MAPPINGS_FILE` or the API) that sync team membership from token claims | Works (API and web UI) |
-| Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy) | Works (API and web UI) |
+| Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy); a member's new batch starts as a private proposal draft that its proposer fills with items and then submits as a proposal or deletes | Works (API and web UI) |
 | Vendors and reference exchange rates | Works (API and web UI) |
 | Purchasing queue: approved items waiting to be ordered, marking items unpurchasable | Works (API and web UI) |
 | Vendor orders: draft, place, cancel, lines that can mix items of several teams, cost entries (shipping, fees, discounts, refunds) allocated per team or line, cost calculation in the base currency with exact rounding | Works (API and web UI) |

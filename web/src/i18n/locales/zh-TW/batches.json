@@ -5,6 +5,7 @@
     "purchasing": "採購"
   },
   "status": {
+    "proposal_draft": "提案草稿",
     "proposed": "已提案",
     "proposal_rejected": "提案已駁回",
     "draft": "草稿",
@@ -46,10 +47,10 @@
     "title": "標題",
     "description": "說明",
     "proposeInstead": "以提案方式送出而非建立草稿",
-    "proposeHelp": "提案需等待團隊管理員開放或駁回。",
-    "memberNote": "您的申請將以提案方式送出。",
+    "proposeHelp": "提案會先成為只有您看得到的草稿，準備好後再送出。",
+    "memberNote": "您的申請會先存成只有您看得到的草稿，準備好後再以提案方式送出。",
     "submitDraft": "建立草稿",
-    "submitPropose": "提議"
+    "submitPropose": "建立草稿"
   },
   "header": {
     "deadline": "截止時間",
@@ -203,6 +204,7 @@
     "actions": {
       "batch_created": "申請已建立",
       "batch_proposed": "申請已提議",
+      "batch_submit_proposal": "提案已送出",
       "batch_updated": "申請已編輯",
       "batch_assignments_changed": "指派已變更",
       "batch_open": "已開放收集品項",
@@ -229,6 +231,7 @@
   },
   "tasks": {
     "empty": "目前沒有需要您處理的事項。",
+    "drafts": "待送出的草稿",
     "proposals": "待處理的提案",
     "review": "待審核品項",
     "returned": "已退回的品項",
@@ -303,5 +306,14 @@
       "estimatedUnitPrice": "單價",
       "productUrl": "產品網址"
     }
+  },
+  "draft": {
+    "info": "只有您和系統管理員看得到這份草稿。您送出提案時才會通知團隊管理員。",
+    "readOnly": "這是成員尚未送出的提案草稿，只有建立它的成員可以修改。",
+    "submit": "送出提案",
+    "delete": "刪除草稿",
+    "noItems": "請先新增至少一個品項再送出。",
+    "submitConfirm": "要送出這份提案嗎？團隊管理員會收到通知，之後您就不能再編輯申請的資料。",
+    "deleteConfirm": "要刪除這份草稿與其中的品項嗎？此操作無法復原。"
   }
 }

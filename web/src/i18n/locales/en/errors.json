@@ -22,7 +22,7 @@
     "assignments_incomplete": "Assign at least one approver first.",
     "deadline_required": "A deadline is required.",
     "deadline_not_in_future": "The deadline must be in the future.",
-    "no_pending_items": "There are no pending items to review.",
+    "no_pending_items": "There are no pending items.",
     "reason_required": "A reason is required.",
     "item_not_deletable": "This item can no longer be deleted. Withdraw it instead.",
     "item_not_editable": "This item can no longer be edited or withdrawn.",

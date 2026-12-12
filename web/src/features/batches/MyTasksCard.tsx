@@ -58,13 +58,14 @@ export function MyTasksCard() {
   const { t: tb } = useTranslation('batches');
   const tasks = useMyTasks();
   const d = tasks.data;
+  const drafts = d?.proposalDrafts ?? [];
   const proposals = d?.proposalsToHandle ?? [];
   const review = d?.itemsToReview ?? [];
   const returned = d?.returnedItems ?? [];
   const confirm = d?.reviewsToConfirm ?? [];
   const purchase = d?.itemsToPurchase ?? [];
   const counts = [d?.draftVendorOrders?.count, d?.openProblems?.count, d?.linesToClose?.count, d?.deliveriesToMatch?.count];
-  const empty = proposals.length + review.length + returned.length + confirm.length + purchase.length + counts.reduce<number>((n, c) => n + (c ?? 0), 0) === 0;
+  const empty = drafts.length + proposals.length + review.length + returned.length + confirm.length + purchase.length + counts.reduce<number>((n, c) => n + (c ?? 0), 0) === 0;
 
   if (tasks.isPending) return <ListSkeleton rows={3} />;
   if (tasks.error) return <ErrorAlert error={tasks.error} />;
@@ -80,6 +81,9 @@ export function MyTasksCard() {
 
   return (
     <Stack gap="5">
+      <TaskGroup title={tb('tasks.drafts')} count={drafts.length}>
+        {drafts.map((x) => <BatchTask key={x.batch.id} batch={x.batch} />)}
+      </TaskGroup>
       <TaskGroup title={tb('tasks.proposals')} count={proposals.length}>
         {proposals.map((x) => <BatchTask key={x.batch.id} batch={x.batch} />)}
       </TaskGroup>
