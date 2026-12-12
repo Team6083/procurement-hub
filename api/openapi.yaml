@@ -797,10 +797,11 @@ paths:
       - $ref: "#/components/parameters/TeamId"
     post:
       operationId: createBatch
-      summary: Create a draft batch (team admin, propose=false) or propose one (any member)
+      summary: Create a draft batch (team admin, propose=false) or a proposal draft (any member)
       description: |
-        A team admin with `propose=false` creates a `draft`; otherwise a team member creates a `proposed`
-        batch. Non-members get 403, or 404 for a team with `members` visibility they cannot see (as in `getTeam`).
+        A team admin with `propose=false` creates a `draft`; otherwise a team member creates a `proposal_draft`
+        (origin `proposed`) that only they and system admins can see; no notification is sent until it is submitted
+        with `submitBatchProposal`. Non-members get 403, or 404 for a team with `members` visibility they cannot see (as in `getTeam`).
         Archived teams get 422 `team_archived`. `title` is required, at most 200 characters.
       requestBody:
         required: true
@@ -828,6 +829,7 @@ paths:
     get:
       operationId: getBatch
       summary: Batch details (404 when the caller cannot read it)
+      description: A `proposal_draft` batch is readable only by its proposer and system admins; everyone else gets 404.
       responses:
         "200":
           description: OK
@@ -847,7 +849,8 @@ paths:
         `deadline` and `visibilityOverride` accept an explicit JSON `null` to clear them; absent leaves
         them unchanged. While `collecting`, a changed deadline must be in the future
         (422 `deadline_not_in_future`). Closed batches (completed, cancelled, proposal_rejected) fail with
-        422 `batch_closed`; archived teams with 422 `team_archived`.
+        422 `batch_closed`; archived teams with 422 `team_archived`. A `proposal_draft` batch is edited only by its
+        proposer (title and description only; other callers, system admins included, get 403).
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -869,6 +872,64 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/VersionConflict" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    delete:
+      operationId: deleteBatch
+      summary: Delete a proposal draft (its proposer)
+      description: |
+        Hard delete of a `proposal_draft` batch and its items, no undo. Only the proposer may delete it (403 for a
+        system admin, who can only read it; 404 for everyone else). Any other status is 409 `invalid_transition`.
+        Audit records `batch.deleted` with the removed content in `changes`. No request body; archived teams get
+        422 `team_archived`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`version_conflict` (stale If-Match) or `invalid_transition`."
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/submit_proposal:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      operationId: submitBatchProposal
+      summary: Submit a proposal draft (its proposer)
+      description: |
+        Moves a `proposal_draft` batch to `proposed` and sends `batch.proposed` to the team's admins. Only the proposer
+        may submit (403 for a system admin; 404 for everyone else). The batch needs at least one item (422
+        `no_pending_items`); any other status is 409 `invalid_transition`. No request body.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Updated batch
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`version_conflict` (stale If-Match) or `invalid_transition`."
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -977,7 +1038,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: addBatchItem
-      summary: Add an item (team members; proposer only while `proposed`, anyone while `collecting`)
+      summary: Add an item (team members; proposer only while `proposal_draft` or `proposed`, anyone while `collecting`)
       description: |
         While the batch is `reviewing`, only a requester who currently has a `returned` item in it and team admins may add
         (others 403); the new item starts `pending`, can only be withdrawn while the batch is `reviewing` (deletable after a return to `collecting` if never reviewed), must be
@@ -1050,7 +1111,7 @@ paths:
       summary: Replace an item's editable fields
       description: |
         Full replacement (same validation as create); omitted optional fields are cleared. Allowed for the requester
-        while the item is `pending` in a `proposed`/`collecting` batch or `returned` in a `reviewing` batch, and for
+        while the item is `pending` in a `proposal_draft`, `proposed` or `collecting` batch or `returned` in a `reviewing` batch, and for
         team admins and system admins while the batch is `collecting` and the item is pending/returned. Other callers with a relation to the item get 422 `item_not_editable`; strangers 403.
         `autoFilledFields` / `lookupProvider` are accepted but ignored on update.
       parameters:
@@ -1081,7 +1142,7 @@ paths:
       operationId: deleteItem
       summary: Delete an item that was never reviewed
       description: |
-        Hard delete, no undo. Allowed only while the batch is `draft`, `proposed` or `collecting`, the item is `pending` and
+        Hard delete, no undo. Allowed only while the batch is `draft`, `proposal_draft`, `proposed` or `collecting`, the item is `pending` and
         `firstReviewedAt` is null (else 422 `item_not_deletable`; withdraw the item instead). The requester may delete their own
         item; team admins and system admins any item. Audit records `item.deleted` with the pre-delete content in `changes`.
         No request body.
@@ -1426,7 +1487,7 @@ paths:
       operationId: getMyTasks
       summary: Work waiting for the caller
       description: |
-        Everyone gets `proposalsToHandle`, `itemsToReview`, `returnedItems` and `reviewsToConfirm` (reviewing batches where the
+        Everyone gets `proposalDrafts` (the caller's own unsubmitted `proposal_draft` batches), `proposalsToHandle`, `itemsToReview`, `returnedItems` and `reviewsToConfirm` (reviewing batches where the
         caller is an approver and every item is decided). Purchasers also get `itemsToPurchase` (approved items with remaining
         quantity, grouped by `vendorId` exactly as the purchasing queue is: a deactivated vendor still forms its own group, marked `inactive`; the
         last group has `vendorId` and `vendor` null ("other"); `myBatches` counts those in batches where the
@@ -2932,7 +2993,7 @@ components:
         currency: { type: string }
     BatchStatus:
       type: string
-      enum: [proposed, proposal_rejected, draft, collecting, reviewing, purchasing, receiving, completed, cancelled]
+      enum: [proposal_draft, proposed, proposal_rejected, draft, collecting, reviewing, purchasing, receiving, completed, cancelled]
     BatchAction:
       type: string
       enum: [open, start_review, close, reopen, cancel, uncancel, reject_proposal, withdraw_proposal, restore_proposal, confirm_review, unconfirm_review]
@@ -3177,8 +3238,9 @@ components:
         myBatches: { type: integer }
     MyTasks:
       type: object
-      required: [proposalsToHandle, itemsToReview, returnedItems, reviewsToConfirm]
+      required: [proposalDrafts, proposalsToHandle, itemsToReview, returnedItems, reviewsToConfirm]
       properties:
+        proposalDrafts: { type: array, items: { $ref: "#/components/schemas/BatchTask" } }
         proposalsToHandle: { type: array, items: { $ref: "#/components/schemas/BatchTask" } }
         itemsToReview: { type: array, items: { $ref: "#/components/schemas/BatchTask" } }
         returnedItems: { type: array, items: { $ref: "#/components/schemas/Item" } }

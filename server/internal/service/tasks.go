@@ -46,6 +46,7 @@ type OwnedCountTask struct {
 // MyTasks is the "my tasks" payload. Role-specific parts are nil
 // for callers without the role.
 type MyTasks struct {
+	ProposalDrafts    []BatchTask // the caller's own unsubmitted proposals
 	ProposalsToHandle []BatchTask
 	ItemsToReview     []BatchTask
 	ReturnedItems     []domain.Item
@@ -59,8 +60,16 @@ type MyTasks struct {
 
 func (s *Tasks) For(ctx context.Context, actor authz.Actor) (*MyTasks, error) {
 	out := &MyTasks{
-		ProposalsToHandle: []BatchTask{}, ItemsToReview: []BatchTask{}, ReturnedItems: []domain.Item{},
+		ProposalDrafts: []BatchTask{}, ProposalsToHandle: []BatchTask{}, ItemsToReview: []BatchTask{}, ReturnedItems: []domain.Item{},
 		ReviewsToConfirm: []BatchTask{},
+	}
+
+	drafts, err := s.st.ProposalDraftsOf(ctx, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range drafts {
+		out.ProposalDrafts = append(out.ProposalDrafts, BatchTask{Batch: b})
 	}
 
 	var adminTeams []bson.ObjectID

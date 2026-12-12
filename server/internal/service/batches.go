@@ -46,11 +46,26 @@ func (s *Batches) load(ctx context.Context, actor authz.Actor, id bson.ObjectID)
 	if err != nil {
 		return nil, nil, mapStore(err)
 	}
-	if !actor.CanReadBatch(t.ID, t.Visibility, b.VisibilityOverride) {
+	if !canReadBatchRecord(actor, t, b) {
 		// Do not reveal existence of invisible batches.
 		return nil, nil, ErrNotFound
 	}
 	return b, t, nil
+}
+
+// canReadBatchRecord is CanReadBatch plus the proposal draft rule: only the proposer and
+// system admins (read-only) see a proposal_draft batch, whatever the team's visibility.
+func canReadBatchRecord(actor authz.Actor, t *domain.Team, b *domain.Batch) bool {
+	if b.Status == domain.BatchProposalDraft {
+		return actor.IsSystemAdmin || b.CreatedBy == actor.UserID
+	}
+	return actor.CanReadBatch(t.ID, t.Visibility, b.VisibilityOverride)
+}
+
+// proposalDraftReadOnly is true for a proposal_draft batch the actor may read but not change
+// (a system admin): only the proposer writes to a draft.
+func proposalDraftReadOnly(actor authz.Actor, b *domain.Batch) bool {
+	return b.Status == domain.BatchProposalDraft && b.CreatedBy != actor.UserID
 }
 
 // loadRestrictable is load plus the purchaser/receiver exception:
@@ -65,7 +80,7 @@ func (s *Batches) loadRestrictable(ctx context.Context, actor authz.Actor, id bs
 	if err != nil {
 		return nil, nil, false, mapStore(err)
 	}
-	if actor.CanReadBatch(t.ID, t.Visibility, b.VisibilityOverride) {
+	if canReadBatchRecord(actor, t, b) {
 		return b, t, false, nil
 	}
 	if (actor.IsPurchaser || actor.IsReceiver) && b.ReviewConfirmation != nil {
@@ -123,7 +138,7 @@ type CreateBatchInput struct {
 	Propose     bool
 }
 
-// Create makes a draft batch (team admin, propose=false) or a proposal (any member).
+// Create makes a draft batch (team admin, propose=false) or a proposal draft (any member).
 func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, in CreateBatchInput) (*domain.Batch, error) {
 	t, err := visibleTeam(ctx, s.st, actor, teamID)
 	if err != nil {
@@ -141,7 +156,7 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 	case actor.CanAdminTeam(teamID) && !in.Propose:
 		b.Status, b.Origin = domain.BatchDraft, "created"
 	case actor.IsMember(teamID):
-		b.Status, b.Origin = domain.BatchProposed, "proposed"
+		b.Status, b.Origin = domain.BatchProposalDraft, "proposed" // submitted later with SubmitProposal
 	default:
 		return nil, ErrForbidden
 	}
@@ -154,16 +169,7 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 		if err := s.st.InsertBatch(ctx, b); err != nil {
 			return err
 		}
-		action := "batch.created"
-		if b.Status == domain.BatchProposed {
-			action = "batch.proposed"
-		}
-		if b.Status == domain.BatchProposed {
-			if err := s.st.Emit(ctx, store.EventRecord{Type: "batch.proposed", Actor: actor.UserID.Hex(), TeamID: b.TeamID, BatchID: b.ID, ObjectID: b.ID.Hex()}); err != nil {
-				return err
-			}
-		}
-		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, action, domain.AuditChange{Field: "status", From: "", To: string(b.Status)}))
+		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, "batch.created", domain.AuditChange{Field: "status", From: "", To: string(b.Status)}))
 	})
 	if err != nil {
 		return nil, err
@@ -242,7 +248,7 @@ func (s *Batches) List(ctx context.Context, actor authz.Actor, in ListBatchesInp
 			if err != nil {
 				return nil, mapStore(err)
 			}
-			if !actor.CanReadBatch(t.ID, t.Visibility, b.VisibilityOverride) {
+			if !canReadBatchRecord(actor, t, &b) {
 				continue
 			}
 			if len(page.Items) == limit {
@@ -279,7 +285,12 @@ func (s *Batches) Update(ctx context.Context, actor authz.Actor, id bson.ObjectI
 	if err != nil {
 		return nil, err
 	}
-	if !actor.CanAdminTeam(t.ID) {
+	if b.Status == domain.BatchProposalDraft {
+		// The proposer edits the details of their draft; deadline and visibility belong to the team's admins.
+		if b.CreatedBy != actor.UserID || p.DeadlineSet || p.VisibilitySet {
+			return nil, ErrForbidden
+		}
+	} else if !actor.CanAdminTeam(t.ID) {
 		return nil, ErrForbidden
 	}
 	if t.Archived {
@@ -390,7 +401,7 @@ func (s *Batches) SetAssignments(ctx context.Context, actor authz.Actor, id bson
 	if err != nil {
 		return nil, err
 	}
-	if !actor.CanAdminTeam(t.ID) {
+	if !actor.CanAdminTeam(t.ID) || b.Status == domain.BatchProposalDraft {
 		return nil, ErrForbidden
 	}
 	if t.Archived {
@@ -476,6 +487,8 @@ func (s *Batches) Transition(ctx context.Context, actor authz.Actor, id bson.Obj
 	}
 	isProposer := b.CreatedBy == actor.UserID && b.Origin == "proposed"
 	switch in.Action {
+	case domain.ActSubmitProposal:
+		return nil, Rule("invalid_transition", "Submit a proposal draft with the submit_proposal endpoint.")
 	case domain.ActWithdrawProposal:
 		if !isProposer {
 			return nil, ErrForbidden
@@ -495,6 +508,64 @@ func (s *Batches) Transition(ctx context.Context, actor authz.Actor, id bson.Obj
 		}
 	}
 	return s.transition(ctx, actor.UserID.Hex(), b, version, in, isProposer)
+}
+
+// SubmitProposal turns the caller's proposal draft into a proposal: at least one item is
+// required, and admins are notified (batch.proposed) only now.
+func (s *Batches) SubmitProposal(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) (*domain.Batch, error) {
+	b, t, err := s.load(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if b.CreatedBy != actor.UserID || b.Origin != "proposed" {
+		return nil, ErrForbidden
+	}
+	if t.Archived {
+		return nil, Rule("team_archived", "Archived teams are read-only.")
+	}
+	return s.transition(ctx, actor.UserID.Hex(), b, version, TransitionInput{Action: domain.ActSubmitProposal}, true)
+}
+
+// DeleteProposalDraft hard-deletes the caller's proposal draft and its items. The audit event keeps
+// the removed content; the batch number and item numbers are not reused.
+func (s *Batches) DeleteProposalDraft(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) error {
+	b, t, err := s.load(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	if b.CreatedBy != actor.UserID || b.Origin != "proposed" {
+		return ErrForbidden
+	}
+	if t.Archived {
+		return Rule("team_archived", "Archived teams are read-only.")
+	}
+	if b.Status != domain.BatchProposalDraft {
+		return Rule("invalid_transition", "Only a proposal draft can be deleted.")
+	}
+	return s.st.WithTx(ctx, func(ctx context.Context) error {
+		cur, err := s.st.GetBatch(ctx, b.ID)
+		if err != nil {
+			return mapStore(err)
+		}
+		if cur.Status != domain.BatchProposalDraft {
+			return Rule("invalid_transition", "Only a proposal draft can be deleted.")
+		}
+		items, err := s.st.ListItems(ctx, b.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.st.DeleteBatch(ctx, b.ID, version); err != nil {
+			return mapStore(err)
+		}
+		if err := s.st.DeleteItemsOfBatch(ctx, b.ID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), cur, "batch.deleted",
+			domain.AuditChange{Field: "batch", From: struct {
+				Batch *domain.Batch `json:"batch"`
+				Items []domain.Item `json:"items"`
+			}{cur, items}, To: nil}))
+	})
 }
 
 // transition is the permission-free core, also used by the deadline job.
@@ -622,6 +693,8 @@ func (s *Batches) emitBatchEvent(ctx context.Context, actor string, pre, b *doma
 		typ = "batch.cancelled"
 	case domain.ActUncancel:
 		typ, undone = "batch.cancelled", true
+	case domain.ActSubmitProposal:
+		typ = "batch.proposed"
 	case domain.ActRejectProposal:
 		typ = "batch.proposal_rejected"
 	case domain.ActRestoreProposal:
@@ -797,7 +870,7 @@ func ruleFromDomain(err error) error {
 	case errors.Is(err, domain.ErrDeadlinePast):
 		return Rule(err.Error(), "The deadline must be in the future.")
 	case errors.Is(err, domain.ErrNoPendingItems):
-		return Rule(err.Error(), "The batch has no pending items to review.")
+		return Rule(err.Error(), "The batch has no pending items.")
 	case errors.Is(err, domain.ErrReasonRequired):
 		return Rule(err.Error(), "A reason is required.")
 	case errors.Is(err, domain.ErrItemsUndecided):

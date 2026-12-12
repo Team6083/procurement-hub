@@ -190,6 +190,16 @@ func TestHTTPForceRejectWithdrawAndTasks(t *testing.T) {
 func TestHTTPProposalsAndTasks(t *testing.T) {
 	w := setup(t)
 	p := w.do(t, call{token: w.mem, method: "POST", path: w.path("/teams/{}/batches", w.teamID), body: map[string]any{"title": "Please buy", "propose": true}}).expect(201)
+	if p.String("status") != "proposal_draft" {
+		t.Fatalf("status = %s", p.String("status"))
+	}
+	bp := w.path("/batches/{}", p.String("id"))
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody("first")}).expect(201)
+	p = w.do(t, call{token: w.mem, method: "GET", path: bp}).expect(200)
+	if n := len(w.do(t, call{token: w.adm, method: "GET", path: "/api/v1/me/tasks"}).expect(200).JSON()["proposalsToHandle"].([]any)); n != 0 {
+		t.Errorf("a draft must not be a task for admins: %d", n)
+	}
+	p = w.do(t, call{token: w.mem, method: "POST", path: bp + "/submit_proposal", ifMatch: p.ETag()}).expect(200)
 	if p.String("status") != "proposed" {
 		t.Fatalf("status = %s", p.String("status"))
 	}
@@ -197,13 +207,95 @@ func TestHTTPProposalsAndTasks(t *testing.T) {
 	if n := len(tasks.JSON()["proposalsToHandle"].([]any)); n != 1 {
 		t.Errorf("proposalsToHandle = %d", n)
 	}
-	bp := w.path("/batches/{}", p.String("id"))
 	w.do(t, call{token: w.appr, method: "POST", path: bp + "/transitions", ifMatch: p.ETag(), body: map[string]any{"action": "withdraw_proposal"}}).expect(403, "forbidden")
 	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: p.ETag(), body: map[string]any{"action": "reject_proposal"}}).expect(422, "reason_required")
 	rej := w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: p.ETag(), body: map[string]any{"action": "reject_proposal", "reason": "no budget"}}).expect(200)
 	if rej.String("status") != "proposal_rejected" || rej.String("statusReason") != "no budget" {
 		t.Errorf("rejected proposal: %s", rej.Body)
 	}
+}
+
+// A member's new batch is a private draft until the proposer submits it.
+func TestHTTPProposalDraft(t *testing.T) {
+	w := setup(t)
+	d := w.do(t, call{token: w.mem, method: "POST", path: w.path("/teams/{}/batches", w.teamID), body: map[string]any{"title": "Draft"}}).expect(201)
+	if d.String("status") != "proposal_draft" || d.String("origin") != "proposed" {
+		t.Fatalf("created: %s", d.Body)
+	}
+	bp := w.path("/batches/{}", d.String("id"))
+	events := func(token string) int { // events of the draft in the team audit log
+		n := 0
+		for _, ev := range w.do(t, call{token: token, method: "GET", path: w.path("/teams/{}/audit", w.teamID)}).expect(200).Items() {
+			if ev.(map[string]any)["batchId"] == d.String("id") {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Only the proposer and system admins see it; team admins and members get 404, lists leave it out.
+	for _, tok := range []string{w.adm, w.appr, w.outsider} {
+		w.do(t, call{token: tok, method: "GET", path: bp}).expect(404, "not_found")
+		w.do(t, call{token: tok, method: "GET", path: bp + "/items"}).expect(404, "not_found")
+		w.do(t, call{token: tok, method: "POST", path: bp + "/items", body: itemBody("x")}).expect(404, "not_found")
+		if n := len(w.do(t, call{token: tok, method: "GET", path: "/api/v1/batches"}).expect(200).Items()); n != 0 {
+			t.Errorf("a draft is listed for another user: %d", n)
+		}
+	}
+	if n := events(w.adm); n != 0 {
+		t.Errorf("a draft's audit events reach the team audit log: %d", n)
+	}
+	for _, tok := range []string{w.mem, w.root} {
+		w.do(t, call{token: tok, method: "GET", path: bp}).expect(200)
+		if n := len(w.do(t, call{token: tok, method: "GET", path: "/api/v1/batches"}).expect(200).Items()); n != 1 {
+			t.Errorf("draft not listed for its reader: %d", n)
+		}
+	}
+	tasks := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/me/tasks"}).expect(200)
+	if n := len(tasks.JSON()["proposalDrafts"].([]any)); n != 1 {
+		t.Errorf("proposalDrafts = %d", n)
+	}
+
+	// The proposer edits the draft and its items.
+	d = w.do(t, call{token: w.mem, method: "PATCH", path: bp, ifMatch: d.ETag(), body: map[string]any{"title": "Draft 2"}}).expect(200)
+	it := w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody("a")}).expect(201)
+	w.do(t, call{token: w.mem, method: "PUT", path: w.path("/items/{}", it.String("id")), ifMatch: it.ETag(), body: itemBody("a2")}).expect(200)
+	d = w.do(t, call{token: w.mem, method: "GET", path: bp}).expect(200)
+
+	// A system admin is read-only.
+	w.do(t, call{token: w.root, method: "PATCH", path: bp, ifMatch: d.ETag(), body: map[string]any{"title": "x"}}).expect(403, "forbidden")
+	w.do(t, call{token: w.root, method: "POST", path: bp + "/items", body: itemBody("x")}).expect(403, "forbidden")
+	w.do(t, call{token: w.root, method: "PUT", path: w.path("/items/{}", it.String("id")), ifMatch: it.ETag(), body: itemBody("x")}).expect(403, "forbidden")
+	w.do(t, call{token: w.root, method: "DELETE", path: w.path("/items/{}", it.String("id")), ifMatch: it.ETag()}).expect(403, "forbidden")
+	w.do(t, call{token: w.root, method: "POST", path: bp + "/submit_proposal", ifMatch: d.ETag()}).expect(403, "forbidden")
+	w.do(t, call{token: w.root, method: "DELETE", path: bp, ifMatch: d.ETag()}).expect(403, "forbidden")
+	w.do(t, call{token: w.root, method: "POST", path: bp + "/transitions", ifMatch: d.ETag(), body: map[string]any{"action": "cancel", "reason": "x"}}).expect(409, "invalid_transition")
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/transitions", ifMatch: d.ETag(), body: map[string]any{"action": "withdraw_proposal"}}).expect(409, "invalid_transition")
+
+	// Stale versions conflict, and a draft without items cannot be submitted.
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/submit_proposal", ifMatch: `"1"`}).expect(409, "version_conflict")
+	w.do(t, call{token: w.mem, method: "DELETE", path: bp, ifMatch: `"1"`}).expect(409, "version_conflict")
+	empty := w.do(t, call{token: w.mem, method: "POST", path: w.path("/teams/{}/batches", w.teamID), body: map[string]any{"title": "Empty"}}).expect(201)
+	w.do(t, call{token: w.mem, method: "POST", path: w.path("/batches/{}", empty.String("id")) + "/submit_proposal", ifMatch: empty.ETag()}).expect(422, "no_pending_items")
+
+	// Delete: hard delete, 204, the batch and its items are gone and the audit log keeps the content.
+	w.do(t, call{token: w.mem, method: "DELETE", path: bp, ifMatch: d.ETag()}).expect(204)
+	w.do(t, call{token: w.mem, method: "GET", path: bp}).expect(404, "not_found")
+	w.do(t, call{token: w.mem, method: "DELETE", path: w.path("/items/{}", it.String("id")), ifMatch: it.ETag()}).expect(404, "not_found")
+	if n := events(w.adm); n != 0 {
+		t.Errorf("a deleted draft's audit events reach team admins: %d", n)
+	}
+
+	// Submitted proposals cannot be deleted, and nobody but the proposer submits or deletes.
+	w.do(t, call{token: w.mem, method: "POST", path: w.path("/batches/{}", empty.String("id")) + "/items", body: itemBody("b")}).expect(201)
+	empty = w.do(t, call{token: w.mem, method: "GET", path: w.path("/batches/{}", empty.String("id"))}).expect(200)
+	ep := w.path("/batches/{}", empty.String("id"))
+	sub := w.do(t, call{token: w.mem, method: "POST", path: ep + "/submit_proposal", ifMatch: empty.ETag()}).expect(200)
+	w.do(t, call{token: w.adm, method: "POST", path: ep + "/submit_proposal", ifMatch: sub.ETag()}).expect(403, "forbidden")
+	w.do(t, call{token: w.adm, method: "DELETE", path: ep, ifMatch: sub.ETag()}).expect(403, "forbidden")
+	w.do(t, call{token: w.mem, method: "POST", path: ep + "/submit_proposal", ifMatch: sub.ETag()}).expect(409, "invalid_transition")
+	w.do(t, call{token: w.mem, method: "DELETE", path: ep, ifMatch: sub.ETag()}).expect(409, "invalid_transition")
+	w.do(t, call{token: w.adm, method: "GET", path: ep}).expect(200)
 }
 
 // Visibility through the HTTP layer.

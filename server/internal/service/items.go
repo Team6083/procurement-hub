@@ -208,7 +208,7 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 		return nil, Rule("team_archived", "Archived teams are read-only.")
 	}
 	switch b.Status {
-	case domain.BatchProposed:
+	case domain.BatchProposalDraft, domain.BatchProposed:
 		if b.CreatedBy != actor.UserID {
 			return nil, ErrForbidden
 		}
@@ -287,6 +287,12 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 		if err := s.st.InsertItem(ctx, it); err != nil {
 			return err
 		}
+		if b.Status == domain.BatchProposalDraft {
+			// Excludes a concurrent delete or submit of the draft.
+			if err := s.st.BumpBatch(ctx, b.ID); err != nil {
+				return mapStore(err)
+			}
+		}
 		if duringReview {
 			if err := s.requireReviewing(ctx, b.ID); err != nil {
 				return err
@@ -361,7 +367,7 @@ func addedDuringReview(it *domain.Item, b *domain.Batch) bool {
 func canModify(actor authz.Actor, it *domain.Item, b *domain.Batch) bool {
 	if it.RequesterID == actor.UserID {
 		switch {
-		case it.Status == domain.ItemPending && (b.Status == domain.BatchProposed || b.Status == domain.BatchCollecting):
+		case it.Status == domain.ItemPending && (b.Status == domain.BatchProposalDraft || b.Status == domain.BatchProposed || b.Status == domain.BatchCollecting):
 			return true
 		case it.Status == domain.ItemReturned && b.Status == domain.BatchReviewing:
 			return true
@@ -387,6 +393,9 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		return nil, Rule("team_archived", "Archived teams are read-only.")
 	}
 	if !canModify(actor, it, b) {
+		if proposalDraftReadOnly(actor, b) {
+			return nil, ErrForbidden
+		}
 		if it.RequesterID == actor.UserID || actor.CanAdminTeam(b.TeamID) {
 			return nil, Rule("item_not_editable", "This item can no longer be edited.")
 		}
@@ -471,6 +480,9 @@ func (s *Items) Withdraw(ctx context.Context, actor authz.Actor, id bson.ObjectI
 		return nil, Rule("team_archived", "Archived teams are read-only.")
 	}
 	if !canModify(actor, it, b) {
+		if proposalDraftReadOnly(actor, b) {
+			return nil, ErrForbidden
+		}
 		if it.RequesterID == actor.UserID || actor.CanAdminTeam(b.TeamID) {
 			return nil, Rule("item_not_editable", "This item can no longer be withdrawn.")
 		}
@@ -483,6 +495,9 @@ func (s *Items) Withdraw(ctx context.Context, actor authz.Actor, id bson.ObjectI
 // requester for their own item, a team admin for any. Whether the item
 // qualifies at all is itemDeletable.
 func canDelete(actor authz.Actor, it *domain.Item, b *domain.Batch) bool {
+	if proposalDraftReadOnly(actor, b) {
+		return false
+	}
 	return it.RequesterID == actor.UserID || actor.CanAdminTeam(b.TeamID)
 }
 
@@ -490,7 +505,7 @@ func canDelete(actor authz.Actor, it *domain.Item, b *domain.Batch) bool {
 // proposed or collecting batch.
 func itemDeletable(it *domain.Item, b *domain.Batch) bool {
 	switch b.Status {
-	case domain.BatchDraft, domain.BatchProposed, domain.BatchCollecting:
+	case domain.BatchDraft, domain.BatchProposalDraft, domain.BatchProposed, domain.BatchCollecting:
 	default:
 		return false
 	}
