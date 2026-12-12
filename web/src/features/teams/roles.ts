@@ -35,3 +35,20 @@ export function canAdminTeam(me: Pick<Me, 'isSystemAdmin' | 'memberships'> | und
 export function isTeamMember(me: Pick<Me, 'memberships'> | undefined, teamId: string | undefined): boolean {
   return !!me && !!teamId && me.memberships.some((m) => m.teamId === teamId);
 }
+
+export interface SubgroupSources {
+  ssoSubgroupId: string | null;
+  defaultSubgroupId: string;
+  effectiveSubgroupId: string | null;
+}
+
+/** Where a member's effective default subgroup comes from: the manual choice, SSO, or nowhere. */
+export function subgroupSource(m: SubgroupSources): 'manual' | 'sso' | 'none' {
+  if (!m.effectiveSubgroupId) return 'none';
+  return m.effectiveSubgroupId === m.defaultSubgroupId ? 'manual' : 'sso';
+}
+
+/** "Use SSO default" makes sense only while a manual choice overrides an SSO subgroup. */
+export function canUseSsoSubgroup(m: SubgroupSources): boolean {
+  return !!m.ssoSubgroupId && m.defaultSubgroupId !== '';
+}

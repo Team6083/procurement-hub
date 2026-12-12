@@ -46,6 +46,20 @@ Add these mappers to the dedicated scope of `procurement-hub-web` (*Client scope
 
 With *Full group path* on, a group `members` under `teams/alpha` appears as `/teams/alpha/members`, which matches the role-mapping pattern `/teams/*/members` (`ROLE_MAPPINGS_FILE` or the admin UI).
 
+A rule can also set the member's default subgroup from the group path. With groups such as `/teams/alpha/members/hardware`, this rule adds the member to team `alpha` and, when the team has an active subgroup named or aliased `hardware` (case does not matter), makes it their SSO default subgroup:
+
+```yaml
+rules:
+  - id: team-subgroups
+    claim: groups
+    pattern: /teams/*/members/*
+    team: $1
+    role: member
+    subgroup: $2
+```
+
+A subgroup the team does not have, or that is inactive, is skipped with a warning in the server log. A subgroup chosen by hand in the app takes precedence over the SSO one. See the [rules file format](configuration.md#authentication-and-authorization) for details.
+
 Realm and client roles reach the access token through Keycloak's default `roles` client scope (`realm_access.roles` and `resource_access.<client id>.roles`); no extra role mapper is needed.
 
 ## 3. Roles

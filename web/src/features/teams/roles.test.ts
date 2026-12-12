@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAdminTeam, canClearManualRole, canRemoveMember, isTeamMember, showSsoLock } from './roles';
+import { canAdminTeam, canUseSsoSubgroup, subgroupSource, canClearManualRole, canRemoveMember, isTeamMember, showSsoLock } from './roles';
 
 describe('SSO lock and member actions', () => {
   it('shows the lock exactly when an SSO role exists', () => {
@@ -38,5 +38,18 @@ describe('team permissions', () => {
   it('detects membership', () => {
     expect(isTeamMember(me, 'b')).toBe(true);
     expect(isTeamMember(me, 'c')).toBe(false);
+  });
+});
+
+describe('SSO subgroup', () => {
+  it('tells where the effective subgroup comes from', () => {
+    expect(subgroupSource({ ssoSubgroupId: 'a', defaultSubgroupId: '', effectiveSubgroupId: 'a' })).toBe('sso');
+    expect(subgroupSource({ ssoSubgroupId: 'a', defaultSubgroupId: 'b', effectiveSubgroupId: 'b' })).toBe('manual');
+    expect(subgroupSource({ ssoSubgroupId: 'a', defaultSubgroupId: '', effectiveSubgroupId: null })).toBe('none');
+  });
+  it('offers "use SSO default" only when a manual choice overrides an SSO subgroup', () => {
+    expect(canUseSsoSubgroup({ ssoSubgroupId: 'a', defaultSubgroupId: 'b', effectiveSubgroupId: 'b' })).toBe(true);
+    expect(canUseSsoSubgroup({ ssoSubgroupId: 'a', defaultSubgroupId: '', effectiveSubgroupId: 'a' })).toBe(false);
+    expect(canUseSsoSubgroup({ ssoSubgroupId: null, defaultSubgroupId: 'b', effectiveSubgroupId: 'b' })).toBe(false);
   });
 });

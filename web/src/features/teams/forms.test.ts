@@ -39,8 +39,10 @@ describe('schemas', () => {
     for (const slug of ['', 'My', '-a', 'a-', 'a--b', 'a_b']) expect(createTeamSchema.safeParse({ ...ok, slug }).success).toBe(false);
   });
   it('requires pattern and team for role mappings', () => {
-    const base = { claim: 'groups', pattern: '/teams/*/members', team: '$1', role: 'member', enabled: true, description: '' };
+    const base = { claim: 'groups', pattern: '/teams/*/members', team: '$1', role: 'member', enabled: true, description: '', subgroup: '' };
     expect(roleMappingSchema.safeParse(base).success).toBe(true);
+    expect(roleMappingSchema.safeParse({ ...base, subgroup: '$2' }).success).toBe(true);
+    expect(roleMappingSchema.safeParse({ ...base, subgroup: ' $2' }).success).toBe(false); // the server rejects outer spaces
     expect(roleMappingSchema.safeParse({ ...base, pattern: ' ' }).success).toBe(false);
   });
 });

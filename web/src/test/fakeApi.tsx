@@ -78,13 +78,13 @@ export function me(over: Partial<Me> = {}): Me {
   return {
     id: 'u1', username: 'alice', email: 'alice@example.org', displayName: 'Alice', locale: null, notificationPrefs: null,
     createdAt: at, updatedAt: at, version: 1, isSystemAdmin: false, isPurchaser: false, isReceiver: false,
-    memberships: [{ teamId: 't1', slug: 'robotics', name: 'Robotics', role: 'admin', ssoRole: '', manualRole: 'admin', defaultSubgroupId: 'g1' }],
+    memberships: [{ teamId: 't1', slug: 'robotics', name: 'Robotics', role: 'admin', ssoRole: '', manualRole: 'admin', ssoSubgroupId: null, defaultSubgroupId: 'g1', effectiveSubgroupId: 'g1' }],
     ...over,
   };
 }
 
 export function member(id: string, name: string): TeamMember {
-  return { userId: id, username: name.toLowerCase(), displayName: name, email: `${name.toLowerCase()}@example.org`, ssoRole: '', manualRole: 'member', effectiveRole: 'member', defaultSubgroupId: '', version: 1 };
+  return { userId: id, username: name.toLowerCase(), displayName: name, email: `${name.toLowerCase()}@example.org`, ssoRole: '', manualRole: 'member', effectiveRole: 'member', ssoSubgroupId: null, defaultSubgroupId: '', effectiveSubgroupId: null, version: 1 };
 }
 
 export function batch(over: Partial<Batch> = {}): Batch {
