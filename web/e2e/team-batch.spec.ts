@@ -89,8 +89,8 @@ test('a member drafts a proposal with two items and submits it', async ({ browse
   await dialog.getByLabel('Title').fill(batchTitle);
   await dialog.getByRole('button', { name: 'Create draft' }).click();
 
-  // The new batch is a draft that only the proposer sees, until it is submitted.
-  await expect(page.getByRole('heading', { name: `#1 ${batchTitle}` })).toBeVisible();
+  // The new batch is a draft that only the proposer sees, until it is submitted; it has no number yet.
+  await expect(page.getByRole('heading', { name: batchTitle, exact: true })).toBeVisible();
   await expectBatchStatus(page, 'Proposal draft');
   batchPath = new URL(page.url()).pathname;
 
@@ -102,6 +102,7 @@ test('a member drafts a proposal with two items and submits it', async ({ browse
   await submit.getByRole('button', { name: 'Submit proposal' }).click();
   await expect(submit).toBeHidden();
   await expectBatchStatus(page, 'Proposed');
+  await expect(page.getByRole('heading', { name: `#1 ${batchTitle}` })).toBeVisible();
 });
 
 test('the team admin sets assignments and opens the batch for collection', async ({ browser }) => {

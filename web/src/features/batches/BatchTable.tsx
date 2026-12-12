@@ -23,7 +23,7 @@ export function BatchTable({ batches, teamName, empty }: { batches: Batch[]; tea
           key: 'title', header: t('list.batchTitle'), priority: 'primary',
           cell: (b) => (
             <>
-              <Text as="span" color="fg.muted" fontWeight="normal" fontVariantNumeric="tabular-nums" me="1.5">#{b.number}</Text>
+              <Text as="span" color="fg.muted" fontWeight="normal" fontVariantNumeric="tabular-nums" me="1.5">{b.number !== null && `#${b.number}`}</Text>
               <RouteAnchor to={paths.batch(b.id)}>{b.title}</RouteAnchor>
             </>
           ),

@@ -76,7 +76,7 @@ type ReviewConfirmation struct {
 type Batch struct {
 	ID                 bson.ObjectID       `bson:"_id,omitempty" json:"id"`
 	TeamID             bson.ObjectID       `bson:"teamId" json:"teamId"`
-	Number             int                 `bson:"number" json:"number"`
+	Number             *int                `bson:"number,omitempty" json:"number"` // nil for a proposal draft until it is submitted
 	Title              string              `bson:"title" json:"title"`
 	Description        string              `bson:"description" json:"description"`
 	Status             BatchStatus         `bson:"status" json:"status"`

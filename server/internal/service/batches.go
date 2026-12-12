@@ -161,11 +161,13 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 		return nil, ErrForbidden
 	}
 	err = s.st.WithTx(ctx, func(ctx context.Context) error {
-		n, err := s.st.NextBatchNumber(ctx, teamID)
-		if err != nil {
-			return mapStore(err)
+		if b.Status != domain.BatchProposalDraft { // a draft is numbered when it is submitted
+			n, err := s.st.NextBatchNumber(ctx, teamID)
+			if err != nil {
+				return mapStore(err)
+			}
+			b.Number = &n
 		}
-		b.Number = n
 		if err := s.st.InsertBatch(ctx, b); err != nil {
 			return err
 		}
@@ -175,6 +177,14 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 		return nil, err
 	}
 	return b, nil
+}
+
+// batchNumber is the batch's number for displays that only see numbered batches (0 without one).
+func batchNumber(b *domain.Batch) int {
+	if b.Number == nil {
+		return 0
+	}
+	return *b.Number
 }
 
 func (s *Batches) event(actor string, b *domain.Batch, action string, changes ...domain.AuditChange) domain.AuditEvent {
@@ -620,6 +630,14 @@ func (s *Batches) transition(ctx context.Context, actorLabel string, b *domain.B
 		}
 		if in.Action == domain.ActOpen && deadline != nil && b.Deadline == nil {
 			set = append(set, bson.E{Key: "deadline", Value: *deadline})
+		}
+		if in.Action == domain.ActSubmitProposal {
+			n, err := s.st.NextBatchNumber(ctx, b.TeamID) // numbered on submit, in this transaction
+			if err != nil {
+				return mapStore(err)
+			}
+			set = append(set, bson.E{Key: "number", Value: n})
+			changes = append(changes, domain.AuditChange{Field: "number", From: nil, To: n})
 		}
 		switch in.Action {
 		case domain.ActConfirmReview:

@@ -41,7 +41,8 @@ var indexes0001 = []indexSpec{
 	{coll: "memberships", keys: asc("teamId", "userId"), unique: true},
 	{coll: "memberships", keys: asc("userId")},
 	{coll: "batches", keys: asc("teamId", "status", "updatedAt")},
-	{coll: "batches", keys: asc("teamId", "number"), unique: true},
+	// Proposal drafts have no number until they are submitted, so they never collide here.
+	{coll: "batches", keys: asc("teamId", "number"), unique: true, partial: "number"},
 	{coll: "items", keys: asc("batchId", "seqNo"), unique: true},
 	{coll: "items", keys: asc("teamId", "status")},
 	{coll: "items", keys: asc("requesterId")},

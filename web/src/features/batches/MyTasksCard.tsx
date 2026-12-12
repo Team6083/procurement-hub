@@ -11,11 +11,14 @@ import { RouteAnchor } from '../../components/RouteLinks';
 import { paths } from '../../paths';
 import { StatusBadge } from '../../components/StatusBadge';
 
+/** `#<number> <title>`, or just the title for a proposal draft, which has no number yet. */
+const batchLabel = (b: Batch) => (b.number === null ? b.title : `#${b.number} ${b.title}`);
+
 /** A link to a batch with what waits there as a badge beside it, not in parentheses inside the link. */
 function BatchTask({ batch, badge }: { batch: Batch; badge?: string }) {
   return (
     <HStack gap="2" wrap="wrap">
-      <RouteAnchor to={paths.batch(batch.id)}>#{batch.number} {batch.title}</RouteAnchor>
+      <RouteAnchor to={paths.batch(batch.id)}>{batchLabel(batch)}</RouteAnchor>
       {badge && <StatusBadge tone="attention">{badge}</StatusBadge>}
     </HStack>
   );

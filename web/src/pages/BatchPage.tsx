@@ -54,7 +54,7 @@ export function BatchPage() {
   return (
     <Stack gap="6">
       <Stack gap="4">
-        <TitleBar level={1} title={`#${batch.number} ${batch.title}`} after={
+        <TitleBar level={1} title={batch.number === null ? batch.title : `#${batch.number} ${batch.title}`} after={
             <HStack gap="2">
               <BatchStatusBadge status={batch.status} />
               {batch.origin === 'proposed' && <Badge variant="outline">{t('header.proposed')}</Badge>}

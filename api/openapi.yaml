@@ -801,7 +801,7 @@ paths:
       description: |
         A team admin with `propose=false` creates a `draft`; otherwise a team member creates a `proposal_draft`
         (origin `proposed`) that only they and system admins can see; no notification is sent until it is submitted
-        with `submitBatchProposal`. Non-members get 403, or 404 for a team with `members` visibility they cannot see (as in `getTeam`).
+        with `submitBatchProposal`. A draft has no `number` (null) until it is submitted, so deleted drafts leave no gaps. Non-members get 403, or 404 for a team with `members` visibility they cannot see (as in `getTeam`).
         Archived teams get 422 `team_archived`. `title` is required, at most 200 characters.
       requestBody:
         required: true
@@ -907,7 +907,7 @@ paths:
       operationId: submitBatchProposal
       summary: Submit a proposal draft (its proposer)
       description: |
-        Moves a `proposal_draft` batch to `proposed` and sends `batch.proposed` to the team's admins. Only the proposer
+        Moves a `proposal_draft` batch to `proposed`, assigns its per-team `number` and sends `batch.proposed` to the team's admins. Only the proposer
         may submit (403 for a system admin; 404 for everyone else). The batch needs at least one item (422
         `no_pending_items`); any other status is 409 `invalid_transition`. No request body.
       parameters:
@@ -3009,7 +3009,7 @@ components:
       properties:
         id: { type: string }
         teamId: { type: string }
-        number: { type: integer, description: Per-team batch number. }
+        number: { type: [integer, "null"], description: "Per-team batch number; null while the batch is a `proposal_draft`, assigned when it is submitted." }
         title: { type: string }
         description: { type: string }
         status: { $ref: "#/components/schemas/BatchStatus" }

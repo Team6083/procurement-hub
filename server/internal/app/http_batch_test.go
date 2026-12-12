@@ -298,6 +298,28 @@ func TestHTTPProposalDraft(t *testing.T) {
 	w.do(t, call{token: w.adm, method: "GET", path: ep}).expect(200)
 }
 
+// A proposal draft has no number; the number is assigned on submit, so deleted drafts leave no gap.
+func TestHTTPProposalDraftNumbering(t *testing.T) {
+	w := setup(t)
+	create := func(title string) *result {
+		return w.do(t, call{token: w.mem, method: "POST", path: w.path("/teams/{}/batches", w.teamID), body: map[string]any{"title": title}}).expect(201)
+	}
+	a := create("A")
+	if v, ok := a.JSON()["number"]; !ok || v != nil {
+		t.Fatalf("a draft has number %v", v)
+	}
+	w.do(t, call{token: w.mem, method: "DELETE", path: w.path("/batches/{}", a.String("id")), ifMatch: a.ETag()}).expect(204)
+
+	b := create("B")
+	bp := w.path("/batches/{}", b.String("id"))
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody("x")}).expect(201)
+	b = w.do(t, call{token: w.mem, method: "GET", path: bp}).expect(200)
+	sub := w.do(t, call{token: w.mem, method: "POST", path: bp + "/submit_proposal", ifMatch: b.ETag()}).expect(200)
+	if n := sub.JSON()["number"]; n != float64(1) {
+		t.Errorf("number after submit = %v, want 1", n)
+	}
+}
+
 // Visibility through the HTTP layer.
 func TestHTTPVisibility(t *testing.T) {
 	w := setup(t)

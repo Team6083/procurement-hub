@@ -75,7 +75,7 @@ func (e *flowEnv) openBatch(t *testing.T) *domain.Batch {
 	t.Helper()
 	ctx := context.Background()
 	b, err := e.batches.Create(ctx, e.admin, e.team.ID, CreateBatchInput{Title: "Round 1"})
-	if err != nil || b.Status != domain.BatchDraft || b.Number != 1 {
+	if err != nil || b.Status != domain.BatchDraft || b.Number == nil || *b.Number != 1 {
 		t.Fatalf("create: %v %+v", err, b)
 	}
 	b, err = e.batches.SetAssignments(ctx, e.admin, b.ID, b.Version, AssignmentsInput{
