@@ -11,6 +11,9 @@ import (
 type BatchStatus string
 
 const (
+	// BatchProposalDraft is a member's unsubmitted proposal: visible only to its proposer
+	// (and read-only to system admins), left by submit_proposal or by deleting it.
+	BatchProposalDraft    BatchStatus = "proposal_draft"
 	BatchProposed         BatchStatus = "proposed"
 	BatchProposalRejected BatchStatus = "proposal_rejected"
 	BatchDraft            BatchStatus = "draft"
@@ -43,6 +46,7 @@ const (
 	ActUncancel         BatchAction = "uncancel"
 	ActRejectProposal   BatchAction = "reject_proposal"
 	ActWithdrawProposal BatchAction = "withdraw_proposal"
+	ActSubmitProposal   BatchAction = "submit_proposal"
 	ActRestoreProposal  BatchAction = "restore_proposal"
 	ActConfirmReview    BatchAction = "confirm_review"
 	ActUnconfirmReview  BatchAction = "unconfirm_review"
@@ -72,7 +76,7 @@ type ReviewConfirmation struct {
 type Batch struct {
 	ID                 bson.ObjectID       `bson:"_id,omitempty" json:"id"`
 	TeamID             bson.ObjectID       `bson:"teamId" json:"teamId"`
-	Number             int                 `bson:"number" json:"number"`
+	Number             *int                `bson:"number,omitempty" json:"number"` // nil for a proposal draft until it is submitted
 	Title              string              `bson:"title" json:"title"`
 	Description        string              `bson:"description" json:"description"`
 	Status             BatchStatus         `bson:"status" json:"status"`
@@ -120,7 +124,7 @@ type ActionInput struct {
 	Reason             string
 	Items              ItemCounts
 	StatusBeforeCancel BatchStatus
-	// ActorIsProposer matters only for withdraw_proposal.
+	// ActorIsProposer matters only for withdraw_proposal and submit_proposal.
 	ActorIsProposer bool
 }
 
@@ -248,6 +252,18 @@ func ApplyAction(from BatchStatus, in ActionInput) (ActionResult, error) {
 			return ActionResult{}, ErrNotProposer
 		}
 		return ActionResult{To: BatchCancelled, StatusBeforeCancel: BatchProposed}, nil
+
+	case ActSubmitProposal:
+		if from != BatchProposalDraft {
+			return bad()
+		}
+		if !in.ActorIsProposer {
+			return ActionResult{}, ErrNotProposer
+		}
+		if in.Items.sum(ItemPending, ItemReturned, ItemApproved, ItemRejected) < 1 {
+			return ActionResult{}, ErrNoPendingItems
+		}
+		return ActionResult{To: BatchProposed}, nil
 
 	case ActRestoreProposal:
 		if from != BatchProposalRejected && (from != BatchCancelled || in.StatusBeforeCancel != BatchProposed) {

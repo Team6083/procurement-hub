@@ -15,9 +15,10 @@ import { BatchActions } from '../features/batches/BatchActions';
 import { EditBatchModal } from '../features/batches/EditBatchModal';
 import { ItemsTab } from '../features/batches/ItemsTab';
 import { PurchasingTab } from '../features/batches/PurchasingTab';
+import { ProposalDraftActions } from '../features/batches/ProposalDraftActions';
 import { BatchStatusBadge } from '../features/batches/StatusBadges';
 import { TimelineTab } from '../features/batches/TimelineTab';
-import { callerFor, canEditBatch, isMember } from '../features/batches/rules';
+import { callerFor, canEditBatch, canManageDraft, isMember, isProposalDraft } from '../features/batches/rules';
 import { useNames } from '../features/batches/useNames';
 import { shortDate } from '../features/dates';
 import { PageSkeleton, LoadError, ListSkeleton } from '../components/PageStates';
@@ -43,6 +44,9 @@ export function BatchPage() {
   const list = items.data ?? [];
   const pendingItems = items.data ? list.filter((i) => i.status === 'pending').length : undefined;
   const undecidedItems = items.data ? list.filter((i) => i.status === 'pending' || i.status === 'returned').length : undefined;
+  const draft = isProposalDraft(batch);
+  const manageDraft = canManageDraft(batch, caller);
+  const itemCount = items.data ? list.filter((i) => i.status !== 'withdrawn').length : undefined;
   const visibility = batch.visibilityOverride || full?.visibility;
   const who = (ids: string[]) => (ids.length ? ids.map(names.name).join(', ') : t('assignments.none'));
   const defaultSubgroupId = me?.memberships.find((m) => m.teamId === batch.teamId)?.defaultSubgroupId ?? '';
@@ -50,14 +54,14 @@ export function BatchPage() {
   return (
     <Stack gap="6">
       <Stack gap="4">
-        <TitleBar level={1} title={`#${batch.number} ${batch.title}`} after={
+        <TitleBar level={1} title={batch.number === null ? batch.title : `#${batch.number} ${batch.title}`} after={
             <HStack gap="2">
               <BatchStatusBadge status={batch.status} />
               {batch.origin === 'proposed' && <Badge variant="outline">{t('header.proposed')}</Badge>}
             </HStack>
           } description={teamData && <RouteAnchor to={paths.team(teamData.slug)} color="fg.muted">{teamData.name}</RouteAnchor>} end={
             // Top-aligned: BatchActions can grow a "why disabled" line under its buttons, and the edit button must stay on the button row.
-            <HStack gap="2" wrap="wrap" align="flex-start" justify="flex-end">
+            draft ? (manageDraft && <ProposalDraftActions batch={batch} itemCount={itemCount} onEdit={() => setEditing(true)} />) : <HStack gap="2" wrap="wrap" align="flex-start" justify="flex-end">
               {canEditBatch(batch, caller) && (
                 <Button size="sm" variant="outline" hideBelow="md" onClick={() => setEditing(true)}>
                   <LuPencil />
@@ -70,6 +74,12 @@ export function BatchPage() {
               />
             </HStack>
           } />
+        {draft && (
+          <Alert.Root status="info">
+            <Alert.Indicator />
+            <Alert.Description>{t(manageDraft ? 'draft.info' : 'draft.readOnly')}</Alert.Description>
+          </Alert.Root>
+        )}
         {batch.description && <Text whiteSpace="pre-wrap">{batch.description}</Text>}
         {batch.statusReason && (
           <Alert.Root status="neutral">
@@ -111,7 +121,7 @@ export function BatchPage() {
           <TimelineTab batchId={batch.id} nameOf={names.name} />
         </Tabs.Content>
       </Tabs.Root>
-      {canEditBatch(batch, caller) && <EditBatchModal open={editing} batch={batch} members={names.members} onClose={() => setEditing(false)} />}
+      {(canEditBatch(batch, caller) || manageDraft) && <EditBatchModal open={editing} batch={batch} members={names.members} onClose={() => setEditing(false)} />}
     </Stack>
   );
 }

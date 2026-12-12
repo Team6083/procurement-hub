@@ -75,7 +75,7 @@ func (e *flowEnv) openBatch(t *testing.T) *domain.Batch {
 	t.Helper()
 	ctx := context.Background()
 	b, err := e.batches.Create(ctx, e.admin, e.team.ID, CreateBatchInput{Title: "Round 1"})
-	if err != nil || b.Status != domain.BatchDraft || b.Number != 1 {
+	if err != nil || b.Status != domain.BatchDraft || b.Number == nil || *b.Number != 1 {
 		t.Fatalf("create: %v %+v", err, b)
 	}
 	b, err = e.batches.SetAssignments(ctx, e.admin, b.ID, b.Version, AssignmentsInput{
@@ -306,10 +306,20 @@ func TestProposalFlow(t *testing.T) {
 	e := newFlowEnv(t)
 	ctx := context.Background()
 	b, err := e.batches.Create(ctx, e.member, e.team.ID, CreateBatchInput{Title: "Please buy"})
-	if err != nil || b.Status != domain.BatchProposed {
+	if err != nil || b.Status != domain.BatchProposalDraft {
 		t.Fatalf("propose: %v %+v", err, b)
 	}
-	e.item(t, e.member, b.ID, "first") // proposer may add items while proposed
+	if _, err := e.batches.SubmitProposal(ctx, e.member, b.ID, b.Version); err == nil {
+		t.Errorf("submit without items: %v", err)
+	}
+	e.item(t, e.member, b.ID, "first") // proposer may add items while the proposal is a draft
+	b, _, err = e.batches.Get(ctx, e.member, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = e.batches.SubmitProposal(ctx, e.member, b.ID, b.Version); err != nil || b.Status != domain.BatchProposed {
+		t.Fatalf("submit: %v %+v", err, b)
+	}
 	if _, err := e.items.Add(ctx, e.approver, b.ID, ItemInput{}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("another member adding to a proposal: %v", err)
 	}

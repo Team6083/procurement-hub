@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from './context';
+import { deleteBatch, submitBatchProposal } from './generated/endpoints';
 import { AUDIT_PAGE_SIZE, keys } from './keys';
 import type {
   AssignmentsRequest, AuditEvent, Batch, BatchAction, Item, ItemRequest, ItemWithLines, MyTasks, Page, PatchBatchRequest, ReviewRequest, ReviewResult,
 } from './types';
 import { useGuardedMutation } from './useGuardedMutation';
-import { ifMatchHeader, useVersionedMutation } from './versioned';
+import { ifMatch, ifMatchHeader, useVersionedMutation } from './versioned';
 
 export interface BatchFilters {
   teamId?: string;
@@ -78,6 +79,14 @@ export const useTransition = (batchId: string) =>
   useBatchCall<{ action: BatchAction; reason?: string; deadline?: string; purchaseOutside?: boolean }>(batchId, (api, body, headers) =>
     api.post<Batch>(`/batches/${batchId}/transitions`, body, { headers }),
   );
+
+/** POST /batches/{id}/submit_proposal: the proposer turns a proposal draft into a proposal. */
+export const useSubmitProposal = (batchId: string) =>
+  useVersionedMutation<void, Batch>(keys.batch(batchId), (_api, _vars, version) => submitBatchProposal(batchId, ifMatch(version ?? 0)));
+
+/** DELETE /batches/{id}: hard delete of a proposal draft (204); the variable is the batch's version. */
+export const useDeleteBatch = (batchId: string) =>
+  useGuardedMutation<number, void>({ mutationFn: (version) => deleteBatch(batchId, ifMatch(version)) });
 
 export const usePatchBatch = (batchId: string) =>
   useBatchCall<PatchBatchRequest>(batchId, (api, body, headers) => api.patch<Batch>(`/batches/${batchId}`, body, { headers }));

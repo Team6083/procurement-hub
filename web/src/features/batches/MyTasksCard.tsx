@@ -11,11 +11,14 @@ import { RouteAnchor } from '../../components/RouteLinks';
 import { paths } from '../../paths';
 import { StatusBadge } from '../../components/StatusBadge';
 
+/** `#<number> <title>`, or just the title for a proposal draft, which has no number yet. */
+const batchLabel = (b: Batch) => (b.number === null ? b.title : `#${b.number} ${b.title}`);
+
 /** A link to a batch with what waits there as a badge beside it, not in parentheses inside the link. */
 function BatchTask({ batch, badge }: { batch: Batch; badge?: string }) {
   return (
     <HStack gap="2" wrap="wrap">
-      <RouteAnchor to={paths.batch(batch.id)}>#{batch.number} {batch.title}</RouteAnchor>
+      <RouteAnchor to={paths.batch(batch.id)}>{batchLabel(batch)}</RouteAnchor>
       {badge && <StatusBadge tone="attention">{badge}</StatusBadge>}
     </HStack>
   );
@@ -58,13 +61,14 @@ export function MyTasksCard() {
   const { t: tb } = useTranslation('batches');
   const tasks = useMyTasks();
   const d = tasks.data;
+  const drafts = d?.proposalDrafts ?? [];
   const proposals = d?.proposalsToHandle ?? [];
   const review = d?.itemsToReview ?? [];
   const returned = d?.returnedItems ?? [];
   const confirm = d?.reviewsToConfirm ?? [];
   const purchase = d?.itemsToPurchase ?? [];
   const counts = [d?.draftVendorOrders?.count, d?.openProblems?.count, d?.linesToClose?.count, d?.deliveriesToMatch?.count];
-  const empty = proposals.length + review.length + returned.length + confirm.length + purchase.length + counts.reduce<number>((n, c) => n + (c ?? 0), 0) === 0;
+  const empty = drafts.length + proposals.length + review.length + returned.length + confirm.length + purchase.length + counts.reduce<number>((n, c) => n + (c ?? 0), 0) === 0;
 
   if (tasks.isPending) return <ListSkeleton rows={3} />;
   if (tasks.error) return <ErrorAlert error={tasks.error} />;
@@ -80,6 +84,9 @@ export function MyTasksCard() {
 
   return (
     <Stack gap="5">
+      <TaskGroup title={tb('tasks.drafts')} count={drafts.length}>
+        {drafts.map((x) => <BatchTask key={x.batch.id} batch={x.batch} />)}
+      </TaskGroup>
       <TaskGroup title={tb('tasks.proposals')} count={proposals.length}>
         {proposals.map((x) => <BatchTask key={x.batch.id} batch={x.batch} />)}
       </TaskGroup>

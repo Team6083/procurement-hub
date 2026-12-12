@@ -81,20 +81,28 @@ test('group-based role mapping makes users members on their next token', async (
   await expect(row).toContainText('Managed by SSO');
 });
 
-test('a member proposes a batch with two items', async ({ browser }) => {
+test('a member drafts a proposal with two items and submits it', async ({ browser }) => {
   const page = await as(browser, 'alice', '/batches');
   await page.getByRole('button', { name: 'Propose batch' }).click();
   const dialog = page.getByRole('dialog', { name: 'New batch' });
   await dialog.getByLabel('Team').selectOption({ label: teamName });
   await dialog.getByLabel('Title').fill(batchTitle);
-  await dialog.getByRole('button', { name: 'Propose' }).click();
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
 
-  await expect(page.getByRole('heading', { name: `#1 ${batchTitle}` })).toBeVisible();
-  await expectBatchStatus(page, 'Proposed');
+  // The new batch is a draft that only the proposer sees, until it is submitted; it has no number yet.
+  await expect(page.getByRole('heading', { name: batchTitle, exact: true })).toBeVisible();
+  await expectBatchStatus(page, 'Proposal draft');
   batchPath = new URL(page.url()).pathname;
 
   await addItem(page, items.kit);
   await addItem(page, items.servo);
+
+  await page.getByRole('button', { name: 'Submit proposal' }).click();
+  const submit = page.getByRole('dialog', { name: 'Submit proposal' });
+  await submit.getByRole('button', { name: 'Submit proposal' }).click();
+  await expect(submit).toBeHidden();
+  await expectBatchStatus(page, 'Proposed');
+  await expect(page.getByRole('heading', { name: `#1 ${batchTitle}` })).toBeVisible();
 });
 
 test('the team admin sets assignments and opens the batch for collection', async ({ browser }) => {
