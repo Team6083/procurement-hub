@@ -16,12 +16,18 @@ type MemberView struct {
 	Membership domain.Membership
 	User       domain.User
 	Effective  domain.Role
+	// EffectiveSubgroupID is domain.EffectiveSubgroup for the team ("" for none).
+	EffectiveSubgroupID string
 }
 
 // ListMembers: visible to team members and system admins.
 func (s *Teams) ListMembers(ctx context.Context, actor authz.Actor, teamID bson.ObjectID) ([]MemberView, error) {
 	if !actor.CanSeeTeamInternals(teamID) {
 		return nil, ErrForbidden
+	}
+	t, err := s.st.GetTeam(ctx, teamID)
+	if err != nil {
+		return nil, mapStore(err)
 	}
 	ms, err := s.st.MembershipsByTeam(ctx, teamID)
 	if err != nil {
@@ -33,7 +39,7 @@ func (s *Teams) ListMembers(ctx context.Context, actor authz.Actor, teamID bson.
 		if err != nil {
 			return nil, mapStore(err)
 		}
-		out = append(out, MemberView{Membership: m, User: *u, Effective: m.Effective()})
+		out = append(out, memberView(m, *u, t))
 	}
 	return out, nil
 }
@@ -220,6 +226,14 @@ func (s *Teams) auditManual(ctx context.Context, actor authz.Actor, teamID, user
 
 // roleOrNil is the audit value of a role: RoleNone ("no role") is recorded as
 // null, the "no value" of every membership audit event.
+// idOrNil is the audit value of an id: "" (none) is recorded as null.
+func idOrNil(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
+}
+
 func roleOrNil(r domain.Role) any {
 	if r == domain.RoleNone {
 		return nil
@@ -231,16 +245,10 @@ func roleOrNil(r domain.Role) any {
 // PATCH that also changes the manual role writes one event per field); an
 // empty id ("none") is recorded as null.
 func (s *Teams) auditDefaultSubgroup(ctx context.Context, actor authz.Actor, teamID, userID bson.ObjectID, from, to string) error {
-	orNil := func(v string) any {
-		if v == "" {
-			return nil
-		}
-		return v
-	}
 	return s.audit.Record(ctx, domain.AuditEvent{
 		Actor: actor.UserID.Hex(), TeamIDs: []bson.ObjectID{teamID}, ObjectType: "membership", ObjectID: userID.Hex(),
 		Action:  "membership.default_subgroup_set",
-		Changes: []domain.AuditChange{{Field: "defaultSubgroupId", From: orNil(from), To: orNil(to)}},
+		Changes: []domain.AuditChange{{Field: "defaultSubgroupId", From: idOrNil(from), To: idOrNil(to)}},
 	})
 }
 
@@ -255,5 +263,15 @@ func (s *Teams) GetMemberView(ctx context.Context, teamID, userID bson.ObjectID)
 	if err != nil {
 		return nil, mapStore(err)
 	}
-	return &MemberView{Membership: *m, User: *u, Effective: m.Effective()}, nil
+	t, err := s.st.GetTeam(ctx, teamID)
+	if err != nil {
+		return nil, mapStore(err)
+	}
+	v := memberView(*m, *u, t)
+	return &v, nil
+}
+
+func memberView(m domain.Membership, u domain.User, t *domain.Team) MemberView {
+	return MemberView{Membership: m, User: u, Effective: m.Effective(),
+		EffectiveSubgroupID: domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)}
 }

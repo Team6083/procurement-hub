@@ -15,7 +15,7 @@ func TestPlanMembershipSync(t *testing.T) {
 		{TeamID: d, ManualRole: RoleMember},                     // manual only, gains sso admin -> update
 	}
 	e := bson.NewObjectID()
-	desired := map[bson.ObjectID]Role{a: RoleMember, d: RoleAdmin, e: RoleAdmin}
+	desired := map[bson.ObjectID]SSOGrant{a: {Role: RoleMember}, d: {Role: RoleAdmin}, e: {Role: RoleAdmin, SubgroupID: "g"}}
 
 	got := map[bson.ObjectID]SyncChange{}
 	for _, ch := range PlanMembershipSync(existing, desired) {
@@ -36,8 +36,21 @@ func TestPlanMembershipSync(t *testing.T) {
 	if ch := got[d]; ch.Action != SyncUpdate || ch.NewSSO != RoleAdmin || ch.OldSSO != RoleNone {
 		t.Errorf("d: %+v", ch)
 	}
-	if ch := got[e]; ch.Action != SyncCreate || ch.NewSSO != RoleAdmin || ch.Membership != nil {
+	if ch := got[e]; ch.Action != SyncCreate || ch.NewSSO != RoleAdmin || ch.NewSubgroup != "g" || ch.Membership != nil {
 		t.Errorf("e: %+v", ch)
+	}
+}
+
+func TestPlanMembershipSyncSubgroup(t *testing.T) {
+	a, b := bson.NewObjectID(), bson.NewObjectID()
+	existing := []Membership{
+		{TeamID: a, SSORole: RoleMember, SSOSubgroupID: "g1"}, // subgroup changes, role same
+		{TeamID: b, SSORole: RoleMember, SSOSubgroupID: "g2"}, // unchanged
+	}
+	desired := map[bson.ObjectID]SSOGrant{a: {Role: RoleMember, SubgroupID: "g3"}, b: {Role: RoleMember, SubgroupID: "g2"}}
+	got := PlanMembershipSync(existing, desired)
+	if len(got) != 1 || got[0].TeamID != a || got[0].Action != SyncUpdate || got[0].OldSubgroup != "g1" || got[0].NewSubgroup != "g3" {
+		t.Fatalf("got %+v", got)
 	}
 }
 

@@ -65,18 +65,26 @@ func (s *Identity) SyncMemberships(ctx context.Context, u *domain.User, p *auth.
 	if err != nil {
 		return err
 	}
-	bySlug := make(map[string]bson.ObjectID, len(teams))
-	for _, t := range teams {
-		bySlug[t.Slug] = t.ID
+	bySlug := make(map[string]*domain.Team, len(teams))
+	for i := range teams {
+		bySlug[teams[i].Slug] = &teams[i]
 	}
-	desired := map[bson.ObjectID]domain.Role{}
-	for slug, role := range domain.DesiredSSORoles(rules, p.Groups, p.Roles) {
-		id, ok := bySlug[slug]
+	desired := map[bson.ObjectID]domain.SSOGrant{}
+	for slug, d := range domain.DesiredSSO(rules, p.Groups, p.Roles) {
+		t, ok := bySlug[slug]
 		if !ok {
 			slog.Debug("role mapping targets unknown team", "team", slug) // sync never creates teams
 			continue
 		}
-		desired[id] = role
+		g := domain.SSOGrant{Role: d.Role}
+		if d.SubgroupRule != "" {
+			// Never creates a subgroup: an unknown or inactive one leaves the SSO subgroup unset.
+			if g.SubgroupID = domain.ResolveSubgroup(t.Subgroups, d.SubgroupValue); g.SubgroupID == "" {
+				slog.Warn("role mapping subgroup not found or inactive",
+					"rule", d.SubgroupRule, "team", slug, "subgroup", d.SubgroupValue)
+			}
+		}
+		desired[t.ID] = g
 	}
 
 	return s.st.WithTx(ctx, func(ctx context.Context) error {
@@ -88,12 +96,12 @@ func (s *Identity) SyncMemberships(ctx context.Context, u *domain.User, p *auth.
 		for _, ch := range domain.PlanMembershipSync(existing, desired) {
 			switch ch.Action {
 			case domain.SyncCreate:
-				m := &domain.Membership{TeamID: ch.TeamID, UserID: u.ID, SSORole: ch.NewSSO}
+				m := &domain.Membership{TeamID: ch.TeamID, UserID: u.ID, SSORole: ch.NewSSO, SSOSubgroupID: ch.NewSubgroup}
 				if err := s.st.InsertMembership(ctx, m); err != nil {
 					return err
 				}
 			case domain.SyncUpdate:
-				if err := s.st.SetMembershipRoles(ctx, ch.Membership.ID, ch.NewSSO, ch.Membership.ManualRole); err != nil {
+				if err := s.st.SetMembershipSSO(ctx, ch.Membership.ID, ch.NewSSO, ch.NewSubgroup); err != nil {
 					return err
 				}
 			case domain.SyncDelete:
@@ -104,10 +112,17 @@ func (s *Identity) SyncMemberships(ctx context.Context, u *domain.User, p *auth.
 					return err
 				}
 			}
+			var changes []domain.AuditChange
+			if ch.OldSSO != ch.NewSSO {
+				changes = append(changes, domain.AuditChange{Field: "ssoRole", From: roleOrNil(ch.OldSSO), To: roleOrNil(ch.NewSSO)})
+			}
+			if ch.OldSubgroup != ch.NewSubgroup {
+				changes = append(changes, domain.AuditChange{Field: "ssoSubgroupId", From: idOrNil(ch.OldSubgroup), To: idOrNil(ch.NewSubgroup)})
+			}
 			events = append(events, domain.AuditEvent{
 				Actor: audit.SystemActor("sso-sync"), TeamIDs: []bson.ObjectID{ch.TeamID},
 				ObjectType: "membership", ObjectID: u.ID.Hex(), Action: "membership.sso_" + string(ch.Action),
-				Changes: []domain.AuditChange{{Field: "ssoRole", From: roleOrNil(ch.OldSSO), To: roleOrNil(ch.NewSSO)}},
+				Changes: changes,
 			})
 		}
 		return s.audit.Record(ctx, events...)

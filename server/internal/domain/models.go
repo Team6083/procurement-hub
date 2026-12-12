@@ -81,15 +81,18 @@ type Team struct {
 }
 
 type Membership struct {
-	ID                bson.ObjectID `bson:"_id,omitempty" json:"id"`
-	TeamID            bson.ObjectID `bson:"teamId" json:"teamId"`
-	UserID            bson.ObjectID `bson:"userId" json:"userId"`
-	SSORole           Role          `bson:"ssoRole,omitempty" json:"ssoRole"`
-	ManualRole        Role          `bson:"manualRole,omitempty" json:"manualRole"`
-	DefaultSubgroupID string        `bson:"defaultSubgroupId,omitempty" json:"defaultSubgroupId"`
-	CreatedAt         time.Time     `bson:"createdAt" json:"createdAt"`
-	UpdatedAt         time.Time     `bson:"updatedAt" json:"updatedAt"`
-	Version           int64         `bson:"version" json:"version"`
+	ID         bson.ObjectID `bson:"_id,omitempty" json:"id"`
+	TeamID     bson.ObjectID `bson:"teamId" json:"teamId"`
+	UserID     bson.ObjectID `bson:"userId" json:"userId"`
+	SSORole    Role          `bson:"ssoRole,omitempty" json:"ssoRole"`
+	ManualRole Role          `bson:"manualRole,omitempty" json:"manualRole"`
+	// SSOSubgroupID is set by the SSO sync from a role-mapping rule's subgroup; DefaultSubgroupID
+	// is the manual choice only. Use EffectiveSubgroup for the value in effect.
+	SSOSubgroupID     string    `bson:"ssoSubgroupId,omitempty" json:"ssoSubgroupId"`
+	DefaultSubgroupID string    `bson:"defaultSubgroupId,omitempty" json:"defaultSubgroupId"`
+	CreatedAt         time.Time `bson:"createdAt" json:"createdAt"`
+	UpdatedAt         time.Time `bson:"updatedAt" json:"updatedAt"`
+	Version           int64     `bson:"version" json:"version"`
 }
 
 func (m Membership) Effective() Role { return EffectiveRole(m.SSORole, m.ManualRole) }
