@@ -245,11 +245,7 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
 	if in.SubgroupID == "" {
 		if m, err := s.st.GetMembership(ctx, t.ID, actor.UserID); err == nil {
-			for _, g := range t.Subgroups {
-				if g.ID == m.DefaultSubgroupID && g.Active {
-					in.SubgroupID = g.ID
-				}
-			}
+			in.SubgroupID = domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
 		}
 	}
 	if err := s.validate(in, t, actor); err != nil {

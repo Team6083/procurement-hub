@@ -111,6 +111,8 @@
     "removeNote": "The member is removed from the team unless an SSO role still applies.",
     "setManual": "Set manual role",
     "setDefault": "Set default subgroup",
-    "empty": "No members yet"
-  }
+    "empty": "No members yet",
+    "useSsoDefault": "Use SSO default"
+  },
+  "ssoSubgroupHint": "This subgroup comes from your identity provider. Choose another one to override it."
 }

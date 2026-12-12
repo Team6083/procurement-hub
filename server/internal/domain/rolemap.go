@@ -54,7 +54,13 @@ type RoleMapping struct {
 	Enabled     bool   `bson:"enabled" json:"enabled"`
 	Managed     bool   `bson:"managed" json:"managed"`
 	Description string `bson:"description" json:"description"`
-	Version     int64  `bson:"version" json:"version"`
+	// Subgroup is an optional subgroup of the target team, matched by name or alias; it may
+	// reference captures like Team.
+	Subgroup string `bson:"subgroup,omitempty" json:"subgroup"`
+	// Position is the index in the rules file (managed rules only); it orders rules for the
+	// "first rule with a subgroup wins" choice.
+	Position int   `bson:"position,omitempty" json:"-"`
+	Version  int64 `bson:"version" json:"version"`
 }
 
 // Validate checks the pattern syntax and that team capture references exist.
@@ -81,6 +87,14 @@ func (m RoleMapping) Validate() error {
 	for _, n := range captureRefs(m.Team) {
 		if n < 1 || n > wild {
 			return fmt.Errorf("team references $%d but pattern has %d wildcard(s)", n, wild)
+		}
+	}
+	if m.Subgroup != strings.TrimSpace(m.Subgroup) {
+		return errors.New("subgroup must not have leading or trailing whitespace")
+	}
+	for _, n := range captureRefs(m.Subgroup) {
+		if n < 1 || n > wild {
+			return fmt.Errorf("subgroup references $%d but pattern has %d wildcard(s)", n, wild)
 		}
 	}
 	return nil
@@ -110,33 +124,53 @@ func captureRefs(s string) []int {
 // Match reports whether value matches the mapping pattern and, if so, the
 // resolved team slug. `*` matches exactly one non-empty `/`-separated segment.
 func (m RoleMapping) Match(value string) (team string, ok bool) {
+	team, _, ok = m.Resolve(value)
+	return team, ok
+}
+
+// Resolve is Match that also returns the resolved subgroup value ("" when the rule has none).
+func (m RoleMapping) Resolve(value string) (team, subgroup string, ok bool) {
 	ps, vs := strings.Split(m.Pattern, "/"), strings.Split(value, "/")
 	if len(ps) != len(vs) {
-		return "", false
+		return "", "", false
 	}
 	var caps []string
 	for i := range ps {
 		if ps[i] == "*" {
 			if vs[i] == "" {
-				return "", false
+				return "", "", false
 			}
 			caps = append(caps, vs[i])
 		} else if ps[i] != vs[i] {
-			return "", false
+			return "", "", false
 		}
 	}
-	team = m.Team
-	// Replace from the highest index down so $1 does not clobber $10.
-	for n := len(caps); n >= 1; n-- {
-		team = strings.ReplaceAll(team, fmt.Sprintf("$%d", n), caps[n-1])
-	}
-	return team, true
+	return substitute(m.Team, caps), substitute(m.Subgroup, caps), true
 }
 
-// DesiredSSORoles evaluates enabled rules against the principal's claim values
-// and returns teamSlug → highest matched role.
-func DesiredSSORoles(rules []RoleMapping, groups, roles []string) map[string]Role {
-	out := map[string]Role{}
+// substitute replaces $N in s with caps[N-1]. It goes from the highest index down so $1 does
+// not clobber $10.
+func substitute(s string, caps []string) string {
+	for n := len(caps); n >= 1; n-- {
+		s = strings.ReplaceAll(s, fmt.Sprintf("$%d", n), caps[n-1])
+	}
+	return s
+}
+
+// SSODesired is what the enabled rules grant a user in one team.
+type SSODesired struct {
+	Role Role
+	// SubgroupValue is the subgroup name or alias of the first matching rule that has a
+	// subgroup, with captures substituted; SubgroupRule is that rule's id. Both are empty when
+	// no matching rule has one.
+	SubgroupValue string
+	SubgroupRule  string
+}
+
+// DesiredSSO evaluates enabled rules, in the given order, against the principal's claim
+// values and returns teamSlug → highest matched role and first matched subgroup value.
+func DesiredSSO(rules []RoleMapping, groups, roles []string) map[string]SSODesired {
+	out := map[string]SSODesired{}
 	for _, r := range rules {
 		if !r.Enabled {
 			continue
@@ -146,9 +180,16 @@ func DesiredSSORoles(rules []RoleMapping, groups, roles []string) map[string]Rol
 			values = roles
 		}
 		for _, v := range values {
-			if team, ok := r.Match(v); ok {
-				out[team] = Higher(out[team], r.Role)
+			team, sub, ok := r.Resolve(v)
+			if !ok {
+				continue
 			}
+			d := out[team]
+			d.Role = Higher(d.Role, r.Role)
+			if r.Subgroup != "" && d.SubgroupRule == "" {
+				d.SubgroupValue, d.SubgroupRule = sub, r.ID
+			}
+			out[team] = d
 		}
 	}
 	return out

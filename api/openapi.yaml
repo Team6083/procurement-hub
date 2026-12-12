@@ -552,6 +552,8 @@ paths:
         `manualRole`: "member" or "admin" sets it, JSON `null` clears it, absent leaves it unchanged.
         Role changes are team-admin only. `defaultSubgroupId`: "" clears it; it must reference an
         active subgroup. Team admins may set it for anyone; a member may set only their own.
+        It is the manual choice only: `ssoSubgroupId` (from the role mappings) is read-only and `effectiveSubgroupId`
+        falls back to it when "" clears the manual one.
         Clearing the manual role of a member without an SSO role fails with 422 `member_no_role_source`.
         `If-Match` is the membership `version` (from `GET members` or the previous response).
         A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
@@ -984,7 +986,7 @@ paths:
         decided before `confirm_review`, and emits `item.added_during_review` to the batch's assigned approvers (team admins if
         none; no channel message). `relatedItemId` (optional, create only) must be an item of the same batch (400 `invalid_request`).
         Other batch statuses fail with 422 `batch_not_collecting`; non-members get 403; archived teams 422 `team_archived`.
-        If `subgroupId` is empty the caller's default subgroup is used when active. Field errors are 400 `invalid_request`
+        If `subgroupId` is empty the caller's effective default subgroup (`effectiveSubgroupId` of their membership) is used. Field errors are 400 `invalid_request`
         (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required unless the caller is a team admin, who may leave it empty),
         estimatedUnitPrice (non-negative, supported currency, and at most the currency's minor-unit fractional digits:
         ISO 4217, or the server's BASE_CURRENCY_DECIMALS for the base currency if set), productUrl (http/https), subgroupId (active subgroup).
@@ -2567,7 +2569,7 @@ components:
         email: { type: boolean }
     MyMembership:
       type: object
-      required: [teamId, slug, name, role, ssoRole, manualRole, defaultSubgroupId]
+      required: [teamId, slug, name, role, ssoRole, manualRole, ssoSubgroupId, defaultSubgroupId, effectiveSubgroupId]
       properties:
         teamId: { type: string }
         slug: { type: string }
@@ -2575,7 +2577,9 @@ components:
         role: { $ref: "#/components/schemas/RoleOrNone", description: Effective role (higher of ssoRole and manualRole). }
         ssoRole: { $ref: "#/components/schemas/RoleOrNone" }
         manualRole: { $ref: "#/components/schemas/RoleOrNone" }
-        defaultSubgroupId: { type: string, description: Empty string when unset. }
+        ssoSubgroupId: { type: [string, "null"], description: "Subgroup set by the SSO role mappings (a rule's `subgroup`); null when none. Read-only." }
+        defaultSubgroupId: { type: string, description: The manually chosen default subgroup; empty string when unset. }
+        effectiveSubgroupId: { type: [string, "null"], description: "The default used for new items: defaultSubgroupId if set and active, else ssoSubgroupId if set and active, else null. Read-only." }
     Me:
       type: object
       required: [id, username, email, displayName, locale, notificationPrefs, createdAt, updatedAt, version, memberships, isSystemAdmin, isPurchaser, isReceiver]
@@ -2784,7 +2788,7 @@ components:
           description: System admin only; cannot be combined with other fields.
     TeamMember:
       type: object
-      required: [userId, username, displayName, email, ssoRole, manualRole, effectiveRole, defaultSubgroupId, version]
+      required: [userId, username, displayName, email, ssoRole, manualRole, effectiveRole, ssoSubgroupId, defaultSubgroupId, effectiveSubgroupId, version]
       properties:
         userId: { type: string }
         username: { type: string }
@@ -2793,7 +2797,9 @@ components:
         ssoRole: { $ref: "#/components/schemas/RoleOrNone" }
         manualRole: { $ref: "#/components/schemas/RoleOrNone" }
         effectiveRole: { $ref: "#/components/schemas/RoleOrNone" }
-        defaultSubgroupId: { type: string, description: Empty string when unset. }
+        ssoSubgroupId: { type: [string, "null"], description: "Subgroup set by the SSO role mappings (a rule's `subgroup`); null when none. Read-only." }
+        defaultSubgroupId: { type: string, description: The manually chosen default subgroup; empty string when unset. }
+        effectiveSubgroupId: { type: [string, "null"], description: "The default used for new items: defaultSubgroupId if set and active, else ssoSubgroupId if set and active, else null. Read-only." }
         version: { type: integer, format: int64, description: Membership version. }
     AddMemberRequest:
       type: object
@@ -2842,7 +2848,7 @@ components:
         active: { type: boolean }
     RoleMapping:
       type: object
-      required: [id, claim, pattern, team, role, enabled, managed, description, version]
+      required: [id, claim, pattern, team, role, enabled, managed, description, subgroup, version]
       properties:
         id: { type: string }
         version: { type: integer, format: int64 }
@@ -2851,6 +2857,7 @@ components:
         team: { type: string, description: Team slug; may reference captures such as `$1`. }
         role: { $ref: "#/components/schemas/Role" }
         enabled: { type: boolean }
+        subgroup: { type: string, description: "Optional subgroup of the target team; may reference captures such as `$2`. Matched against the team's active subgroup names and aliases, case-insensitively, when the SSO sync runs. No leading or trailing whitespace." }
         managed: { type: boolean, description: True when loaded from the rules file; read-only. }
         description: { type: string }
     CreateRoleMappingRequest:
@@ -2862,6 +2869,7 @@ components:
         pattern: { type: string }
         team: { type: string }
         role: { $ref: "#/components/schemas/Role" }
+        subgroup: { type: string, description: "As in RoleMapping; omitted or empty means none. Leading or trailing whitespace is 400 invalid_request." }
         enabled: { type: boolean }
         description: { type: string }
     RoleMappingRequest:
@@ -2874,6 +2882,7 @@ components:
         pattern: { type: string }
         team: { type: string }
         role: { $ref: "#/components/schemas/Role" }
+        subgroup: { type: string, description: "As in RoleMapping; omitted or empty means none. Leading or trailing whitespace is 400 invalid_request." }
         enabled: { type: boolean }
         description: { type: string }
     UserList:

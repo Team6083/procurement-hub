@@ -164,22 +164,25 @@ func (a *TeamsAPI) respondTeam(w http.ResponseWriter, r *http.Request, t *domain
 }
 
 type memberResp struct {
-	UserID            bson.ObjectID `json:"userId"`
-	Username          string        `json:"username"`
-	DisplayName       string        `json:"displayName"`
-	Email             string        `json:"email"`
-	SSORole           domain.Role   `json:"ssoRole"`
-	ManualRole        domain.Role   `json:"manualRole"`
-	EffectiveRole     domain.Role   `json:"effectiveRole"`
-	DefaultSubgroupID string        `json:"defaultSubgroupId"`
-	Version           int64         `json:"version"`
+	UserID              bson.ObjectID `json:"userId"`
+	Username            string        `json:"username"`
+	DisplayName         string        `json:"displayName"`
+	Email               string        `json:"email"`
+	SSORole             domain.Role   `json:"ssoRole"`
+	ManualRole          domain.Role   `json:"manualRole"`
+	EffectiveRole       domain.Role   `json:"effectiveRole"`
+	SSOSubgroupID       *string       `json:"ssoSubgroupId"`
+	DefaultSubgroupID   string        `json:"defaultSubgroupId"`
+	EffectiveSubgroupID *string       `json:"effectiveSubgroupId"`
+	Version             int64         `json:"version"`
 }
 
 func toMemberResp(m service.MemberView) memberResp {
 	return memberResp{
 		UserID: m.User.ID, Username: m.User.Username, DisplayName: m.User.DisplayName, Email: m.User.Email,
 		SSORole: m.Membership.SSORole, ManualRole: m.Membership.ManualRole, EffectiveRole: m.Effective,
-		DefaultSubgroupID: m.Membership.DefaultSubgroupID, Version: m.Membership.Version,
+		SSOSubgroupID: nullable(m.Membership.SSOSubgroupID), DefaultSubgroupID: m.Membership.DefaultSubgroupID,
+		EffectiveSubgroupID: nullable(m.EffectiveSubgroupID), Version: m.Membership.Version,
 	}
 }
 

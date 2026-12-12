@@ -111,6 +111,8 @@
     "removeNote": "除非仍有 SSO 角色，否則該成員會被移出團隊。",
     "setManual": "設定手動角色",
     "setDefault": "設定預設子群組",
-    "empty": "還沒有成員"
-  }
+    "empty": "還沒有成員",
+    "useSsoDefault": "使用 SSO 預設"
+  },
+  "ssoSubgroupHint": "此子群組來自身分提供者。選擇其他子群組即可覆寫。"
 }
