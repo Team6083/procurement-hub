@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -126,6 +127,12 @@ func (a *DeliveriesAPI) create(w http.ResponseWriter, r *http.Request) {
 			ProblemQuantity: l.ProblemQuantity, ProblemType: l.ProblemType, ProblemNote: l.ProblemNote, Matches: ms})
 	}
 	d, err := a.Deliveries.Create(r.Context(), CallerFrom(r.Context()).Actor, in)
+	if errors.Is(err, service.ErrVersionConflict) {
+		// No conditional header here, so 412 does not apply: a concurrent change the server could not
+		// retry is a plain 409 and the client may repeat the request.
+		WriteError(w, NewError(http.StatusConflict, "version_conflict", "The resource was modified by someone else."))
+		return
+	}
 	respondDelivery(w, r, http.StatusCreated, d, err)
 }
 

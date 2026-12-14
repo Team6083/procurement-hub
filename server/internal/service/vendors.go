@@ -80,7 +80,7 @@ func canWriteVendors(a authz.Actor) bool { return a.IsPurchaser || a.IsSystemAdm
 func (s *Vendors) normalise(in VendorInput, v *domain.Vendor) error {
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len([]rune(name)) > 200 {
-		return Invalid("name", "required, at most 200 characters")
+		return InvalidText("name", name, 200)
 	}
 	cur := strings.ToUpper(strings.TrimSpace(in.DefaultCurrency))
 	if cur == "" {

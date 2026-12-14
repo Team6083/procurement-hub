@@ -149,7 +149,7 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" || len([]rune(title)) > 200 {
-		return nil, Invalid("title", "required, at most 200 characters")
+		return nil, InvalidText("title", title, 200)
 	}
 	b := &domain.Batch{TeamID: teamID, Title: title, Description: in.Description, CreatedBy: actor.UserID}
 	switch {
@@ -318,7 +318,7 @@ func (s *Batches) Update(ctx context.Context, actor authz.Actor, id bson.ObjectI
 	if p.Title != nil && strings.TrimSpace(*p.Title) != b.Title {
 		n := strings.TrimSpace(*p.Title)
 		if n == "" || len([]rune(n)) > 200 {
-			return nil, Invalid("title", "required, at most 200 characters")
+			return nil, InvalidText("title", n, 200)
 		}
 		chg("title", b.Title, n)
 	}

@@ -7,13 +7,13 @@ describe('ifMatchHeader', () => {
   it('omits the header without a version (server answers 428)', () => expect(ifMatchHeader(undefined)).toEqual({}));
 });
 
-describe('409 version_conflict flow', () => {
-  const conflict = new ApiError(409, 'version_conflict', 'x');
+describe('412 version_conflict flow', () => {
+  const conflict = new ApiError(412, 'version_conflict', 'x');
   it('detects only version conflicts', () => {
     expect(isVersionConflict(conflict)).toBe(true);
     expect(isVersionConflict(new ApiError(409, 'invalid_transition', 'x'))).toBe(false);
     expect(isVersionConflict(new ApiError(422, 'team_archived', 'x'))).toBe(false);
     expect(isVersionConflict(new Error('x'))).toBe(false);
   });
-  it('treats 412 as a stale version too', () => expect(isVersionConflict(new ApiError(412, 'precondition_failed', 'x'))).toBe(true));
+  it('decides by code, not status', () => expect(isVersionConflict(new ApiError(412, 'other', 'x'))).toBe(false));
 });

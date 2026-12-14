@@ -15,7 +15,6 @@
     "member_managed_by_sso": "This membership is managed by SSO and cannot be removed here.",
     "role_mapping_managed": "Managed rules are read-only.",
     "if_match_required": "The request is missing version information. Reload the page and try again.",
-    "invalid_if_match": "The request carried invalid version information. Reload the page and try again.",
     "batch_not_collecting": "This batch is not accepting items.",
     "batch_not_reviewing": "This batch is not under review.",
     "batch_closed": "This batch is closed and can no longer be edited.",
@@ -60,5 +59,16 @@
     "item_not_external": "This item is not marked as handled outside the system."
   },
   "conflictKeptEdits": "Someone else changed this while you were editing. Your changes are kept and the fields you did not touch now show the latest values; save again to apply your changes.",
-  "order_not_placed": "Refunds and extra charges can be added only to a placed order, and cost entries can be voided only on a placed order (delete them in a draft)."
+  "order_not_placed": "Refunds and extra charges can be added only to a placed order, and cost entries can be voided only on a placed order (delete them in a draft).",
+  "fieldCodes": {
+    "required": "This field is required.",
+    "invalid": "This value is not valid.",
+    "too_long": "This value is too long.",
+    "too_short": "This value is too short.",
+    "out_of_range": "This value is out of the allowed range.",
+    "surrounding_whitespace": "Remove the spaces at the start and end.",
+    "not_found": "The referenced record was not found.",
+    "duplicate": "This value is already used.",
+    "unknown_field": "This field is not recognized."
+  }
 }

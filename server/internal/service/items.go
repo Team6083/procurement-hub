@@ -97,7 +97,7 @@ func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor) error 
 		errs["purpose"] = "required"
 	}
 	if len(errs) > 0 {
-		return &ValidationError{Fields: errs}
+		return validationFromMap(errs)
 	}
 	if in.SubgroupID != "" {
 		for _, g := range t.Subgroups {
@@ -664,13 +664,13 @@ func (s *Items) Review(ctx context.Context, actor authz.Actor, batchID bson.Obje
 	seen := map[bson.ObjectID]bool{}
 	for i, d := range decisions {
 		if _, ok := decisionEvent[d.Decision]; !ok {
-			return nil, Invalid("decisions", "unknown decision at position "+itoa(i))
+			return nil, InvalidCode("decisions["+itoa(i)+"].decision", CodeInvalid, "unknown decision")
 		}
 		if d.Decision != "approve" && strings.TrimSpace(d.Comment) == "" {
-			return nil, Invalid("decisions", "a comment is required to "+d.Decision+" (position "+itoa(i)+")")
+			return nil, InvalidCode("decisions["+itoa(i)+"].comment", CodeRequired, "a comment is required to "+d.Decision)
 		}
 		if seen[d.ItemID] {
-			return nil, Invalid("decisions", "duplicate item at position "+itoa(i))
+			return nil, InvalidCode("decisions["+itoa(i)+"].itemId", CodeDuplicate, "duplicate item")
 		}
 		seen[d.ItemID] = true
 	}

@@ -109,8 +109,10 @@ type ItemFields struct {
 func ValidateItemFields(f ItemFields, supportedCurrencies []string, cur Currencies) map[string]string {
 	errs := map[string]string{}
 	name := strings.TrimSpace(f.Name)
-	if name == "" || utf8.RuneCountInString(name) > 300 {
-		errs["name"] = "required, at most 300 characters"
+	if name == "" {
+		errs["name"] = "required"
+	} else if utf8.RuneCountInString(name) > 300 {
+		errs["name"] = "at most 300 characters"
 	}
 	if f.Quantity < 1 {
 		errs["quantity"] = "must be at least 1"

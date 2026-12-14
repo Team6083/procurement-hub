@@ -42,20 +42,27 @@ func TestOptionalFieldsDistinguishAbsentNullValue(t *testing.T) {
 }
 
 func TestIfMatchParsing(t *testing.T) {
-	for in, want := range map[string]int64{`"3"`: 3, `W/"7"`: 7, `12`: 12} {
-		r := newReq(t, in)
-		got, e := ifMatch(r)
-		if e != nil || got != want {
-			t.Errorf("%q: got %d,%v want %d", in, got, e, want)
-		}
+	if got, e := ifMatch(newReq(t, `"3"`)); e != nil || got != 3 {
+		t.Errorf("strong ETag: got %d,%v", got, e)
 	}
-	for _, in := range []string{``, `abc`, `0`, `-1`} {
-		if _, e := ifMatch(newReq(t, in)); e == nil {
-			t.Errorf("%q: expected error", in)
+	for in, want := range map[string]struct {
+		status int
+		code   string
+	}{
+		``:         {428, "if_match_required"},
+		`*`:        {428, "if_match_required"},
+		`W/"7"`:    {412, "version_conflict"},
+		`"abc"`:    {412, "version_conflict"},
+		`"0"`:      {412, "version_conflict"},
+		`12`:       {400, "invalid_request"},
+		`abc`:      {400, "invalid_request"},
+		`"1", "2"`: {400, "invalid_request"},
+		`"1`:       {400, "invalid_request"},
+	} {
+		_, e := ifMatch(newReq(t, in))
+		if e == nil || e.Status != want.status || e.Code != want.code {
+			t.Errorf("%q: got %+v want %d %s", in, e, want.status, want.code)
 		}
-	}
-	if _, e := ifMatch(newReq(t, "")); e == nil || e.Status != 428 {
-		t.Errorf("missing If-Match should be 428, got %+v", e)
 	}
 }
 

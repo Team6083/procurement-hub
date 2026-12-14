@@ -59,7 +59,8 @@
     "blockedDelivery": "Delivery",
     "blockedProblem": "Problem",
     "blockedClosure": "Line closure",
-    "blockedCostEntry": "Refund or extra charge"
+    "blockedCostEntry": "Refund or extra charge",
+    "blockedMore": "and {{count}} more"
   },
   "notFound": {
     "body": "This page does not exist or has moved.",

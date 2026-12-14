@@ -107,7 +107,7 @@ func (s *Teams) Create(ctx context.Context, actor authz.Actor, in CreateTeamInpu
 func validName(n string) error {
 	n = strings.TrimSpace(n)
 	if n == "" || utf8.RuneCountInString(n) > 200 {
-		return Invalid("name", "required, at most 200 characters")
+		return InvalidText("name", n, 200)
 	}
 	return nil
 }

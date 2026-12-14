@@ -24,7 +24,7 @@ export function ifMatch(version: number): { 'If-Match': string } {
 }
 
 export function isVersionConflict(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 412 || (err.status === 409 && err.code === 'version_conflict'));
+  return err instanceof ApiError && err.code === 'version_conflict';
 }
 
 const chains = new Map<string, Promise<unknown>>();
