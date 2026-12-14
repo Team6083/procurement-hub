@@ -15,7 +15,7 @@ func (w *world) confirmedBatch(t *testing.T, title string, names ...string) (bat
 	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "close"}}).expect(200)
 	var ds []map[string]any
 	for _, iid := range itemIDs {
-		ds = append(ds, map[string]any{"itemId": iid, "decision": "approve"})
+		ds = append(ds, map[string]any{"itemId": iid, "decision": "approve", "version": w.itemVersion(t, id, iid)})
 	}
 	b = w.do(t, call{token: w.appr, method: "POST", path: bp + "/reviews", body: map[string]any{"decisions": ds}}).expect(200)
 	b = w.do(t, call{token: w.appr, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "confirm_review"}}).expect(200)
@@ -23,6 +23,12 @@ func (w *world) confirmedBatch(t *testing.T, title string, names ...string) (bat
 		t.Fatalf("status = %s", b.String("status"))
 	}
 	return id, itemIDs
+}
+
+// itemVersion is the current version of an item, for review decisions.
+func (w *world) itemVersion(t *testing.T, batchID, itemID string) int {
+	t.Helper()
+	return int(w.item(t, batchID, itemID)["version"].(float64))
 }
 
 func (w *world) item(t *testing.T, batchID, itemID string) map[string]any {

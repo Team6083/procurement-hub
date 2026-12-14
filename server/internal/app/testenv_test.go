@@ -310,6 +310,8 @@ type call struct {
 	path    string
 	body    any
 	ifMatch string
+	// ifNoneMatch is sent as If-None-Match (create-or-replace PUT: "*").
+	ifNoneMatch string
 	// rawBody sends the bytes as-is (for deliberately malformed requests).
 	rawBody []byte
 	// skipRequestValidation is for negative tests whose request intentionally
@@ -340,6 +342,9 @@ func (e *env) do(t *testing.T, c call) *result {
 	}
 	if c.ifMatch != "" {
 		req.Header.Set("If-Match", c.ifMatch)
+	}
+	if c.ifNoneMatch != "" {
+		req.Header.Set("If-None-Match", c.ifNoneMatch)
 	}
 
 	ctx := context.Background()

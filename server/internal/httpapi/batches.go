@@ -521,11 +521,19 @@ func (a *BatchesAPI) review(w http.ResponseWriter, r *http.Request) {
 			ItemID   string `json:"itemId"`
 			Decision string `json:"decision"`
 			Comment  string `json:"comment"`
+			Version  *int64 `json:"version"`
 		} `json:"decisions"`
 	}
 	if e := decode(r, &req); e != nil {
 		WriteError(w, e)
 		return
+	}
+	// A batch write has no If-Match; every decision needs its item's version, and a missing one fails the whole request.
+	for _, d := range req.Decisions {
+		if d.Version == nil {
+			WriteError(w, NewError(http.StatusPreconditionRequired, "if_match_required", "Every decision needs the item's version."))
+			return
+		}
 	}
 	ds := make([]service.Decision, 0, len(req.Decisions))
 	for _, d := range req.Decisions {
@@ -534,7 +542,7 @@ func (a *BatchesAPI) review(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, service.Invalid("decisions", "invalid item id"))
 			return
 		}
-		ds = append(ds, service.Decision{ItemID: oid, Decision: d.Decision, Comment: d.Comment})
+		ds = append(ds, service.Decision{ItemID: oid, Decision: d.Decision, Comment: d.Comment, Version: *d.Version})
 	}
 	res, err := a.Items.Review(r.Context(), a.actor(r).Actor, id, ds)
 	if err != nil {

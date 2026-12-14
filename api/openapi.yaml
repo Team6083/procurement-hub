@@ -340,8 +340,11 @@ paths:
       operationId: putReferenceRate
       summary: Create or replace one currency's rate (system admins)
       description: |
-        Without `If-Match` the rate is created (201; 428 `if_match_required` when it already exists).
-        With `If-Match` it replaces the existing rate (200). The base currency and unsupported currencies are 400.
+        Create: send `If-None-Match: *` (201 with the rate and its `ETag`; 412 `version_conflict` when the
+        rate already exists). Replace: send `If-Match` with the rate's version (200; 412 when stale; 404 when the
+        rate does not exist). Neither header (or `If-Match: *`) is 428 `if_match_required`. Any `If-None-Match`
+        value other than `*`, or both headers together, is 400 `invalid_request` with a `details.fields` entry
+        for the header. The base currency and unsupported currencies are 400.
         Every write schedules the `vendor_orders.recompute` job for the currency. A rate equal to the stored one
         as a decimal (`"0.50"` equals `"0.5"`) is not a write: 200 with the stored rate and the same `ETag`, no
         audit event and no recompute, and `updatedAt`/`updatedBy` keep their stored values; a stale `If-Match`
@@ -349,7 +352,12 @@ paths:
       parameters:
         - name: If-Match
           in: header
+          description: The rate's current version as one quoted ETag; replaces the rate.
           schema: { type: string }
+        - name: If-None-Match
+          in: header
+          description: Only `*`; creates the rate and fails with 412 when it exists.
+          schema: { type: string, enum: ["*"] }
       requestBody:
         required: true
         content:
@@ -1088,7 +1096,10 @@ paths:
         1 to 1000 decisions, no duplicate items. `return` and `reject` require a non-blank comment
         (400 `invalid_request` on `decisions`). A decision on an item that is not pending fails with
         422 `item_not_reviewable`; a batch not under review with 422 `batch_not_reviewing`.
-        Review decisions never advance the batch (use `confirm_review`); `ETag` is the batch version, which every decision bumps. This endpoint does not use `If-Match`; item versions are checked internally (a concurrent change is 412 `version_conflict`).
+        Review decisions never advance the batch (use `confirm_review`); `ETag` is the batch version, which every decision bumps. This endpoint does not use `If-Match`; each decision carries the item's `version` instead.
+        A decision without `version` fails the whole request with 428 `if_match_required`. When any version is
+        stale nothing is written and the response is 412 `version_conflict` with `details.items`, one
+        `{itemId, stale}` entry per decision, in request order. The versions are checked in the same transaction as the writes.
       requestBody:
         required: true
         content:
@@ -1109,6 +1120,7 @@ paths:
         "412": { $ref: "#/components/responses/PreconditionFailed" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /items/{id}:
     parameters:
@@ -2577,7 +2589,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     PreconditionFailed:
-      description: "`version_conflict`: the `If-Match` version is stale (or a weak ETag); refetch and retry."
+      description: "`version_conflict`: the `If-Match` version is stale (or a weak ETag), or `If-None-Match: *` found the resource already existing; refetch and retry. `reviewItems` adds `details.items`."
       headers:
         X-Request-ID: { $ref: "#/components/headers/XRequestID" }
       content:
@@ -3234,9 +3246,10 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [itemId, decision]
+            required: [itemId, decision, version]
             properties:
               itemId: { type: string }
+              version: { type: integer, format: int64, minimum: 1, description: "The item's version as the reviewer loaded it. Missing: 428 `if_match_required` for the whole request." }
               decision: { type: string, enum: [approve, return, reject] }
               comment: { type: string, description: Required for return and reject. }
     ReviewResult:
@@ -3741,11 +3754,19 @@ components:
               type: object
               description: |
                 Extra data. `fields` (400 `invalid_request`): `FieldError` list. `blockers` (409 `blocked_by_dependency`):
-                `Blocker` list, grouped by object type. Other codes add their own keys (`value`, `remaining`, `entries`).
+                `Blocker` list, grouped by object type. `items` (412 `version_conflict` on `reviewItems`): `ItemVersionResult` list. Other codes add their own keys (`value`, `remaining`, `entries`).
               additionalProperties: true
               properties:
                 fields: { type: array, items: { $ref: "#/components/schemas/FieldError" } }
                 blockers: { type: array, items: { $ref: "#/components/schemas/Blocker" } }
+                items: { type: array, items: { $ref: "#/components/schemas/ItemVersionResult" } }
+    ItemVersionResult:
+      type: object
+      description: One decision of a `reviewItems` request that failed with 412 `version_conflict`; `stale` is true when the item changed after the decision's `version`.
+      required: [itemId, stale]
+      properties:
+        itemId: { type: string }
+        stale: { type: boolean }
     FieldError:
       type: object
       required: [field, code, message]

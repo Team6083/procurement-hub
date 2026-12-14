@@ -16,6 +16,17 @@ var (
 	ErrVersionConflict = errors.New("version conflict")
 )
 
+// ItemVersionResult is the outcome of one decision's version check in a batch write.
+type ItemVersionResult struct {
+	ItemID string `json:"itemId"`
+	Stale  bool   `json:"stale"`
+}
+
+// StaleItemsError reports that at least one item of a batch write changed after its version was read; nothing was written.
+type StaleItemsError struct{ Items []ItemVersionResult }
+
+func (e *StaleItemsError) Error() string { return "version conflict" }
+
 // RuleError is a business-rule violation (HTTP 422) with a stable code.
 type RuleError struct {
 	Code    string

@@ -75,7 +75,7 @@ func TestDeleteRefusedOnceReviewed(t *testing.T) {
 	if err := e.items.Delete(ctx, e.member, other.ID, other.Version); !errors.As(err, &rule) || rule.Code != "item_not_deletable" {
 		t.Fatalf("reviewing batch: want item_not_deletable, got %v", err)
 	}
-	res, err := e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: it.ID, Decision: "approve"}})
+	res, err := e.review(ctx, e.approver, b.ID, []Decision{{ItemID: it.ID, Decision: "approve"}})
 	if err != nil {
 		t.Fatal(err)
 	}

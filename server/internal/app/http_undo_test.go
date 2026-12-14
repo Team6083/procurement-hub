@@ -22,7 +22,7 @@ func TestHTTPItemUndoOperations(t *testing.T) {
 	b := w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200)
 	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "close"}}).expect(200)
 	w.do(t, call{token: w.appr, method: "POST", path: bp + "/reviews", body: map[string]any{"decisions": []map[string]any{
-		{"itemId": cp.String("id"), "decision": "reject", "comment": "no"}}}}).expect(200)
+		{"itemId": cp.String("id"), "decision": "reject", "comment": "no", "version": w.itemVersion(t, id, cp.String("id"))}}}}).expect(200)
 	cur := w.item(t, id, cp.String("id"))
 	w.do(t, call{token: w.appr, method: "POST", path: w.path("/items/{}", cp.String("id")) + "/review/undo",
 		ifMatch: `"` + itoa(int(cur["version"].(float64))) + `"`, body: map[string]any{"reason": "changed my mind"}}).expect(200)

@@ -117,11 +117,11 @@ func TestReviewFlowToOrdering(t *testing.T) {
 	}
 
 	// A plain member may not review.
-	if _, err := e.items.Review(ctx, e.member, b.ID, []Decision{{ItemID: its[0].ID, Decision: "approve"}}); !errors.Is(err, ErrForbidden) {
+	if _, err := e.review(ctx, e.member, b.ID, []Decision{{ItemID: its[0].ID, Decision: "approve"}}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("member review: %v", err)
 	}
 	// Returning needs a comment, and the failed call must change nothing.
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{
 		{ItemID: its[0].ID, Decision: "approve"}, {ItemID: its[1].ID, Decision: "return"},
 	}); err == nil {
 		t.Fatal("return without comment must fail")
@@ -130,7 +130,7 @@ func TestReviewFlowToOrdering(t *testing.T) {
 		t.Fatalf("failed review was partially applied: %s", got.Status)
 	}
 
-	res, err := e.items.Review(ctx, e.approver, b.ID, []Decision{
+	res, err := e.review(ctx, e.approver, b.ID, []Decision{
 		{ItemID: its[0].ID, Decision: "approve"}, {ItemID: its[1].ID, Decision: "approve"},
 		{ItemID: its[2].ID, Decision: "return", Comment: "which model?"},
 		{ItemID: its[3].ID, Decision: "reject", Comment: "not needed"},
@@ -158,7 +158,7 @@ func TestReviewFlowToOrdering(t *testing.T) {
 	if err != nil || resub.Status != domain.ItemPending {
 		t.Fatalf("resubmit: %v %+v", err, resub)
 	}
-	res, err = e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: resub.ID, Decision: "approve"}})
+	res, err = e.review(ctx, e.approver, b.ID, []Decision{{ItemID: resub.ID, Decision: "approve"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestReviewFlowToOrdering(t *testing.T) {
 	if _, err := e.batches.Transition(ctx, e.approver, b.ID, res.Batch.Version+1, TransitionInput{Action: domain.ActConfirmReview}); err == nil {
 		t.Fatal("confirm with a pending item must fail")
 	}
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: resub.ID, Decision: "approve"}}); err != nil {
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{{ItemID: resub.ID, Decision: "approve"}}); err != nil {
 		t.Fatal(err)
 	}
 	cur, _ := e.st.GetBatch(ctx, b.ID)
@@ -188,7 +188,7 @@ func TestReviewFlowToOrdering(t *testing.T) {
 		t.Fatalf("approved item fulfillment = %v", f.Fulfillment)
 	}
 	// Decisions are locked after confirmation, and an undo says why it is blocked.
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: its[0].ID, Decision: "reject", Comment: "x"}}); err == nil {
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{{ItemID: its[0].ID, Decision: "reject", Comment: "x"}}); err == nil {
 		t.Error("reviewing after confirmation must fail")
 	}
 	var be *BlockedError
@@ -272,7 +272,7 @@ func TestCloseDueWithOnlyApprovedItemsReviews(t *testing.T) {
 	if err != nil || b.Status != domain.BatchReviewing {
 		t.Fatalf("close: %v %+v", err, b)
 	}
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: it.ID, Decision: "approve"}}); err != nil {
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{{ItemID: it.ID, Decision: "approve"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := e.st.GetBatch(ctx, b.ID)
@@ -423,7 +423,7 @@ func (e *flowEnv) reviewedBatch(t *testing.T) (*domain.Batch, *domain.Item) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{
 		{ItemID: a.ID, Decision: "approve"}, {ItemID: r.ID, Decision: "reject", Comment: "no"},
 	}); err != nil {
 		t.Fatal(err)
@@ -525,7 +525,7 @@ func TestAddDuringReviewAndResubmitNote(t *testing.T) {
 	if _, err := add(e.member, nil); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("member without returned item: %v", err)
 	}
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{
 		{ItemID: a.ID, Decision: "approve"}, {ItemID: c.ID, Decision: "return", Comment: "add screws"},
 	}); err != nil {
 		t.Fatal(err)
@@ -554,7 +554,7 @@ func TestAddDuringReviewAndResubmitNote(t *testing.T) {
 		t.Fatalf("resubmit with note: %v %+v", err, r)
 	}
 	// The new item must be decided before confirming the review.
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: r.ID, Decision: "approve"}}); err != nil {
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{{ItemID: r.ID, Decision: "approve"}}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = e.st.GetBatch(ctx, b.ID)
@@ -576,7 +576,7 @@ func TestAddedDuringReviewItemIsDeletableAfterReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.items.Review(ctx, e.approver, b.ID, []Decision{{ItemID: c.ID, Decision: "return", Comment: "more"}}); err != nil {
+	if _, err := e.review(ctx, e.approver, b.ID, []Decision{{ItemID: c.ID, Decision: "return", Comment: "more"}}); err != nil {
 		t.Fatal(err)
 	}
 	p, _ := domain.NewDecimal("2")
@@ -619,4 +619,16 @@ func TestAddedDuringReviewItemIsDeletableAfterReopen(t *testing.T) {
 	if err := e.items.Delete(ctx, e.member, live.ID, live.Version); err != nil {
 		t.Fatalf("delete after reopen: %v", err)
 	}
+}
+
+// review calls Items.Review, filling in each decision's item version from the store when the test left it at 0.
+func (e *flowEnv) review(ctx context.Context, actor authz.Actor, batch bson.ObjectID, ds []Decision) (*ReviewResult, error) {
+	for i := range ds {
+		if ds[i].Version == 0 {
+			if it, err := e.st.GetItem(ctx, ds[i].ItemID); err == nil {
+				ds[i].Version = it.Version
+			}
+		}
+	}
+	return e.items.Review(ctx, actor, batch, ds)
 }

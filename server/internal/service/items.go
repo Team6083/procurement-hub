@@ -625,6 +625,7 @@ type Decision struct {
 	ItemID   bson.ObjectID
 	Decision string // approve | return | reject
 	Comment  string
+	Version  int64 // the item's version as the reviewer loaded it
 }
 
 type ReviewResult struct {
@@ -683,11 +684,25 @@ func (s *Items) Review(ctx context.Context, actor authz.Actor, batchID bson.Obje
 		res.Items = res.Items[:0]
 		var evs []domain.AuditEvent
 		now := s.batches.now()
-		for _, d := range decisions {
+		// Check every version first, in this transaction, so a stale item fails the whole batch before any write.
+		stale := &StaleItemsError{Items: make([]ItemVersionResult, 0, len(decisions))}
+		anyStale := false
+		current := make([]*domain.Item, len(decisions))
+		for i, d := range decisions {
 			it, err := s.st.GetItem(ctx, d.ItemID)
 			if err != nil || it.BatchID != b.ID {
 				return Invalid("decisions", d.ItemID.Hex()+" is not an item of this batch")
 			}
+			current[i] = it
+			isStale := it.Version != d.Version
+			anyStale = anyStale || isStale
+			stale.Items = append(stale.Items, ItemVersionResult{ItemID: d.ItemID.Hex(), Stale: isStale})
+		}
+		if anyStale {
+			return stale
+		}
+		for i, d := range decisions {
+			it := current[i]
 			meta := decisionEvent[d.Decision]
 			to, err := domain.NextItemStatus(it.Status, meta.ev)
 			if err != nil {

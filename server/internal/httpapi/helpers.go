@@ -97,8 +97,13 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		re *service.RuleError
 		ae *APIError
 		be *service.BlockedError
+		se *service.StaleItemsError
 	)
 	switch {
+	case errors.As(err, &se):
+		e := versionConflict()
+		e.Details = map[string]any{"items": se.Items}
+		WriteError(w, e)
 	case errors.As(err, &be):
 		e := NewError(http.StatusConflict, "blocked_by_dependency", "Other records depend on this; undo them first.")
 		e.Details = map[string]any{"blockers": groupBlockers(be.Blockers)}
