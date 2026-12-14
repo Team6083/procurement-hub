@@ -34,6 +34,16 @@
     "searchItems": "搜尋名稱、廠商或 SKU",
     "toPurchase": "已核准、尚待採購"
   },
+  "grouping": {
+    "label": "分組方式",
+    "none": "不分組",
+    "subgroup": "子群組",
+    "requester": "申請人",
+    "priority": "優先順序",
+    "vendor": "廠商",
+    "status": "狀態",
+    "heading_other": "{{name}} · {{count}} 項 · {{estimate}}"
+  },
   "list": {
     "title": "申請",
     "new": "新增申請",

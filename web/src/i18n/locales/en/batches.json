@@ -34,6 +34,17 @@
     "searchItems": "Search name, vendor or SKU",
     "toPurchase": "Approved, still to purchase"
   },
+  "grouping": {
+    "label": "Group by",
+    "none": "No grouping",
+    "subgroup": "Subgroup",
+    "requester": "Requester",
+    "priority": "Priority",
+    "vendor": "Vendor",
+    "status": "Status",
+    "heading_one": "{{name}} · {{count}} item · {{estimate}}",
+    "heading_other": "{{name}} · {{count}} items · {{estimate}}"
+  },
   "list": {
     "title": "Batches",
     "new": "New batch",
