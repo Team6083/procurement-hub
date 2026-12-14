@@ -23,7 +23,10 @@ type MyMembership struct {
 	Role              domain.Role
 	SSORole           domain.Role
 	ManualRole        domain.Role
+	SSOSubgroupID     string
 	DefaultSubgroupID string
+	// EffectiveSubgroupID is domain.EffectiveSubgroup for the team ("" for none).
+	EffectiveSubgroupID string
 }
 
 func (s *Users) Memberships(ctx context.Context, userID bson.ObjectID) ([]MyMembership, error) {
@@ -39,7 +42,8 @@ func (s *Users) Memberships(ctx context.Context, userID bson.ObjectID) ([]MyMemb
 		}
 		out = append(out, MyMembership{
 			TeamID: t.ID, Slug: t.Slug, Name: t.Name, Role: m.Effective(),
-			SSORole: m.SSORole, ManualRole: m.ManualRole, DefaultSubgroupID: m.DefaultSubgroupID,
+			SSORole: m.SSORole, ManualRole: m.ManualRole, SSOSubgroupID: m.SSOSubgroupID, DefaultSubgroupID: m.DefaultSubgroupID,
+			EffectiveSubgroupID: domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID),
 		})
 	}
 	return out, nil

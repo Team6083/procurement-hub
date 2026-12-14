@@ -39,5 +39,7 @@ export const roleMappingSchema = z.object({
   role: z.enum(['member', 'admin']),
   enabled: z.boolean(),
   description: z.string(),
+  // No trim: the server rejects leading and trailing whitespace instead of cleaning it.
+  subgroup: z.string().refine((v) => v === v.trim(), 'admin:subgroupSpaces'),
 });
 export type RoleMappingForm = z.infer<typeof roleMappingSchema>;

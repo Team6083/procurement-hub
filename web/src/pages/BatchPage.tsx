@@ -49,7 +49,7 @@ export function BatchPage() {
   const itemCount = items.data ? list.filter((i) => i.status !== 'withdrawn').length : undefined;
   const visibility = batch.visibilityOverride || full?.visibility;
   const who = (ids: string[]) => (ids.length ? ids.map(names.name).join(', ') : t('assignments.none'));
-  const defaultSubgroupId = me?.memberships.find((m) => m.teamId === batch.teamId)?.defaultSubgroupId ?? '';
+  const defaultSubgroupId = me?.memberships.find((m) => m.teamId === batch.teamId)?.effectiveSubgroupId ?? '';
 
   return (
     <Stack gap="6">

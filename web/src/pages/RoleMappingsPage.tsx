@@ -25,6 +25,7 @@ export function RoleMappingsPage() {
     { key: 'pattern', header: t('form.pattern'), label: t('form.pattern'), priority: 'primary', cell: (r) => mono(r.pattern) },
     { key: 'claim', header: t('form.claim'), cell: (r) => t(`claim.${r.claim}`) },
     { key: 'team', header: t('form.team'), cell: (r) => mono(r.team) },
+    { key: 'subgroup', header: t('form.subgroup'), priority: 'secondary', cell: (r) => (r.subgroup ? mono(r.subgroup) : '—') },
     { key: 'role', header: t('form.role'), cell: (r) => <Badge variant="subtle">{t(`teams:role.${r.role}`)}</Badge> },
     {
       key: 'state', header: t('form.enabled'),

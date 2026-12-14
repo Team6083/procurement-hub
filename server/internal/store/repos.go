@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"sort"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -304,6 +305,28 @@ func (s *Store) SetMembershipRoles(ctx context.Context, id bson.ObjectID, sso, m
 	return err
 }
 
+// SetMembershipSSO overwrites the SSO role and the SSO subgroup of a membership ("" removes
+// the field) and bumps its version. The manual role is left alone.
+func (s *Store) SetMembershipSSO(ctx context.Context, id bson.ObjectID, sso domain.Role, subgroupID string) error {
+	set, unset := bson.D{{Key: "updatedAt", Value: time.Now().UTC()}}, bson.D{}
+	if sso == domain.RoleNone {
+		unset = append(unset, bson.E{Key: "ssoRole", Value: ""})
+	} else {
+		set = append(set, bson.E{Key: "ssoRole", Value: sso})
+	}
+	if subgroupID == "" {
+		unset = append(unset, bson.E{Key: "ssoSubgroupId", Value: ""})
+	} else {
+		set = append(set, bson.E{Key: "ssoSubgroupId", Value: subgroupID})
+	}
+	upd := bson.D{{Key: "$set", Value: set}, {Key: "$inc", Value: bson.D{{Key: "version", Value: 1}}}}
+	if len(unset) > 0 {
+		upd = append(upd, bson.E{Key: "$unset", Value: unset})
+	}
+	_, err := s.c("memberships").UpdateOne(ctx, bson.D{{Key: "_id", Value: id}}, upd)
+	return err
+}
+
 func (s *Store) DeleteMembership(ctx context.Context, id bson.ObjectID) error {
 	_, err := s.c("memberships").DeleteOne(ctx, bson.D{{Key: "_id", Value: id}})
 	return err
@@ -311,13 +334,25 @@ func (s *Store) DeleteMembership(ctx context.Context, id bson.ObjectID) error {
 
 // ---- role mappings ----
 
+// ListRoleMappings returns the rules in evaluation order: managed rules in rules-file order,
+// then UI rules by creation time (their ids are ObjectIDs).
 func (s *Store) ListRoleMappings(ctx context.Context) ([]domain.RoleMapping, error) {
 	cur, err := s.c("roleMappings").Find(ctx, bson.D{}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
 	if err != nil {
 		return nil, err
 	}
 	var out []domain.RoleMapping
-	return out, cur.All(ctx, &out)
+	if err := cur.All(ctx, &out); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Managed != b.Managed {
+			return a.Managed
+		}
+		return a.Managed && a.Position < b.Position
+	})
+	return out, nil
 }
 
 func (s *Store) GetRoleMapping(ctx context.Context, id string) (*domain.RoleMapping, error) {
@@ -382,8 +417,9 @@ func (s *Store) DeleteRoleMappingVersioned(ctx context.Context, id string, expec
 // first loaded and increases whenever the file changes its content.
 func (s *Store) SyncManagedRoleMappings(ctx context.Context, rules []domain.RoleMapping) error {
 	ids := bson.A{}
-	for _, r := range rules {
+	for i, r := range rules {
 		r.Managed = true
+		r.Position = i
 		r.Version = 1
 		if old, err := s.GetRoleMapping(ctx, r.ID); err == nil {
 			r.Version = old.Version
@@ -406,5 +442,6 @@ func (s *Store) SyncManagedRoleMappings(ctx context.Context, rules []domain.Role
 
 func sameRuleContent(a, b domain.RoleMapping) bool {
 	a.Version, b.Version = 0, 0
+	a.Position, b.Position = 0, 0 // a reorder alone does not change a rule's content
 	return a == b
 }
