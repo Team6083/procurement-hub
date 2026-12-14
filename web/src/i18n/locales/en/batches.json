@@ -28,6 +28,7 @@
     "status": "Status",
     "text": "Search",
     "all": "All",
+    "showEnded": "Show ended",
     "noMatch": "No items match these filters",
     "noMatchHint": "Change or clear a filter to see more items.",
     "searchItems": "Search name, vendor or SKU",

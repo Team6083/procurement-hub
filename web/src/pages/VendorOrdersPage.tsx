@@ -1,8 +1,8 @@
 import { orderLabel } from '../features/labels';
-import { Badge, Button, HStack, Stack } from '@chakra-ui/react';
+import { Badge, Button, HStack, Stack, Switch } from '@chakra-ui/react';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { DataTable, EmptyState, FilterBar, type DataColumn } from '@team6083/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { LuShoppingCart } from 'react-icons/lu';
@@ -17,6 +17,7 @@ import { RouteAnchor } from '../components/RouteLinks';
 import { useBaseCurrency } from '../api/meta';
 import { shortDate } from '../features/dates';
 import { formatMoney } from '../features/money';
+import { isEndedOrder } from '../features/orders/ended';
 import { OrderProgressBadges, OrderStatusBadge, ProvisionalTip } from '../features/orders/StatusBadges';
 import { paths } from '../paths';
 
@@ -30,9 +31,19 @@ export function VendorOrdersPage() {
   const list = useVendorOrderList({ ...filters, q: search });
   const vendors = useVendors(true).data ?? [];
   const teams = useTeams().data ?? [];
-  const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const [showEnded, setShowEnded] = useState(false);
+  const loaded = list.data?.pages.flatMap((p) => p.items) ?? [];
+  // A status filter or the completed progress filter may target ended orders, so hiding applies only without them.
+  const hideEnded = !showEnded && !filters.status && filters.completed !== 'true';
+  const rows = hideEnded ? loaded.filter((o) => !isEndedOrder(o)) : loaded;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  const fetchFailed = !!list.error;
+  // Everything loaded so far is hidden but more exists: fetch on so the empty state is not wrong.
+  useEffect(() => {
+    if (list.data && rows.length === 0 && hasNextPage && !isFetchingNextPage && !fetchFailed) void fetchNextPage();
+  }, [list.data, rows.length, hasNextPage, isFetchingNextPage, fetchFailed, fetchNextPage]);
   const set = (k: keyof OrderFilters) => (v: string) => setFilters({ ...filters, [k]: v || undefined });
-  const activeCount = [filters.status, filters.vendorId, filters.teamId, filters.ownerId, filters.completed, filters.receivingState, filters.accountingState].filter(Boolean).length;
+  const activeCount = [filters.status, filters.vendorId, filters.teamId, filters.ownerId, filters.completed, filters.receivingState, filters.accountingState].filter(Boolean).length + (showEnded ? 1 : 0);
 
   const columns: DataColumn<VendorOrderSummary>[] = [
     { key: 'no', header: t('list.number'), priority: 'primary', cell: (o) => <RouteAnchor to={paths.vendorOrder(o.id)}>{orderLabel(o.number)}</RouteAnchor> },
@@ -52,7 +63,7 @@ export function VendorOrdersPage() {
   return (
     <Stack gap="4">
       <FilterBar
-        mb="0" search={{ value: search, onChange: setSearch, placeholder: t('list.search') }} activeCount={activeCount} onClear={() => setFilters({})}
+        mb="0" search={{ value: search, onChange: setSearch, placeholder: t('list.search') }} activeCount={activeCount} onClear={() => { setFilters({}); setShowEnded(false); }}
       >
         <FilterSelect label={t('line.status')} value={filters.status} onChange={set('status')} allLabel={t('list.all')} options={['draft', 'placed', 'cancelled'].map((s) => ({ value: s, label: t(`orderStatus.${s}`) }))} />
         <FilterSelect label={t('progress.title')} value={filters.completed} onChange={set('completed')} allLabel={t('list.all')} options={[{ value: 'false', label: t('progress.notCompleted') }, { value: 'true', label: t('progress.completed') }]} />
@@ -61,6 +72,11 @@ export function VendorOrdersPage() {
         <FilterSelect label={t('list.vendor')} value={filters.vendorId} onChange={set('vendorId')} allLabel={t('list.all')} options={vendors.map((v) => ({ value: v.id, label: v.name }))} />
         <FilterSelect label={t('line.team')} value={filters.teamId} onChange={set('teamId')} allLabel={t('list.all')} options={teams.map((x) => ({ value: x.id, label: x.name }))} />
         <FilterSelect label={t('list.owner')} value={filters.ownerId} onChange={set('ownerId')} allLabel={t('list.all')} options={[{ value: 'me', label: t('list.ownerMine') }]} />
+        <Switch.Root size="sm" checked={showEnded} onCheckedChange={(e) => setShowEnded(e.checked)}>
+          <Switch.HiddenInput />
+          <Switch.Control />
+          <Switch.Label>{t('list.showEnded')}</Switch.Label>
+        </Switch.Root>
       </FilterBar>
       {list.isPending && <ListSkeleton />}
       {list.error && <ErrorAlert error={list.error} />}
