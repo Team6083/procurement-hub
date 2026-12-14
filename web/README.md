@@ -126,6 +126,12 @@ Every generated request goes through `src/api/mutator.ts` to the app's API clien
 
 Components are Chakra UI v3. `src/components/ui/` holds the theme (`theme.ts`: a `brand` palette and a few semantic tokens), the provider and small wrappers used across pages (dialog, form field, native select, checkbox list, table shell, tooltip). Light/dark mode follows the operating system (`color-mode.ts` sets the `light`/`dark` class on `<html>`; there is no inline script, so the CSP needs no script hash). No web fonts are loaded. Component tests render through `src/test/render.tsx` (`renderUI`) or `src/test/fakeApi.tsx` (`renderWithApi`, a real API client over a fake `fetch`).
 
+### Ended entries in lists
+
+The batch list and the vendor order list hide ended entries by default and have a "Show ended" switch in the filter popover. A batch is ended when it is `completed`, `cancelled` or `proposal_rejected` (`features/batches/ended.ts`); a vendor order when it is `cancelled` or completed (`features/orders/ended.ts`); drafts and placed, not yet completed orders are open. Nothing is hidden while a status filter is set (a `?status=` in the URL counts) or, on the order list, while the completed progress filter is "Completed". The switch counts as one set filter, and "Clear" turns it off.
+
+Hiding is client-side, on the pages already loaded, so the API still returns up to 25 entries a page: a page can show fewer, and "Load more" can add nothing visible. When every loaded entry is hidden and more pages exist, the list fetches the next page by itself instead of showing the empty state.
+
 ## Routing
 
 `src/router.tsx` defines the routes for react-router 7 in data mode (`createBrowserRouter`, no framework mode or SSR), with `basename` taken from `VITE_BASE_PATH`. The router is created only after sign-in, once the OIDC callback has restored the original URL. Route paths and `Link` targets are app paths without the base path (`/batches/1`); build dynamic ones with `src/paths.ts`, and use `RouteAnchor`/`RouteButton` from `src/components/RouteLinks.tsx` for links styled by the UI library. Query strings are kept as they are; a page that reads one parses `useSearchParams()` with zod. `src/router.test.tsx` covers every route, the base path and `/auth/callback`.

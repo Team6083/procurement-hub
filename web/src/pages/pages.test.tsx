@@ -62,6 +62,34 @@ describe('logged-in pages render with Chakra and API data', () => {
     expect(screen.getByRole('combobox', { name: 'Status' })).toBeTruthy();
   });
 
+  it('batches list hides ended batches until the toggle is on', async () => {
+    open('/batches', { 'GET /batches': { items: [batch(), batch({ id: 'b2', number: 8, title: 'Old order', status: 'completed' })], nextCursor: null } });
+    expect(await screen.findByRole('link', { name: 'Spring order' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Old order' })).toBeNull();
+    await filterSelect('Team');
+    await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: 'Show ended' })); });
+    expect(await screen.findByRole('link', { name: 'Old order' })).toBeTruthy();
+  });
+
+  it('vendor orders list hides ended orders until the toggle is on', async () => {
+    const order = (id: string, number: number, over: Record<string, unknown>) => ({
+      id, number, vendorId: 'v1', vendorName: 'Acme', currency: 'TWD', status: 'placed', owners: [], externalOrderNo: '', placedAt: null, expectedDeliveryDate: null,
+      lineCount: 1, teamIds: ['t1'], netBase: '10', provisional: false, incomplete: [], receivingState: null, accountingState: null, completed: false, restricted: false,
+      createdAt: '2026-01-01T00:00:00Z', version: 1, ...over,
+    });
+    open('/vendor-orders', {
+      'GET /vendors': { items: [], nextCursor: null },
+      'GET /vendor-orders': { items: [order('o1', 1, {}), order('o2', 2, { completed: true }), order('o3', 3, { status: 'cancelled' })], nextCursor: null },
+    });
+    expect(await screen.findByRole('link', { name: 'VO-1' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'VO-2' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'VO-3' })).toBeNull();
+    await filterSelect('Status');
+    await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: 'Show ended' })); });
+    expect(await screen.findByRole('link', { name: 'VO-2' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'VO-3' })).toBeTruthy();
+  });
+
   it('batch: header, items, review and edit dialog with local deadline', async () => {
     open('/batches/b1');
     expect(await screen.findByRole('heading', { name: '#7 Spring order' })).toBeTruthy();

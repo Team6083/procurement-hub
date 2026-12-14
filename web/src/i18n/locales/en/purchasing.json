@@ -177,6 +177,7 @@
     "visibleLines": "{{count}} visible",
     "search": "Search by VO number or vendor order number",
     "all": "All",
+    "showEnded": "Show ended",
     "empty": "No vendor orders yet",
     "loadMore": "Load more",
     "owners": "Owners",

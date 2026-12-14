@@ -176,6 +176,7 @@
     "visibleLines": "可見 {{count}} 筆",
     "search": "搜尋 VO 編號或廠商訂單編號",
     "all": "全部",
+    "showEnded": "顯示已結束",
     "empty": "還沒有廠商訂單",
     "loadMore": "載入更多",
     "owners": "負責人",
