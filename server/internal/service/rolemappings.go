@@ -29,6 +29,7 @@ type ruleFile struct {
 		Role        string `yaml:"role"`
 		Enabled     *bool  `yaml:"enabled"`
 		Description string `yaml:"description"`
+		Subgroup    string `yaml:"subgroup"`
 	} `yaml:"rules"`
 }
 
@@ -54,6 +55,7 @@ func ParseRuleFile(data []byte) ([]domain.RoleMapping, error) {
 		m := domain.RoleMapping{
 			ID: r.ID, Claim: domain.Claim(r.Claim), Pattern: r.Pattern, Team: r.Team,
 			Role: domain.Role(r.Role), Enabled: r.Enabled == nil || *r.Enabled, Managed: true, Description: r.Description,
+			Subgroup: r.Subgroup,
 		}
 		if err := m.Validate(); err != nil {
 			return nil, fmt.Errorf("rule %q: %w", r.ID, err)
@@ -119,7 +121,7 @@ func (s *RoleMappings) Replace(ctx context.Context, actor authz.Actor, id string
 		return nil, Invalid("rule", err.Error())
 	}
 	if in.Claim == cur.Claim && in.Pattern == cur.Pattern && in.Team == cur.Team && in.Role == cur.Role &&
-		in.Enabled == cur.Enabled && in.Description == cur.Description {
+		in.Enabled == cur.Enabled && in.Description == cur.Description && in.Subgroup == cur.Subgroup {
 		if cur.Version != version {
 			return nil, ErrVersionConflict
 		}

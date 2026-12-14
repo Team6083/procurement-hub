@@ -1,11 +1,11 @@
-import { Button, Dialog, Stack, Text } from '@chakra-ui/react';
+import { Badge, Button, Dialog, HStack, Stack, Text } from '@chakra-ui/react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PersonAvatar } from '../components/PersonAvatar';
-import { DataTable, EmptyState, type DataColumn, type RowAction } from '@team6083/ui';
+import { DataTable, EmptyState, Tooltip, type DataColumn, type RowAction } from '@team6083/ui';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { LuFolderTree, LuPlus, LuShieldCheck, LuUserMinus, LuUserX, LuUsers } from 'react-icons/lu';
+import { LuFolderTree, LuLock, LuPlus, LuShieldCheck, LuUndo2, LuUserMinus, LuUserX, LuUsers } from 'react-icons/lu';
 import { z } from 'zod';
 import { useMe } from '../api/me';
 import { useAddMember, useMembers, usePatchMember, useRemoveMember } from '../api/members';
@@ -20,7 +20,7 @@ import { requiredText, useFieldError } from '../components/ui/form';
 import { SelectField } from '../components/ui/select';
 import { RoleCell } from '../features/teams/RoleBadges';
 import { useTeamCtx } from '../features/teams/TeamContext';
-import { canClearManualRole, canRemoveMember } from '../features/teams/roles';
+import { canClearManualRole, canRemoveMember, canUseSsoSubgroup, subgroupSource } from '../features/teams/roles';
 
 const ROLES = ['member', 'admin'] as const;
 
@@ -71,6 +71,7 @@ function MemberFieldForm({ team, editing, onClose }: { team: Team; editing: Edit
   const options = field === 'manualRole'
     ? ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))
     : team.subgroups.filter((g) => g.active || g.id === member.defaultSubgroupId).map((g) => ({ value: g.id, label: g.name }));
+  const fromSso = field === 'defaultSubgroupId' && subgroupSource(member) === 'sso';
   const submit = () => patch.mutate(
     { member, patch: field === 'manualRole' ? { manualRole: value as (typeof ROLES)[number] } : { defaultSubgroupId: value } },
     { onSuccess: onClose },
@@ -84,6 +85,7 @@ function MemberFieldForm({ team, editing, onClose }: { team: Team; editing: Edit
             label={t(field === 'manualRole' ? 'members.manualRole' : 'members.defaultSubgroup')} value={value} onChange={setValue}
             placeholder={field === 'defaultSubgroupId' ? t('members.noDefault') : undefined} options={options}
           />
+          {fromSso && <Text color="fg.muted" textStyle="sm">{t('ssoSubgroupHint')}</Text>}
           <ErrorAlert error={patch.error} />
         </Stack>
       </Dialog.Body>
@@ -121,13 +123,26 @@ export function TeamMembersPage() {
     },
     { key: 'role', header: t('members.effective'), cell: (m) => <RoleCell sources={m} effective={m.effectiveRole} /> },
     ...(canAdmin ? [{ key: 'manual', header: t('members.manualRole'), priority: 'secondary' as const, cell: (m: TeamMember) => (m.manualRole ? t(`role.${m.manualRole}`) : t('members.noManual')) }] : []),
-    { key: 'subgroup', header: t('members.defaultSubgroup'), cell: (m) => (m.defaultSubgroupId && subgroupName(m.defaultSubgroupId)) || t('members.noDefault') },
+    {
+      key: 'subgroup', header: t('members.defaultSubgroup'),
+      cell: (m) => (
+        <HStack gap="2" wrap="wrap">
+          <Text as="span">{(m.effectiveSubgroupId && subgroupName(m.effectiveSubgroupId)) || t('members.noDefault')}</Text>
+          {subgroupSource(m) === 'sso' && (
+            <Tooltip content={t('ssoSubgroupHint')}>
+              <Badge variant="outline" tabIndex={0}><LuLock aria-hidden />{t('ssoBadge')}</Badge>
+            </Tooltip>
+          )}
+        </HStack>
+      ),
+    },
   ];
   const rowActions = (m: TeamMember): RowAction[] => {
     if (!writable) return [];
     const out: RowAction[] = [];
     if (canAdmin) out.push({ value: 'role', icon: <LuShieldCheck />, label: t('members.setManual'), onSelect: () => setEditing({ member: m, field: 'manualRole' }) });
     if (canAdmin || m.userId === me?.id) out.push({ value: 'subgroup', icon: <LuFolderTree />, label: t('members.setDefault'), onSelect: () => setEditing({ member: m, field: 'defaultSubgroupId' }) });
+    if ((canAdmin || m.userId === me?.id) && canUseSsoSubgroup(m)) out.push({ value: 'sso-subgroup', icon: <LuUndo2 />, label: t('members.useSsoDefault'), onSelect: () => patch.mutate({ member: m, patch: { defaultSubgroupId: '' } }) });
     if (canAdmin && canClearManualRole(m)) out.push({ value: 'clear', icon: <LuUserX />, label: t('members.clearManual'), onSelect: () => patch.mutate({ member: m, patch: { manualRole: null } }) });
     if (canAdmin && canRemoveMember(m)) out.push({ value: 'remove', icon: <LuUserMinus />, label: t('members.remove'), danger: true, onSelect: () => { remove.reset(); setToRemove(m); } });
     return out;

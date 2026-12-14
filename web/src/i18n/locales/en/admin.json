@@ -17,7 +17,8 @@
     "team": "Team slug",
     "role": "Role",
     "enabled": "Enabled",
-    "description": "Description"
+    "description": "Description",
+    "subgroup": "Subgroup"
   },
   "patternHelp": "The pattern is matched against the values of the chosen claim, split on \"/\". Each \"*\" matches exactly one whole segment and is captured in order as $1, $2, and so on. Example: /teams/*/members.",
   "teamHelp": "Slug of the target team. May use captures, for example $1. Rules for teams that do not exist are skipped.",
@@ -77,5 +78,7 @@
     "edit": "Edit rate",
     "delete": "Delete rate",
     "updatedAt": "Updated"
-  }
+  },
+  "subgroupHelp": "Optional. Subgroup of the target team, matched by name or alias (not case-sensitive). May use captures, for example $2. Subgroups that do not exist or are inactive are skipped and never created.",
+  "subgroupSpaces": "Remove the spaces at the start and end."
 }

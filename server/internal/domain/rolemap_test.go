@@ -68,12 +68,55 @@ func TestDesiredSSORoles(t *testing.T) {
 		{ID: "off", Claim: ClaimGroups, Pattern: "/teams/*/other", Team: "$1", Role: RoleAdmin, Enabled: false},
 		{ID: "r", Claim: ClaimRoles, Pattern: "buyer", Team: "ops", Role: RoleMember, Enabled: true},
 	}
-	got := DesiredSSORoles(rules,
+	got := DesiredSSO(rules,
 		[]string{"/teams/a/members", "/teams/a/admins", "/teams/b/members", "/teams/c/other"},
 		[]string{"buyer"})
-	want := map[string]Role{"a": RoleAdmin, "b": RoleMember, "ops": RoleMember}
+	want := map[string]SSODesired{"a": {Role: RoleAdmin}, "b": {Role: RoleMember}, "ops": {Role: RoleMember}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestDesiredSSOSubgroup(t *testing.T) {
+	rules := []RoleMapping{
+		{ID: "plain", Claim: ClaimGroups, Pattern: "/teams/*/members", Team: "$1", Role: RoleMember, Enabled: true},
+		{ID: "first", Claim: ClaimGroups, Pattern: "/teams/*/members/*", Team: "$1", Role: RoleMember, Subgroup: "$2", Enabled: true},
+		{ID: "second", Claim: ClaimGroups, Pattern: "/teams/*/units/*", Team: "$1", Role: RoleMember, Subgroup: "$2", Enabled: true},
+		{ID: "off", Claim: ClaimGroups, Pattern: "/teams/*/off/*", Team: "$1", Role: RoleMember, Subgroup: "$2", Enabled: false},
+	}
+	got := DesiredSSO(rules,
+		[]string{"/teams/a/members", "/teams/a/units/Mech", "/teams/a/members/Software", "/teams/b/members", "/teams/c/off/X"}, nil)
+	want := map[string]SSODesired{
+		"a": {Role: RoleMember, SubgroupValue: "Software", SubgroupRule: "first"}, // rule order, not claim order
+		"b": {Role: RoleMember},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestValidateSubgroup(t *testing.T) {
+	base := RoleMapping{Claim: ClaimGroups, Pattern: "/teams/*/members/*", Team: "$1", Role: RoleMember, Subgroup: "$2"}
+	tests := []struct {
+		name     string
+		subgroup string
+		ok       bool
+	}{
+		{"capture", "$2", true},
+		{"fixed", "Software", true},
+		{"none", "", true},
+		{"capture out of range", "$3", false},
+		{"leading space", " Software", false},
+		{"trailing space", "$2 ", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := base
+			m.Subgroup = tt.subgroup
+			if err := m.Validate(); (err == nil) != tt.ok {
+				t.Fatalf("Validate() = %v, want ok=%v", err, tt.ok)
+			}
+		})
 	}
 }
 

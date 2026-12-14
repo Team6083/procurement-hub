@@ -85,9 +85,17 @@ rules:
     role: admin
     # enabled: true             # optional, default true
     # description: free text    # optional
+  - id: team-subgroups
+    claim: groups
+    pattern: /teams/*/members/*
+    team: $1
+    role: member
+    subgroup: $2                # optional; subgroup of the team, see below
 ```
 
-Every rule needs a unique `id`, a `claim` (`groups` or `roles`), a `pattern`, a `team` and a `role`. Unknown keys, a `*` that is not a whole path segment (`a*`), and a `$N` in `team` larger than the number of `*` in the pattern are errors. The `groups` claim is read from the token at `OIDC_GROUPS_CLAIM`.
+Every rule needs a unique `id`, a `claim` (`groups` or `roles`), a `pattern`, a `team` and a `role`. Unknown keys, a `*` that is not a whole path segment (`a*`), and a `$N` in `team` or `subgroup` larger than the number of `*` in the pattern are errors, and so is a `subgroup` with leading or trailing whitespace.
+
+**Subgroups from SSO.** A rule's optional `subgroup` (it may use captures, like `team`) places the member in a subgroup of the target team. At each membership sync the server takes, per team, the first matching rule that has a `subgroup` (rules file order first, then rules created in the admin UI by creation time) and looks the value up among the team's active subgroups by name or alias, ignoring case. The result is stored as the membership's `ssoSubgroupId`. When no active subgroup matches, `ssoSubgroupId` is cleared and the server logs one warning with the rule id, team slug and value; it never creates a subgroup, and the membership and its role are synced as usual. A member's **effective default subgroup**, used for new items without a subgroup, is their manually chosen default subgroup if set and active, else the SSO subgroup if set and active, else none. Clearing the manual choice ("Use SSO default" in the UI) falls back to the SSO subgroup. The `groups` claim is read from the token at `OIDC_GROUPS_CLAIM`.
 
 **Token validation.** Every `/api/v1` request except `GET /api/v1/meta` needs a bearer access token. The signature is verified against the issuer's JWKS with a fixed allowlist of `RS256` (the token header never widens it; `none` and HS* are always rejected). `iss` must equal `OIDC_ISSUER`, `aud` must contain `OIDC_AUDIENCE`, `exp` (required) and `nbf` are checked with `OIDC_CLOCK_SKEW`, `sub` is required and `typ` must be `Bearer`, so ID and refresh tokens are rejected. Any failure returns `401 unauthenticated`. The OIDC discovery document is loaded in the background at startup and retried with backoff (1s doubling up to 30s) while the issuer is unreachable; until it has loaded, `/readyz` reports the `oidc` check as failing and requests with a bearer token get `503 upstream_unavailable` rather than `401`, since the token cannot be judged yet.
 

@@ -171,6 +171,8 @@ rules:
     role: member
 ```
 
+A rule may also set `subgroup` (for example `subgroup: $2` with the pattern `/teams/*/members/*`) to place the member in a team subgroup by name or alias; see [`docs/configuration.md`](docs/configuration.md) and [`docs/keycloak.md`](docs/keycloak.md).
+
 ### Frontend (runtime configuration)
 
 The built SPA contains no environment-specific values. Before anything else it fetches `config.json` relative to its base path (with `cache: 'no-cache'`); when the file is missing or invalid it shows a configuration error page instead.

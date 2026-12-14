@@ -11,7 +11,7 @@ import { useFieldError } from '../../components/ui/form';
 import { SelectField } from '../../components/ui/select';
 import { roleMappingSchema, type RoleMappingForm } from '../teams/schemas';
 
-const EMPTY: RoleMappingForm = { claim: 'groups', pattern: '', team: '', role: 'member', enabled: true, description: '' };
+const EMPTY: RoleMappingForm = { claim: 'groups', pattern: '', team: '', role: 'member', enabled: true, description: '', subgroup: '' };
 
 function Inner({ rule, onClose }: { rule: RoleMapping | null; onClose: () => void }) {
   const { t } = useTranslation('admin');
@@ -20,7 +20,7 @@ function Inner({ rule, onClose }: { rule: RoleMapping | null; onClose: () => voi
   const form = useForm<RoleMappingForm>({
     resolver: zodResolver(roleMappingSchema),
     defaultValues: rule
-      ? { claim: rule.claim, pattern: rule.pattern, team: rule.team, role: rule.role, enabled: rule.enabled, description: rule.description }
+      ? { claim: rule.claim, pattern: rule.pattern, team: rule.team, role: rule.role, enabled: rule.enabled, description: rule.description, subgroup: rule.subgroup }
       : EMPTY,
   });
   const mutation = rule ? put : create;
@@ -70,6 +70,9 @@ function Inner({ rule, onClose }: { rule: RoleMapping | null; onClose: () => voi
                 />
               )}
             />
+            <FormField label={t('form.subgroup')} helperText={t('subgroupHelp')} errorText={fieldError(err.subgroup)}>
+              <Input autoCapitalize="none" {...form.register('subgroup')} />
+            </FormField>
             <Controller
               control={form.control}
               name="enabled"
