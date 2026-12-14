@@ -59,8 +59,8 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 	bad["quantity"] = 0
 	bad["estimatedUnitPrice"] = map[string]any{"amount": "1.234", "currency": "USD"}
 	v := w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: bad, skipRequestValidation: true}).expect(400, "invalid_request")
-	fields := v.JSON()["error"].(map[string]any)["details"].(map[string]any)["fields"].(map[string]any)
-	if fields["quantity"] == nil || fields["estimatedUnitPrice"] == nil {
+	fields := v.fieldCodes()
+	if fields["quantity"] != "out_of_range" || fields["estimatedUnitPrice"] != "invalid" {
 		t.Errorf("field errors = %v", fields)
 	}
 	// Purpose is required for members; team admins may leave it empty.
@@ -79,7 +79,7 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 	if got.String("name") != "a renamed" {
 		t.Errorf("name = %s", got.String("name"))
 	}
-	w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: first.ETag(), body: edit}).expect(409, "version_conflict")
+	w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: first.ETag(), body: edit}).expect(412, "version_conflict")
 	// System admins may edit any pending item while collecting, though they are not members.
 	got = w.do(t, call{token: w.root, method: "PUT", path: ip, ifMatch: got.ETag(), body: itemBody("a by sysadmin")}).expect(200)
 	// A member's PUT needs a purpose too; whitespace alone counts as empty.
@@ -87,12 +87,7 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 		nb := itemBody("a without purpose")
 		nb["purpose"] = purpose
 		v := w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: got.ETag(), body: nb}).expect(400, "invalid_request")
-		e, _ := v.JSON()["error"].(map[string]any)
-		d, _ := e["details"].(map[string]any)
-		f, ok := d["fields"].(map[string]any)
-		if !ok {
-			t.Fatalf("purpose %q: no field errors in %v", purpose, v.JSON())
-		}
+		f := v.fieldCodes()
 		if f["purpose"] != "required" {
 			t.Errorf("purpose %q: field errors = %v", purpose, f)
 		}
@@ -273,8 +268,8 @@ func TestHTTPProposalDraft(t *testing.T) {
 	w.do(t, call{token: w.mem, method: "POST", path: bp + "/transitions", ifMatch: d.ETag(), body: map[string]any{"action": "withdraw_proposal"}}).expect(409, "invalid_transition")
 
 	// Stale versions conflict, and a draft without items cannot be submitted.
-	w.do(t, call{token: w.mem, method: "POST", path: bp + "/submit_proposal", ifMatch: `"1"`}).expect(409, "version_conflict")
-	w.do(t, call{token: w.mem, method: "DELETE", path: bp, ifMatch: `"1"`}).expect(409, "version_conflict")
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/submit_proposal", ifMatch: `"1"`}).expect(412, "version_conflict")
+	w.do(t, call{token: w.mem, method: "DELETE", path: bp, ifMatch: `"1"`}).expect(412, "version_conflict")
 	empty := w.do(t, call{token: w.mem, method: "POST", path: w.path("/teams/{}/batches", w.teamID), body: map[string]any{"title": "Empty"}}).expect(201)
 	w.do(t, call{token: w.mem, method: "POST", path: w.path("/batches/{}", empty.String("id")) + "/submit_proposal", ifMatch: empty.ETag()}).expect(422, "no_pending_items")
 
@@ -456,7 +451,7 @@ func TestHTTPPagination(t *testing.T) {
 		w.do(t, call{token: w.adm, method: "POST", path: w.path("/teams/{}/batches", w.teamID), body: map[string]any{"title": n}}).expect(201)
 	}
 	bad := w.do(t, call{token: w.adm, method: "GET", path: "/api/v1/batches?limit=abc", skipRequestValidation: true}).expect(400, "invalid_request")
-	if f := bad.JSON()["error"].(map[string]any)["details"].(map[string]any)["fields"].(map[string]any); f["limit"] == nil {
+	if f := bad.fieldCodes(); f["limit"] != "out_of_range" {
 		t.Errorf("limit error fields = %v", f)
 	}
 	w.do(t, call{token: w.adm, method: "GET", path: "/api/v1/batches?limit=0", skipRequestValidation: true}).expect(400, "invalid_request")

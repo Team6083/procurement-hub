@@ -241,7 +241,7 @@ func (s *VendorOrders) checkPrice(o *domain.VendorOrder, p *domain.Decimal) erro
 func validLineName(name string) error {
 	n := strings.TrimSpace(name)
 	if n == "" || utf8.RuneCountInString(n) > 300 {
-		return Invalid("name", "required, at most 300 characters")
+		return InvalidText("name", n, 300)
 	}
 	return nil
 }
@@ -358,7 +358,7 @@ func (s *VendorOrders) AddLine(ctx context.Context, actor authz.Actor, orderID b
 			return &orderMutation{events: []domain.AuditEvent{ev}}, nil
 		}
 		if in.Name == nil || validLineName(*in.Name) != nil {
-			return nil, Invalid("name", "required, at most 300 characters")
+			return nil, InvalidText("name", derefStr(in.Name), 300)
 		}
 		qty := 1
 		if in.Quantity != nil {
@@ -406,7 +406,7 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 			return nil, Rule("invalid_transition", "A cancelled order cannot be edited.")
 		}
 		if f.Name == nil || validLineName(*f.Name) != nil {
-			return nil, Invalid("name", "required, at most 300 characters")
+			return nil, InvalidText("name", derefStr(f.Name), 300)
 		}
 		if f.Quantity == nil || *f.Quantity < 1 {
 			return nil, Invalid("quantity", "must be at least 1")

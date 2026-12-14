@@ -43,7 +43,7 @@ func TestHTTPAssignmentsNoop(t *testing.T) {
 		t.Fatal("expected audit events before the no-op")
 	}
 	same := map[string]any{"approvers": []string{w.memID, w.apprID, w.memID}, "purchasers": []string{}}
-	w.do(t, call{token: w.adm, method: "PUT", path: p, ifMatch: stale, body: same}).expect(409, "version_conflict")
+	w.do(t, call{token: w.adm, method: "PUT", path: p, ifMatch: stale, body: same}).expect(412, "version_conflict")
 	r := w.do(t, call{token: w.adm, method: "PUT", path: p, ifMatch: b.ETag(), body: same}).expect(200)
 	w.expectNoop(t, r, b.ETag(), "batch", id, audits)
 	if a, _ := r.JSON()["assignments"].(map[string]any); len(a["approvers"].([]any)) != 2 {
@@ -65,7 +65,7 @@ func TestHTTPVendorReplaceNoop(t *testing.T) {
 		t.Fatalf("a real change must bump the version and audit (ETag %s)", v.ETag())
 	}
 	same := map[string]any{"name": " Noop Co ", "aliases": []string{"NC", " nc ", "Noop", ""}, "defaultCurrency": "twd", "notes": "changed", "active": true}
-	w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: same}).expect(409, "version_conflict")
+	w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: same}).expect(412, "version_conflict")
 	r := w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: v.ETag(), body: same}).expect(200)
 	w.expectNoop(t, r, v.ETag(), "vendor", id, 2)
 }
@@ -83,7 +83,7 @@ func TestHTTPRoleMappingReplaceNoop(t *testing.T) {
 	if upd.ETag() == stale {
 		t.Fatal("a real change must bump the version")
 	}
-	w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: rule}).expect(409, "version_conflict")
+	w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: rule}).expect(412, "version_conflict")
 	r := w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: upd.ETag(), body: rule}).expect(200)
 	if r.ETag() != upd.ETag() {
 		t.Errorf("no-op changed the ETag: %s -> %s", upd.ETag(), r.ETag())
@@ -100,7 +100,7 @@ func TestHTTPReferenceRateNoop(t *testing.T) {
 		t.Fatalf("a real change must bump the version and audit (ETag %s)", rate.ETag())
 	}
 	same := map[string]any{"rateToBase": "0.50"}
-	w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: same}).expect(409, "version_conflict")
+	w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: same}).expect(412, "version_conflict")
 	r := w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: rate.ETag(), body: same}).expect(200)
 	w.expectNoop(t, r, rate.ETag(), "reference_rate", "TWD", 2)
 	if r.String("rateToBase") != "0.5" {

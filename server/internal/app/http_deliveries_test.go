@@ -90,11 +90,8 @@ func TestHTTPDeliveryFlow(t *testing.T) {
 	// Unplace is blocked by the delivery and the problem.
 	b := w.do(t, call{token: f.buyer, method: "POST", path: f.orderPath + "/unplace", ifMatch: `"` + itoa(int(w.order(t, f)["version"].(float64))) + `"`,
 		body: map[string]any{"reason": "oops"}}).expect(409, "blocked_by_dependency")
-	types := map[string]bool{}
-	for _, bl := range b.JSON()["error"].(map[string]any)["details"].(map[string]any)["blockers"].([]any) {
-		types[bl.(map[string]any)["type"].(string)] = true
-	}
-	if !types["delivery"] || !types["problem"] {
+	types := b.blockerCounts()
+	if types["delivery"] == 0 || types["problem"] == 0 {
 		t.Errorf("blockers = %v", types)
 	}
 

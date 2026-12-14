@@ -28,21 +28,52 @@ func decode(r *http.Request, v any) *APIError {
 		if errors.Is(err, io.EOF) {
 			return NewError(http.StatusBadRequest, "invalid_request", "Request body is required.")
 		}
+		// encoding/json reports an unknown key as `json: unknown field "name"`; it gives no path, so the key name is the field.
+		if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			if key, uerr := strconv.Unquote(name); uerr == nil {
+				return invalidFields(service.FieldError{Field: key, Code: service.CodeUnknownField, Message: "Unknown field."})
+			}
+		}
 		return NewError(http.StatusBadRequest, "invalid_request", "Malformed JSON body.")
 	}
 	return nil
 }
 
-// ifMatch parses the If-Match header (`"3"`, `W/"3"` or `3`).
+// invalidFields is a 400 invalid_request carrying details.fields.
+func invalidFields(fields ...service.FieldError) *APIError {
+	e := NewError(http.StatusBadRequest, "invalid_request", "Validation failed.")
+	e.Details = map[string]any{"fields": fields}
+	return e
+}
+
+func versionConflict() *APIError {
+	return NewError(http.StatusPreconditionFailed, "version_conflict", "The resource was modified by someone else.")
+}
+
+// ifMatch parses the If-Match header into a resource version. The comparison is strong, so exactly one quoted
+// ETag (`"3"`) is accepted:
+//   - missing or `*`: 428 if_match_required;
+//   - a list, an unquoted value or any other malformed value: 400 invalid_request, field `If-Match`;
+//   - a weak ETag (`W/"3"`) or a quoted value that is no version: 412 version_conflict (it can never match).
 func ifMatch(r *http.Request) (int64, *APIError) {
-	h := strings.TrimSpace(r.Header.Get("If-Match"))
-	if h == "" {
+	h := strings.TrimSpace(strings.Join(r.Header.Values("If-Match"), ","))
+	if h == "" || h == "*" {
 		return 0, NewError(http.StatusPreconditionRequired, "if_match_required", "If-Match header is required.")
 	}
-	h = strings.Trim(strings.TrimPrefix(h, "W/"), `"`)
-	v, err := strconv.ParseInt(h, 10, 64)
-	if err != nil || v < 1 {
-		return 0, NewError(http.StatusBadRequest, "invalid_if_match", "If-Match must be a resource version.")
+	bad := func(msg string) (int64, *APIError) {
+		return 0, invalidFields(service.FieldError{Field: "If-Match", Code: service.CodeInvalid, Message: msg})
+	}
+	if strings.Contains(h, ",") {
+		return bad("Send exactly one ETag.")
+	}
+	weak := strings.HasPrefix(h, "W/")
+	tag := strings.TrimPrefix(h, "W/")
+	if len(tag) < 2 || tag[0] != '"' || tag[len(tag)-1] != '"' || strings.ContainsAny(tag[1:len(tag)-1], `"`) {
+		return bad(`If-Match must be a quoted ETag such as "3".`)
+	}
+	v, err := strconv.ParseInt(tag[1:len(tag)-1], 10, 64)
+	if weak || err != nil || v < 1 {
+		return 0, versionConflict()
 	}
 	return v, nil
 }
@@ -70,18 +101,12 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &be):
 		e := NewError(http.StatusConflict, "blocked_by_dependency", "Other records depend on this; undo them first.")
-		e.Details = map[string]any{"blockers": be.Blockers}
+		e.Details = map[string]any{"blockers": groupBlockers(be.Blockers)}
 		WriteError(w, e)
 	case errors.As(err, &ae):
 		WriteError(w, ae)
 	case errors.As(err, &ve):
-		fields := make(map[string]any, len(ve.Fields))
-		for k, v := range ve.Fields {
-			fields[k] = v
-		}
-		e := NewError(http.StatusBadRequest, "invalid_request", "Validation failed.")
-		e.Details = map[string]any{"fields": fields}
-		WriteError(w, e)
+		WriteError(w, invalidFields(ve.Fields...))
 	case errors.As(err, &re):
 		status := http.StatusUnprocessableEntity
 		if re.Code == "invalid_transition" || re.Code == "subgroup_name_conflict" {
@@ -104,11 +129,45 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, NewError(http.StatusNotFound, "not_found", "Resource not found."))
 	case errors.Is(err, service.ErrVersionConflict):
-		WriteError(w, NewError(http.StatusConflict, "version_conflict", "The resource was modified by someone else."))
+		WriteError(w, versionConflict())
 	default:
 		slog.ErrorContext(r.Context(), "unhandled error", "error", err)
 		WriteError(w, NewError(http.StatusInternalServerError, "internal_error", "Internal error."))
 	}
+}
+
+// blockerSamples is how many blocking objects of one type an error lists.
+const blockerSamples = 5
+
+type blockerSample struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+type blockerGroup struct {
+	ObjectType string          `json:"objectType"`
+	Count      int             `json:"count"`
+	Sample     []blockerSample `json:"sample"`
+}
+
+// groupBlockers groups blockers by object type (in order of first appearance) with the first few as samples.
+func groupBlockers(bs []service.Blocker) []blockerGroup {
+	groups := []blockerGroup{}
+	at := map[string]int{}
+	for _, b := range bs {
+		i, ok := at[b.Type]
+		if !ok {
+			i = len(groups)
+			at[b.Type] = i
+			groups = append(groups, blockerGroup{ObjectType: b.Type, Sample: []blockerSample{}})
+		}
+		g := &groups[i]
+		g.Count++
+		if len(g.Sample) < blockerSamples {
+			g.Sample = append(g.Sample, blockerSample{ID: b.ID, Label: b.Label})
+		}
+	}
+	return groups
 }
 
 // page is the cursor-paginated list envelope for lists that grow without
@@ -156,9 +215,7 @@ func parseLimit(r *http.Request) (int, *APIError) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		e := NewError(http.StatusBadRequest, "invalid_request", "Validation failed.")
-		e.Details = map[string]any{"fields": map[string]any{"limit": "must be a positive integer"}}
-		return 0, e
+		return 0, invalidFields(service.FieldError{Field: "limit", Code: service.CodeOutOfRange, Message: "must be a positive integer"})
 	}
 	if n > maxLimit {
 		n = maxLimit

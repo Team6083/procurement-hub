@@ -393,3 +393,32 @@ func (r *result) expect(status int, errCode ...string) *result {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
+// fieldCodes returns the error's details.fields as field → code.
+func (r *result) fieldCodes() map[string]string {
+	r.t.Helper()
+	out := map[string]string{}
+	d, _ := r.JSON()["error"].(map[string]any)["details"].(map[string]any)
+	fs, _ := d["fields"].([]any)
+	for _, f := range fs {
+		m := f.(map[string]any)
+		out[m["field"].(string)] = m["code"].(string)
+	}
+	return out
+}
+
+// blockerCounts returns the error's details.blockers as objectType → count.
+func (r *result) blockerCounts() map[string]int {
+	r.t.Helper()
+	out := map[string]int{}
+	d, _ := r.JSON()["error"].(map[string]any)["details"].(map[string]any)
+	bs, _ := d["blockers"].([]any)
+	for _, b := range bs {
+		m := b.(map[string]any)
+		if len(m["sample"].([]any)) == 0 {
+			r.t.Errorf("blocker group %v has no sample", m)
+		}
+		out[m["objectType"].(string)] = int(m["count"].(float64))
+	}
+	return out
+}

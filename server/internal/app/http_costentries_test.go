@@ -34,7 +34,7 @@ func TestHTTPCostEntriesInDraft(t *testing.T) {
 	// Refunds need a placed order; non-purchasers may not write; the version is checked.
 	w.do(t, call{token: buyer, method: "POST", path: cp, ifMatch: o.ETag(), body: costBody("refund", "separate", "USD", "-2", "back", map[string]any{"refundMethod": "cash"})}).expect(422, "order_not_placed")
 	w.do(t, call{token: w.mem, method: "POST", path: cp, ifMatch: o.ETag(), body: costBody("shipping", "with_checkout", "USD", "3", "", nil)}).expect(403, "forbidden")
-	w.do(t, call{token: buyer, method: "POST", path: cp, ifMatch: `"999"`, body: costBody("shipping", "with_checkout", "USD", "3", "", nil)}).expect(409, "version_conflict")
+	w.do(t, call{token: buyer, method: "POST", path: cp, ifMatch: `"999"`, body: costBody("shipping", "with_checkout", "USD", "3", "", nil)}).expect(412, "version_conflict")
 
 	// Field errors: sign, digits, with_checkout currency, missing note.
 	w.do(t, call{token: buyer, method: "POST", path: cp, ifMatch: o.ETag(), body: costBody("discount", "with_checkout", "USD", "2", "", nil)}).expect(400, "invalid_request")
@@ -111,7 +111,7 @@ func TestHTTPCostEntriesAfterPlacing(t *testing.T) {
 	// Deleting needs a draft; unplace is blocked by the refund but not by the tax.
 	w.do(t, call{token: f.buyer, method: "DELETE", path: w.path("/cost-entries/{}", tax), ifMatch: o.ETag()}).expect(422, "order_not_draft")
 	b := w.do(t, call{token: f.buyer, method: "POST", path: f.orderPath + "/unplace", ifMatch: o.ETag(), body: map[string]any{"reason": "oops"}}).expect(409, "blocked_by_dependency")
-	if bl := b.JSON()["error"].(map[string]any)["details"].(map[string]any)["blockers"].([]any); len(bl) != 1 || bl[0].(map[string]any)["type"] != "cost_entry" {
+	if bl := b.blockerCounts(); len(bl) != 1 || bl["cost_entry"] != 1 {
 		t.Fatalf("blockers = %v", bl)
 	}
 	o = w.do(t, call{token: f.buyer, method: "POST", path: w.path("/cost-entries/{}/void", refund), ifMatch: o.ETag(), body: map[string]any{"reason": "wrong order"}}).expect(200)

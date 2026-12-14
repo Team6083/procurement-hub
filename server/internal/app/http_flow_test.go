@@ -233,12 +233,25 @@ func TestHTTPTeams(t *testing.T) {
 
 	// PATCH is partial; If-Match is mandatory; stale versions conflict.
 	w.do(t, call{token: w.adm, method: "PATCH", path: team, body: map[string]any{"name": "Alpha 2"}, skipRequestValidation: true}).expect(428, "if_match_required")
-	w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: "abc", body: map[string]any{"name": "x"}, skipRequestValidation: true}).expect(400, "invalid_if_match")
+	// If-Match: strong comparison; one quoted ETag. Unquoted, malformed or several ETags are 400, `*` counts as missing,
+	// a weak ETag never matches.
+	for _, h := range []string{"abc", "3", `"1", "2"`, `"1`} {
+		bad := w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: h, body: map[string]any{"name": "x"}, skipRequestValidation: true}).expect(400, "invalid_request")
+		if bad.fieldCodes()["If-Match"] != "invalid" {
+			t.Errorf("If-Match %q: fields = %v", h, bad.fieldCodes())
+		}
+	}
+	w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: "*", body: map[string]any{"name": "x"}, skipRequestValidation: true}).expect(428, "if_match_required")
+	w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: `W/"` + strings.Trim(full.ETag(), `"`) + `"`, body: map[string]any{"name": "x"}, skipRequestValidation: true}).expect(412, "version_conflict")
+	unk := w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: full.ETag(), body: map[string]any{"nme": "x"}, skipRequestValidation: true}).expect(400, "invalid_request")
+	if unk.fieldCodes()["nme"] != "unknown_field" {
+		t.Errorf("unknown field: %v", unk.fieldCodes())
+	}
 	upd := w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: full.ETag(), body: map[string]any{"name": "Alpha 2"}}).expect(200)
 	if upd.String("name") != "Alpha 2" || upd.String("description") != "first team" {
 		t.Errorf("partial update changed other fields: %s", upd.Body)
 	}
-	w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: full.ETag(), body: map[string]any{"name": "Alpha 3"}}).expect(409, "version_conflict")
+	w.do(t, call{token: w.adm, method: "PATCH", path: team, ifMatch: full.ETag(), body: map[string]any{"name": "Alpha 3"}}).expect(412, "version_conflict")
 	w.do(t, call{token: w.mem, method: "PATCH", path: team, ifMatch: upd.ETag(), body: map[string]any{"name": "Hacked"}}).expect(403, "forbidden")
 
 	// Archiving: system admin only, and not combined with other fields.
@@ -258,7 +271,7 @@ func TestHTTPTeams(t *testing.T) {
 	memPath := w.path("/teams/{}/members/{}", w.teamID, w.memID)
 	w.do(t, call{token: w.adm, method: "PATCH", path: memPath, body: map[string]any{"manualRole": "member"}, skipRequestValidation: true}).expect(428, "if_match_required")
 	back := w.do(t, call{token: w.adm, method: "PATCH", path: memPath, ifMatch: again.ETag(), body: map[string]any{"manualRole": "member"}}).expect(200)
-	w.do(t, call{token: w.adm, method: "PATCH", path: memPath, ifMatch: again.ETag(), body: map[string]any{"manualRole": "admin"}}).expect(409, "version_conflict")
+	w.do(t, call{token: w.adm, method: "PATCH", path: memPath, ifMatch: again.ETag(), body: map[string]any{"manualRole": "admin"}}).expect(412, "version_conflict")
 	// A manual-only member can be removed; SSO-managed ones cannot (covered in service tests).
 	w.do(t, call{token: w.adm, method: "DELETE", path: memPath, skipRequestValidation: true}).expect(428, "if_match_required")
 	w.do(t, call{token: w.adm, method: "DELETE", path: memPath, ifMatch: back.ETag()}).expect(204)
@@ -310,7 +323,7 @@ func TestHTTPTeams(t *testing.T) {
 	fifty := w.do(t, call{token: w.adm, method: "PATCH", path: team + "/subgroups/" + sgID, ifMatch: hw.ETag(), body: map[string]any{"aliases": many(50)}}).expect(200)
 	// A no-op PATCH still checks If-Match: stale is 409, current is 200 without a new version.
 	noop := map[string]any{"name": "Hardware", "aliases": many(50), "active": false}
-	w.do(t, call{token: w.adm, method: "PATCH", path: team + "/subgroups/" + sgID, ifMatch: hw.ETag(), body: noop}).expect(409, "version_conflict")
+	w.do(t, call{token: w.adm, method: "PATCH", path: team + "/subgroups/" + sgID, ifMatch: hw.ETag(), body: noop}).expect(412, "version_conflict")
 	if same := w.do(t, call{token: w.adm, method: "PATCH", path: team + "/subgroups/" + sgID, ifMatch: fifty.ETag(), body: noop}).expect(200); same.ETag() != fifty.ETag() {
 		t.Errorf("no-op PATCH changed the version: %s -> %s", fifty.ETag(), same.ETag())
 	}
@@ -437,12 +450,12 @@ func TestHTTPRoleMappings(t *testing.T) {
 	if upd.String("description") != "" || upd.JSON()["enabled"] != false || upd.String("role") != "admin" {
 		t.Errorf("PUT did not fully replace: %s", upd.Body)
 	}
-	w.do(t, call{token: w.root, method: "PUT", path: path, ifMatch: created.ETag(), body: put}).expect(409, "version_conflict")
+	w.do(t, call{token: w.root, method: "PUT", path: path, ifMatch: created.ETag(), body: put}).expect(412, "version_conflict")
 	if n := len(w.do(t, call{token: w.root, method: "GET", path: base}).expect(200).Items()); n != 1 {
 		t.Errorf("rules = %d", n)
 	}
 	w.do(t, call{token: w.root, method: "DELETE", path: path, skipRequestValidation: true}).expect(428, "if_match_required")
-	w.do(t, call{token: w.root, method: "DELETE", path: path, ifMatch: created.ETag()}).expect(409, "version_conflict")
+	w.do(t, call{token: w.root, method: "DELETE", path: path, ifMatch: created.ETag()}).expect(412, "version_conflict")
 	w.do(t, call{token: w.root, method: "DELETE", path: path, ifMatch: upd.ETag()}).expect(204)
 	w.do(t, call{token: w.root, method: "DELETE", path: path, ifMatch: upd.ETag()}).expect(404, "not_found")
 
