@@ -52,11 +52,11 @@ export function useReferenceRates() {
   return useListReferenceRates({ query: { select: items } });
 }
 
-/** PUT /reference-rates/{currency}: creates without If-Match, replaces with the rate's version. */
+/** PUT /reference-rates/{currency}: creates with `If-None-Match: *`, replaces with `If-Match` (the rate's version). */
 export function usePutRate() {
   return useGuardedMutation<{ currency: string; rateToBase: string; existing?: ReferenceRate }, ReferenceRate>({
     mutationFn: ({ currency, rateToBase, existing }) =>
-      putReferenceRate(currency, { rateToBase }, existing ? ifMatch(existing.version) : {}),
+      putReferenceRate(currency, { rateToBase }, existing ? ifMatch(existing.version) : { 'If-None-Match': '*' }),
   });
 }
 

@@ -373,9 +373,12 @@ func TestHTTPTeams(t *testing.T) {
 	}
 
 	// Global reference rates: system admins write, everyone reads, modification needs If-Match.
-	w.do(t, call{token: w.adm, method: "PUT", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.031"}}).expect(403, "forbidden")
-	rate := w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.031"}}).expect(201)
+	w.do(t, call{token: w.adm, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.031"}}).expect(403, "forbidden")
+	rate := w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.031"}}).expect(201)
 	w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.032"}, skipRequestValidation: true}).expect(428, "if_match_required")
+	w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.032"}}).expect(412, "version_conflict")
+	w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: `"1"`, path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.032"}, skipRequestValidation: true}).expect(400, "invalid_request")
+	w.do(t, call{token: w.root, method: "PUT", ifMatch: `"99"`, path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.032"}}).expect(412, "version_conflict")
 	rate = w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/TWD", ifMatch: rate.ETag(), body: map[string]any{"rateToBase": "0.032"}}).expect(200)
 	if rate.String("rateToBase") != "0.032" {
 		t.Errorf("rate: %s", rate.Body)
@@ -392,8 +395,8 @@ func TestHTTPTeams(t *testing.T) {
 			w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/TWD", ifMatch: rate.ETag(), body: body}).expect(400, "invalid_request")
 		})
 	}
-	w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/USD", body: map[string]any{"rateToBase": "1"}}).expect(400, "invalid_request")
-	w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/EUR", body: map[string]any{"rateToBase": "1"}}).expect(400, "invalid_request")
+	w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/USD", body: map[string]any{"rateToBase": "1"}}).expect(400, "invalid_request")
+	w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/EUR", body: map[string]any{"rateToBase": "1"}}).expect(400, "invalid_request")
 	w.do(t, call{token: w.root, method: "DELETE", path: "/api/v1/reference-rates/TWD", skipRequestValidation: true}).expect(428, "if_match_required")
 	w.do(t, call{token: w.root, method: "DELETE", path: "/api/v1/reference-rates/TWD", ifMatch: rate.ETag()}).expect(204)
 

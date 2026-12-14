@@ -94,7 +94,7 @@ func TestHTTPRoleMappingReplaceNoop(t *testing.T) {
 func TestHTTPReferenceRateNoop(t *testing.T) {
 	w := setup(t)
 	p := "/api/v1/reference-rates/TWD"
-	stale := w.do(t, call{token: w.root, method: "PUT", path: p, body: map[string]any{"rateToBase": "0.4"}}).expect(201).ETag()
+	stale := w.do(t, call{token: w.root, method: "PUT", path: p, ifNoneMatch: "*", body: map[string]any{"rateToBase": "0.4"}}).expect(201).ETag()
 	rate := w.do(t, call{token: w.root, method: "PUT", path: p, ifMatch: stale, body: map[string]any{"rateToBase": "0.5"}}).expect(200)
 	if rate.ETag() == stale || w.auditCount(t, "reference_rate", "TWD") != 2 {
 		t.Fatalf("a real change must bump the version and audit (ETag %s)", rate.ETag())

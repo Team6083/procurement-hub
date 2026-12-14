@@ -48,7 +48,8 @@ test('setup: a placed vendor order line for 3 units', async ({ browser }) => {
   const item = await tara.api('POST', `${bp}/items`, { name: itemName, quantity: 3, priority: 3, purpose: 'e2e', estimatedUnitPrice: { amount: '10', currency: base } });
   b = await tara.api('GET', bp);
   await tara.api('POST', `${bp}/transitions`, { action: 'close' }, b.etag);
-  b = await tara.api('POST', `${bp}/reviews`, { decisions: [{ itemId: item.body.id, decision: 'approve' }] });
+  const current = ((await tara.api('GET', `${bp}/items`)).body.items as { id: string; version: number }[]).find((i) => i.id === item.body.id);
+  b = await tara.api('POST', `${bp}/reviews`, { decisions: [{ itemId: item.body.id, decision: 'approve', version: current?.version }] });
   await tara.api('POST', `${bp}/transitions`, { action: 'confirm_review' }, b.etag);
 
   const vendor = await pat.api('POST', '/vendors', { name: `Vendor ${id}`, aliases: [], defaultCurrency: base });

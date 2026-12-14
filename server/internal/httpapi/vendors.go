@@ -1,9 +1,9 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -105,8 +105,15 @@ func (a *VendorsAPI) listRates(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *VendorsAPI) putRate(w http.ResponseWriter, r *http.Request) {
-	var ver int64 // 0 creates; an existing currency needs If-Match
-	if r.Header.Get("If-Match") != "" {
+	// Create: If-None-Match: * (version 0). Replace: If-Match. Neither: 428.
+	var ver int64
+	if inm := strings.TrimSpace(strings.Join(r.Header.Values("If-None-Match"), ",")); len(r.Header.Values("If-None-Match")) > 0 {
+		if inm != "*" || r.Header.Get("If-Match") != "" {
+			msg := `If-None-Match must be "*" and cannot be combined with If-Match.`
+			WriteError(w, invalidFields(service.FieldError{Field: "If-None-Match", Code: service.CodeInvalid, Message: msg}))
+			return
+		}
+	} else {
 		v, e := ifMatch(r)
 		if e != nil {
 			WriteError(w, e)
@@ -123,10 +130,6 @@ func (a *VendorsAPI) putRate(w http.ResponseWriter, r *http.Request) {
 	}
 	rate, created, err := a.Vendors.PutRate(r.Context(), CallerFrom(r.Context()).Actor, chi.URLParam(r, "currency"), req.RateToBase, ver)
 	if err != nil {
-		if ver == 0 && errors.Is(err, service.ErrVersionConflict) {
-			WriteError(w, NewError(http.StatusPreconditionRequired, "if_match_required", "If-Match header is required."))
-			return
-		}
 		fail(w, r, err)
 		return
 	}

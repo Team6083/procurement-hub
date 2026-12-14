@@ -259,7 +259,7 @@ func (s *Vendors) ListRates(ctx context.Context) ([]domain.GlobalRate, error) {
 	return rs, err
 }
 
-// PutRate creates (version == 0) or replaces the currency's rate; system admins only.
+// PutRate creates (version == 0, from If-None-Match: *) or replaces the currency's rate; system admins only.
 // Every write schedules vendor_orders.recompute for the currency.
 func (s *Vendors) PutRate(ctx context.Context, actor authz.Actor, currency, rateToBase string, version int64) (*domain.GlobalRate, bool, error) {
 	if !actor.IsSystemAdmin {
@@ -298,7 +298,7 @@ func (s *Vendors) PutRate(ctx context.Context, actor authz.Actor, currency, rate
 			return gerr
 		default:
 			if version == 0 {
-				return ErrVersionConflict // exists: a modification needs If-Match
+				return ErrVersionConflict // exists: If-None-Match: * fails
 			}
 			if prev.RateToBase.Equal(d) { // compared as decimals: "1.50" equals "1.5"
 				if prev.Version != version {

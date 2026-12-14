@@ -15,7 +15,7 @@ func (w *world) confirmedBatchWith(t *testing.T, title string, bodies ...map[str
 	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "close"}}).expect(200)
 	var ds []map[string]any
 	for _, iid := range ids {
-		ds = append(ds, map[string]any{"itemId": iid, "decision": "approve"})
+		ds = append(ds, map[string]any{"itemId": iid, "decision": "approve", "version": w.itemVersion(t, id, iid)})
 	}
 	b = w.do(t, call{token: w.appr, method: "POST", path: bp + "/reviews", body: map[string]any{"decisions": ds}}).expect(200)
 	w.do(t, call{token: w.appr, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "confirm_review"}}).expect(200)
@@ -197,7 +197,7 @@ func TestHTTPVendorOrderPartialAmounts(t *testing.T) {
 
 	// One separate entry without a rate: costBase and sharedBase stay, separateBase, totalBase and netBase do not.
 	o = w.do(t, call{token: buyer, method: "POST", path: op + "/cost-entries", ifMatch: o.ETag(), body: costBody("fee", "separate", "JPY", "500", "", nil)}).expect(201)
-	w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.5"}}).expect(201)
+	w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/TWD", body: map[string]any{"rateToBase": "0.5"}}).expect(201)
 	touch()
 	if ln(0)["costBase"] != "50" || ln(0)["sharedBase"] != "0" || ln(0)["totalBase"] != nil || ln(0)["separateBase"] != nil || tot()["netBase"] != nil || tot()["targetBase"] != "100" {
 		t.Fatalf("one entry without E: %s", o.Body)
@@ -211,7 +211,7 @@ func TestHTTPVendorOrderPartialAmounts(t *testing.T) {
 	}
 
 	// A separate entry on a reference rate marks the lines it is allocated to, not their cost.
-	w.do(t, call{token: w.root, method: "PUT", path: "/api/v1/reference-rates/JPY", body: map[string]any{"rateToBase": "0.01"}}).expect(201)
+	w.do(t, call{token: w.root, method: "PUT", ifNoneMatch: "*", path: "/api/v1/reference-rates/JPY", body: map[string]any{"rateToBase": "0.01"}}).expect(201)
 	touch()
 	if e := o.JSON()["costEntries"].([]any)[0].(map[string]any); e["amountBase"] != "5" || e["provisional"] != true {
 		t.Fatalf("entry computed fields: %v", e)

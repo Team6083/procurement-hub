@@ -127,7 +127,7 @@ describe('ItemsTab review workspace', () => {
     await act(async () => { fireEvent.click(boxes[2]!); }); // returned: not decidable
     expect(screen.getByRole('button', { name: 'Approve selected' })).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve selected' })); });
-    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decisions: [{ itemId: 'i1', decision: 'approve' }] }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decisions: [{ itemId: 'i1', decision: 'approve', version: 1 }] }));
   });
 
   it('returns the selection with a required comment', async () => {
@@ -139,7 +139,7 @@ describe('ItemsTab review workspace', () => {
     expect(await within(dialog).findByText('This field is required.')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/^Comment/), { target: { value: 'Which model?' } });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Return' })); });
-    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decisions: [{ itemId: 'i1', decision: 'return', comment: 'Which model?' }] }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ decisions: [{ itemId: 'i1', decision: 'return', version: 1, comment: 'Which model?' }] }));
   });
 
   it('offers return and reject on pending items and force reject on returned ones, to reviewers only', async () => {
@@ -175,7 +175,7 @@ describe('ItemsTab review workspace', () => {
     await showAllStatuses();
     await openRowMenu(rowWith('Servo'));
     await chooseMenuItem(/^Approve/);
-    await waitFor(() => expect(calls.find((c) => c.path === '/batches/b1/reviews')?.body).toEqual({ decisions: [{ itemId: 'i1', decision: 'approve' }] }));
+    await waitFor(() => expect(calls.find((c) => c.path === '/batches/b1/reviews')?.body).toEqual({ decisions: [{ itemId: 'i1', decision: 'approve', version: 1 }] }));
   });
 
   it('shows the review status as an icon once purchasing has a fulfillment status', () => {

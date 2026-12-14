@@ -108,8 +108,8 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 
 	// Review: a plain member may not; returning requires a comment; all-or-nothing.
 	decide := func(d ...map[string]any) map[string]any { return map[string]any{"decisions": d} }
-	one := func(id, dec, comment string) map[string]any {
-		m := map[string]any{"itemId": id, "decision": dec}
+	one := func(itemID, dec, comment string) map[string]any {
+		m := map[string]any{"itemId": itemID, "decision": dec, "version": w.itemVersion(t, id, itemID)}
 		if comment != "" {
 			m["comment"] = comment
 		}
@@ -584,4 +584,51 @@ func TestHTTPDeleteItem(t *testing.T) {
 	if n := len(w.do(t, call{token: w.mem, method: "GET", path: bp + "/items"}).expect(200).Items()); n != 0 {
 		t.Fatalf("items after delete = %d", n)
 	}
+}
+
+// A review batch is all-or-nothing on item versions: a stale item writes nothing and is named in details.items;
+// a decision without a version fails the whole request with 428.
+func TestHTTPReviewItemVersions(t *testing.T) {
+	w := setup(t)
+	id, _ := w.openBatch(t, "Versions")
+	bp := w.path("/batches/{}", id)
+	a := w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody("a")}).expect(201)
+	b := w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody("b")}).expect(201)
+	ver := w.do(t, call{token: w.adm, method: "GET", path: bp}).ETag()
+	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: ver, body: map[string]any{"action": "close"}}).expect(200)
+	rp := bp + "/reviews"
+	d := func(it *result, version int) map[string]any {
+		return map[string]any{"itemId": it.String("id"), "decision": "approve", "version": version}
+	}
+	va, vb := w.itemVersion(t, id, a.String("id")), w.itemVersion(t, id, b.String("id"))
+
+	// Missing version: 428 for the whole request.
+	w.do(t, call{token: w.appr, method: "POST", path: rp, skipRequestValidation: true, body: map[string]any{"decisions": []map[string]any{
+		d(a, va), {"itemId": b.String("id"), "decision": "approve"}}}}).expect(428, "if_match_required")
+
+	// One stale item: nothing is written and details.items names it.
+	res := w.do(t, call{token: w.appr, method: "POST", path: rp, body: map[string]any{"decisions": []map[string]any{d(a, va), d(b, vb+5)}}}).expect(412, "version_conflict")
+	items, _ := res.JSON()["error"].(map[string]any)["details"].(map[string]any)["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("details.items = %v", items)
+	}
+	for i, want := range []bool{false, true} {
+		if got := items[i].(map[string]any)["stale"]; got != want {
+			t.Errorf("items[%d].stale = %v, want %v", i, got, want)
+		}
+	}
+	if items[1].(map[string]any)["itemId"] != b.String("id") {
+		t.Errorf("stale item = %v", items[1])
+	}
+	for _, it := range []*result{a, b} {
+		if got := w.item(t, id, it.String("id")); got["status"] != "pending" || int(got["version"].(float64)) != w.itemVersion(t, id, it.String("id")) {
+			t.Errorf("item changed by a failed batch: %v", got)
+		}
+	}
+	if got := w.itemVersion(t, id, a.String("id")); got != va {
+		t.Errorf("item a version %d, want %d (nothing written)", got, va)
+	}
+
+	// Current versions: applied.
+	w.do(t, call{token: w.appr, method: "POST", path: rp, body: map[string]any{"decisions": []map[string]any{d(a, va), d(b, vb)}}}).expect(200)
 }

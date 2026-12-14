@@ -83,7 +83,7 @@ test('setup: three teams, approved items of one vendor in two batches, a referen
   // Any USD rate will do: the tests compare amounts with each other, not with a fixed rate.
   const rates = (await sys.api('GET', '/reference-rates')).body.items as { currency: string }[];
   const newRate = !rates.some((r) => r.currency === 'USD');
-  if (newRate) await sys.api('PUT', '/reference-rates/USD', { rateToBase: '30' });
+  if (newRate) await sys.api('PUT', '/reference-rates/USD', { rateToBase: '30' }, undefined, { 'If-None-Match': '*' });
 
   vendorId = (await pat.api('POST', '/vendors', { name: names.vendor, aliases: [], defaultCurrency: 'USD' })).body.id as string;
 
@@ -106,7 +106,8 @@ test('setup: three teams, approved items of one vendor in two batches, a referen
     const item = await tara.api('POST', `${bp}/items`, { name, vendorId, quantity, priority: 3, purpose: 'e2e', estimatedUnitPrice: { amount: '10', currency: 'USD' } });
     b = await tara.api('GET', bp);
     await tara.api('POST', `${bp}/transitions`, { action: 'close' }, b.etag);
-    b = await tara.api('POST', `${bp}/reviews`, { decisions: [{ itemId: item.body.id, decision: 'approve' }] });
+    const current = ((await tara.api('GET', `${bp}/items`)).body.items as { id: string; version: number }[]).find((i) => i.id === item.body.id);
+    b = await tara.api('POST', `${bp}/reviews`, { decisions: [{ itemId: item.body.id, decision: 'approve', version: current?.version }] });
     await tara.api('POST', `${bp}/transitions`, { action: 'confirm_review' }, b.etag);
     return item.body.id as string;
   }

@@ -149,7 +149,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
       out.push({ value: 'review-undo', icon: <LuUndo2 />, label: t('item.undoReview'), onSelect: () => { action.reset(); setUndoing({ item: it, what: 'review' }); } });
     }
     if (canReview(batch, caller) && it.status === 'pending') {
-      out.push({ value: 'approve', icon: <LuCheck />, label: hinted(t('review.approveItem'), t('review.approveHint')), onSelect: () => { review.reset(); review.mutate({ decisions: [{ itemId: it.id, decision: 'approve' }] }); } });
+      out.push({ value: 'approve', icon: <LuCheck />, label: hinted(t('review.approveItem'), t('review.approveHint')), onSelect: () => { review.reset(); review.mutate({ decisions: [{ itemId: it.id, decision: 'approve', version: it.version }] }); } });
       out.push({ value: 'return', icon: <LuUndo2 />, label: hinted(t('review.return'), t('review.returnHint')), onSelect: () => { review.reset(); setDeciding({ item: it, decision: 'return' }); } });
       out.push({ value: 'reject', icon: <LuX />, label: hinted(t('review.reject'), t('review.rejectHint')), danger: true, onSelect: () => { review.reset(); setDeciding({ item: it, decision: 'reject' }); } });
     }
@@ -192,7 +192,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
 
       {internal && batch.status === 'reviewing' && !canReview(batch, caller) && <Text color="fg.muted">{t('review.readOnly')}</Text>}
 
-      <ErrorAlert error={!deciding && review.variables?.decisions[0]?.decision === 'approve' ? review.error : null} />
+      <ErrorAlert error={!deciding && review.variables?.decisions[0]?.decision === 'approve' ? review.error : null} items={items} />
       <ErrorAlert error={qtyError?.error} invalidText={qtyError && t('item.quantityInvalid', { seq: qtyError.item.seqNo, name: qtyError.item.name })} />
       {resubmitOffer && (
         <Alert.Root status="info" alignItems="center">
@@ -255,8 +255,9 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         danger={deciding?.decision === 'reject'}
         loading={review.isPending}
         error={deciding ? review.error : null}
+        items={items}
         onClose={() => setDeciding(null)}
-        onConfirm={(comment) => deciding && review.mutate({ decisions: [{ itemId: deciding.item.id, decision: deciding.decision, comment }] }, { onSuccess: () => setDeciding(null) })}
+        onConfirm={(comment) => deciding && review.mutate({ decisions: [{ itemId: deciding.item.id, decision: deciding.decision, version: deciding.item.version, comment }] }, { onSuccess: () => setDeciding(null) })}
       />
       <ReasonModal
         open={!!deleting}

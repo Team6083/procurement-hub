@@ -1,11 +1,19 @@
 import { apiErrorMessage, ApiError, resolveUiLocale } from '@team6083/ui';
 import i18next, { type TFunction } from 'i18next';
-import type { FieldError } from './generated/model';
+import type { FieldError, ItemVersionResult } from './generated/model';
 
 /** The per-field errors of a 400 invalid_request (`details.fields`); empty for any other error. */
 export function fieldErrorsOf(err: unknown): FieldError[] {
   if (!(err instanceof ApiError) || err.code !== 'invalid_request' || !Array.isArray(err.details.fields)) return [];
   return err.details.fields.filter((f): f is FieldError => typeof f === 'object' && f !== null && typeof f.field === 'string');
+}
+
+/** The ids of the items a 412 `version_conflict` from the review batch names as stale (`details.items`); empty otherwise. */
+export function staleItemIdsOf(err: unknown): string[] {
+  if (!(err instanceof ApiError) || err.code !== 'version_conflict' || !Array.isArray(err.details.items)) return [];
+  return err.details.items
+    .filter((i): i is ItemVersionResult => typeof i === 'object' && i !== null && typeof i.itemId === 'string' && i.stale === true)
+    .map((i) => i.itemId);
 }
 
 /** Localized text for one field error, by its code; the server's English message when the code is not known. */

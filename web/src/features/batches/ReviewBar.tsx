@@ -29,13 +29,13 @@ export function ReviewBar({ batch, caller, selected, onDone }: Props) {
 
   const decide = (decision: 'approve' | 'return' | 'reject', comment?: string) =>
     review.mutate(
-      { decisions: selected.map((i) => ({ itemId: i.id, decision, ...(comment ? { comment } : {}) })) },
+      { decisions: selected.map((i) => ({ itemId: i.id, decision, version: i.version, ...(comment ? { comment } : {}) })) },
       { onSuccess: () => { onDone(); setDialog(null); } },
     );
 
   return (
     <>
-      {dialog === null && review.error && <Box w="full"><ErrorAlert error={review.error} /></Box>}
+      {dialog === null && review.error && <Box w="full"><ErrorAlert error={review.error} items={selected} /></Box>}
       <Button size="sm" variant="outline" colorPalette="red" onClick={() => { review.reset(); setDialog('reject'); }}>{t('review.reject')}</Button>
       <Button size="sm" variant="outline" onClick={() => { review.reset(); setDialog('return'); }}>{t('review.return')}</Button>
       <Button size="sm" loading={review.isPending && review.variables?.decisions[0]?.decision === 'approve'} onClick={() => decide('approve')}>
@@ -50,6 +50,7 @@ export function ReviewBar({ batch, caller, selected, onDone }: Props) {
         danger={dialog === 'reject'}
         loading={review.isPending}
         error={review.error}
+        items={selected}
         onClose={() => setDialog(null)}
         onConfirm={(c) => decide(dialog === 'reject' ? 'reject' : 'return', c)}
       />
