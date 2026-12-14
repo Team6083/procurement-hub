@@ -300,3 +300,27 @@ func TestVendorPartbookCompanyUnique(t *testing.T) {
 		t.Fatalf("want duplicate key error, got %v", err)
 	}
 }
+
+// Batches without a number (proposal drafts) never collide; numbered ones still must be unique per team.
+func TestBatchNumberIndexIsPartial(t *testing.T) {
+	st := mongotest.EmptyStore(t, "ph_mig")
+	ctx := context.Background()
+	if _, err := (&migrations.Runner{DB: st.DB, Owner: "a"}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c := st.DB.Collection("batches")
+	team := bson.NewObjectID()
+	ins := func(doc bson.D) error { _, err := c.InsertOne(ctx, doc); return err }
+	if err := ins(bson.D{{Key: "teamId", Value: team}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ins(bson.D{{Key: "teamId", Value: team}}); err != nil {
+		t.Errorf("two unnumbered batches collide: %v", err)
+	}
+	if err := ins(bson.D{{Key: "teamId", Value: team}, {Key: "number", Value: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ins(bson.D{{Key: "teamId", Value: team}, {Key: "number", Value: 1}}); err == nil {
+		t.Error("a duplicate batch number was accepted")
+	}
+}
