@@ -286,7 +286,8 @@ describe('ItemsTab grouping', () => {
   it('shows a heading per vendor when grouped by vendor', async () => {
     const vendors = [item(1, { name: 'Wheel', vendorName: 'Acme' }), item(2, { name: 'Gear', vendorName: 'Bolt' })];
     renderWithApi(<ItemsTab batch={ordering} team={team()} caller={caller()} items={vendors} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {});
-    await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Group by' }), { target: { value: 'vendor' } }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Group by' })); });
+    await act(async () => { fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Vendor' })); });
     expect(screen.getByText(/^Acme · 1 item/)).toBeTruthy();
     expect(screen.getByText(/^Bolt · 1 item/)).toBeTruthy();
     window.localStorage.clear();

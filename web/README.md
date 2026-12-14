@@ -134,7 +134,7 @@ Hiding is client-side, on the pages already loaded, so the API still returns up 
 
 ### Grouping the items of a batch
 
-The items tab has a "Group by" select beside the filters: none (default), subgroup, requester (only for viewers who see requesters), priority, vendor or status (the fulfillment once purchasing runs). It is a display choice, not a filter: it does not count as a set filter and "Clear" leaves it alone. The table shows one heading per group with the item count and the estimate of the items that count toward it. Groups are ordered P1 to P5, by workflow order for status, and alphabetically for the others (items without a value last); the column sort applies within each group. The choice is kept in `localStorage` (`procurement-hub.items.groupBy`); an unknown stored value means none (`features/batches/grouping.ts`).
+The items tab has a "Group by" menu button beside the filters (it reads "Group by: Vendor" once set, with an ✕ beside it that removes the grouping): subgroup, requester (only for viewers who see requesters), priority, vendor or status (the fulfillment once purchasing runs). It is a display choice, not a filter: it does not count as a set filter and "Clear" leaves it alone. The table shows one heading per group with the name, an item count badge and the estimate of the items that count toward it. Groups are ordered P1 to P5, by workflow order for status, and alphabetically for the others (items without a value last); the column sort applies within each group. The choice is kept in `localStorage` (`procurement-hub.items.groupBy`); an unknown stored value means none (`features/batches/grouping.ts`).
 
 ## Routing
 

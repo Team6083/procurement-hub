@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CloseButton, HStack, Stack, Text } from '@chakra-ui/react';
+import { Alert, Badge, Button, Card, CloseButton, HStack, Menu, Portal, Stack, Text } from '@chakra-ui/react';
 import { FilterMultiSelect, FilterSelect } from '../../components/FilterSelect';
 import { EmptyState, FilterBar, SelectionBar, type RowAction } from '@team6083/ui';
 import { useMemo, useRef, useState } from 'react';
@@ -16,7 +16,6 @@ import { ResubmitDialog } from './ResubmitDialog';
 import { ItemFormModal } from './ItemFormModal';
 import { ItemsTable } from './ItemsTable';
 import { GROUP_BYS, groupKey, loadGroupBy, orderByGroup, saveGroupBy, type GroupBy } from './grouping';
-import { SelectField } from '../../components/ui/select';
 import { itemToForm, toItemRequest } from './itemForm';
 import { TO_PURCHASE, countsTowardEstimate, filterItems, type ItemFilters } from './filters';
 import { ReviewBar } from './ReviewBar';
@@ -197,15 +196,30 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         onClear={clearFilters}
         actions={(
           <>
-            <HStack gap="1.5">
-              <LuGroup aria-hidden />
-              <SelectField
-                size="sm"
-                aria-label={t('grouping.label')}
-                value={groupBy}
-                onChange={chooseGroup}
-                options={GROUP_BYS.filter((g) => g !== 'requester' || internal).map((g) => ({ value: g, label: t(`grouping.${g}`) }))}
-              />
+            <HStack gap="1">
+              <Menu.Root positioning={{ placement: 'bottom-end' }}>
+                <Menu.Trigger asChild>
+                  <Button size="sm" variant="outline">
+                    <LuGroup />
+                    {groupBy === 'none' ? t('grouping.button') : t('grouping.buttonSet', { option: t(`item.${groupBy}`) })}
+                  </Button>
+                </Menu.Trigger>
+                <Portal>
+                  <Menu.Positioner>
+                    <Menu.Content>
+                      <Menu.RadioItemGroup value={groupBy} onValueChange={(e) => chooseGroup(e.value)}>
+                        {GROUP_BYS.filter((g) => g !== 'none' && (g !== 'requester' || internal)).map((g) => (
+                          <Menu.RadioItem key={g} value={g}>
+                            {t(`item.${g}`)}
+                            <Menu.ItemIndicator />
+                          </Menu.RadioItem>
+                        ))}
+                      </Menu.RadioItemGroup>
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu.Root>
+              {groupBy !== 'none' && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup('none')} />}
             </HStack>
             {canAddItem(batch, caller) && (
               <Button size="sm" onClick={() => { setCopyFrom(null); setRelatedTo(null); setEditing('new'); }}>
@@ -244,7 +258,13 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         onQuantityChange={saveQuantity}
         items={grouped}
         groupBy={groupBy === 'none' ? undefined : (i) => groupKey(groupBy, i, purchasing)}
-        groupLabel={groupBy === 'none' ? undefined : (key, rows) => t('grouping.heading', { name: groupName(key), count: rows.length, estimate: formatEstimate(rows.filter(countsTowardEstimate), rates, baseCurrency) })}
+        groupLabel={groupBy === 'none' ? undefined : (key, rows) => (
+          <HStack gap="2" wrap="wrap">
+            <Text fontWeight="semibold">{groupName(key)}</Text>
+            <Badge variant="subtle">{t('grouping.itemCount', { count: rows.length })}</Badge>
+            <Text textStyle="sm" color="fg.muted">{formatEstimate(rows.filter(countsTowardEstimate), rates, baseCurrency)}</Text>
+          </HStack>
+        )}
         allItems={items}
         reviewAsIcon={purchasing}
         team={team}
