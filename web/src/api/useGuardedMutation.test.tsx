@@ -15,7 +15,7 @@ function setup(mutationFn: () => Promise<string>) {
 
 describe('useGuardedMutation', () => {
   it('on version_conflict surfaces the error and refetches everything', async () => {
-    const { hook, spy } = setup(() => Promise.reject(new ApiError(409, 'version_conflict', 'x')));
+    const { hook, spy } = setup(() => Promise.reject(new ApiError(412, 'version_conflict', 'x')));
     await act(async () => {
       hook.result.current.mutate();
     });

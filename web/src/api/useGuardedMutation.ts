@@ -8,8 +8,8 @@ interface Options<TVars, TData> {
 }
 
 /**
- * useMutation for every write in the app. A successful write refetches everything (queryClient.ts); a 409
- * version_conflict means what is on screen is stale, so everything is refetched then too. Forms keep the user's
+ * useMutation for every write in the app. A successful write refetches everything (queryClient.ts); a
+ * version_conflict (412) means what is on screen is stale, so everything is refetched then too. Forms keep the user's
  * edits through that refetch (they re-seed only the fields the user did not touch) and show the conflict error.
  */
 export function useGuardedMutation<TVars, TData = unknown>(o: Options<TVars, TData>) {

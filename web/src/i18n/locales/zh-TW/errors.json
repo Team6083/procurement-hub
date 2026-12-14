@@ -15,7 +15,6 @@
     "member_managed_by_sso": "此成員資格由 SSO 管理，無法在此移除。",
     "role_mapping_managed": "受管理的規則為唯讀。",
     "if_match_required": "請求缺少版本資訊。請重新載入頁面後再試一次。",
-    "invalid_if_match": "請求的版本資訊無效。請重新載入頁面後再試一次。",
     "batch_not_collecting": "此申請目前不接受新增品項。",
     "batch_not_reviewing": "此申請目前不在審核中。",
     "batch_closed": "此申請已結束，無法再編輯。",
@@ -60,5 +59,16 @@
     "item_not_external": "這個品項沒有系統外處理標記。"
   },
   "conflictKeptEdits": "你編輯時有人修改了此項目。你的修改已保留，未修改的欄位已更新為最新內容；請再次儲存以套用你的修改。",
-  "order_not_placed": "只有已下單的訂單可以新增退款或補款，也只有已下單的訂單可以作廢費用與調整（草稿請直接刪除）。"
+  "order_not_placed": "只有已下單的訂單可以新增退款或補款，也只有已下單的訂單可以作廢費用與調整（草稿請直接刪除）。",
+  "fieldCodes": {
+    "required": "此欄位為必填。",
+    "invalid": "此值無效。",
+    "too_long": "此值太長。",
+    "too_short": "此值太短。",
+    "out_of_range": "此值超出允許的範圍。",
+    "surrounding_whitespace": "請移除開頭與結尾的空白。",
+    "not_found": "找不到所指定的紀錄。",
+    "duplicate": "此值已被使用。",
+    "unknown_field": "無法辨識此欄位。"
+  }
 }

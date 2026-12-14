@@ -1,7 +1,7 @@
 import { Alert, Button, List } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@team6083/ui';
-import { errorMessage } from '../api/errors';
+import { errorMessage, fieldErrorsOf, fieldErrorText } from '../api/errors';
 import { isVersionConflict } from '../api/versioned';
 
 interface Props {
@@ -20,7 +20,7 @@ export function ErrorAlert({ error, onDiscard, invalidText }: Props) {
   const { t } = useTranslation();
   if (!error) return null;
   const invalid = error instanceof ApiError && error.code === 'invalid_request';
-  const fields = invalid ? Object.entries((error.details.fields ?? {}) as Record<string, unknown>) : [];
+  const fields = fieldErrorsOf(error);
   const keptEdits = !!onDiscard && isVersionConflict(error);
   return (
     <Alert.Root status="error" role="alert">
@@ -29,9 +29,9 @@ export function ErrorAlert({ error, onDiscard, invalidText }: Props) {
         <Alert.Description>{keptEdits ? t('errors:conflictKeptEdits') : invalid && invalidText ? invalidText : errorMessage(t, error)}</Alert.Description>
         {fields.length > 0 && (
           <List.Root textStyle="sm" mt="1" ps="4">
-            {fields.map(([k, v]) => (
-              <List.Item key={k}>
-                {k}: {String(v)}
+            {fields.map((f) => (
+              <List.Item key={`${f.field}:${f.code}`}>
+                {f.field}: {fieldErrorText(t, f)}
               </List.Item>
             ))}
           </List.Root>

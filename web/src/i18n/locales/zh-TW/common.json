@@ -59,7 +59,8 @@
     "blockedDelivery": "到貨紀錄",
     "blockedProblem": "到貨問題",
     "blockedClosure": "明細結案",
-    "blockedCostEntry": "退款或補款"
+    "blockedCostEntry": "退款或補款",
+    "blockedMore": "另有 {{count}} 筆"
   },
   "notFound": {
     "body": "這個頁面不存在，或已經移走。",

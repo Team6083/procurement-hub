@@ -213,7 +213,7 @@ describe('ItemsTab inline quantity', () => {
   it('reports a failed save even when another row is saved before it returns, and resends the value when retyped', async () => {
     let wheelPuts = 0;
     const { calls } = renderWithApi(<ItemsTab batch={collecting} team={team()} caller={caller()} items={rows} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
-      'PUT /items/i1': () => (++wheelPuts === 1 ? apiError(400, 'invalid_request', { fields: { purpose: 'required' } }) : item(1, { name: 'Wheel', quantity: 7, version: 2 })),
+      'PUT /items/i1': () => (++wheelPuts === 1 ? apiError(400, 'invalid_request', { fields: [{ field: 'purpose', code: 'required', message: 'required' }] }) : item(1, { name: 'Wheel', quantity: 7, version: 2 })),
       'PUT /items/i2': item(2, { name: 'Gear', quantity: 3, version: 2 }),
     });
     await type('Wheel', '7');
@@ -222,7 +222,7 @@ describe('ItemsTab inline quantity', () => {
     await act(async () => { fireEvent.keyDown(qty('Gear'), { key: 'Enter' }); });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('#1 Wheel: the quantity was not saved because the item has invalid data.');
-    expect(alert.textContent).toContain('purpose: required');
+    expect(alert.textContent).toContain('purpose: This field is required.');
     expect(alert.textContent).not.toContain('highlighted');
     await waitFor(() => expect(shown('Wheel').textContent).toBe('5'));
     expect(shown('Wheel').getAttribute('aria-busy')).toBe('false');
@@ -235,7 +235,7 @@ describe('ItemsTab inline quantity', () => {
 
   it('keeps the error of one row when another row is saved later', async () => {
     renderWithApi(<ItemsTab batch={collecting} team={team()} caller={caller()} items={rows} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {
-      'PUT /items/i1': apiError(400, 'invalid_request', { fields: { purpose: 'required' } }),
+      'PUT /items/i1': apiError(400, 'invalid_request', { fields: [{ field: 'purpose', code: 'required', message: 'required' }] }),
       'PUT /items/i2': item(2, { name: 'Gear', quantity: 3, version: 2 }),
     });
     await type('Wheel', '7');

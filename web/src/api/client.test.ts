@@ -42,10 +42,10 @@ describe('api client', () => {
   });
 
   it('parses the error envelope', async () => {
-    const { client } = setup([json(409, { error: { code: 'version_conflict', message: 'm', details: { a: 1 } } })]);
+    const { client } = setup([json(412, { error: { code: 'version_conflict', message: 'm', details: { a: 1 } } })]);
     const err = await client.get('/x').catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 409, code: 'version_conflict', message: 'm', details: { a: 1 } });
+    expect(err).toMatchObject({ status: 412, code: 'version_conflict', message: 'm', details: { a: 1 } });
   });
 
   it('renews once on 401 and retries', async () => {
@@ -98,8 +98,8 @@ describe('api client', () => {
   });
 
   it('throws ApiError from generated requests, with the query string kept', async () => {
-    const { fetchImpl } = setup([json(409, { error: { code: 'version_conflict', message: 'm' } })]);
-    await expect(listVendors({ includeInactive: true })).rejects.toMatchObject({ status: 409, code: 'version_conflict' });
+    const { fetchImpl } = setup([json(412, { error: { code: 'version_conflict', message: 'm' } })]);
+    await expect(listVendors({ includeInactive: true })).rejects.toMatchObject({ status: 412, code: 'version_conflict' });
     expect(fetchImpl.mock.calls[0]![0]).toBe('https://api.example.org/api/v1/vendors?includeInactive=true');
   });
 
