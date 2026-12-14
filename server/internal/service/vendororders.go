@@ -576,7 +576,7 @@ func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilt
 			teams[it.TeamID] = tn
 		}
 		rows = append(rows, QueueItem{PurchaserItem: purchaserItem(&it), PlannedQuantity: it.PlannedQuantity,
-			ToPurchaseQuantity: it.ToPurchaseQuantity, OrderedQuantity: it.OrderedQuantity, ReceivedQuantity: it.ReceivedQuantity, TeamName: tn, BatchNumber: b.Number, BatchTitle: b.Title,
+			ToPurchaseQuantity: it.ToPurchaseQuantity, OrderedQuantity: it.OrderedQuantity, ReceivedQuantity: it.ReceivedQuantity, TeamName: tn, BatchNumber: batchNumber(b), BatchTitle: b.Title,
 			DraftQuantity: it.PlannedQuantity - it.OrderedQuantity})
 	}
 	// Items of one vendor are listed by their typed name, then by id.

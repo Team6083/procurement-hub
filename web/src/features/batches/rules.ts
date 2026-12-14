@@ -22,6 +22,12 @@ export const isTeamAdmin = (c: Caller) => c.teamRole === 'admin';
 export const canAdmin = (c: Caller) => isTeamAdmin(c) || c.isSystemAdmin;
 export const isMember = (c: Caller) => !!c.teamRole;
 
+export const isProposalDraft = (b: Pick<Batch, 'status'>) => b.status === 'proposal_draft';
+/** The member who proposed the batch (a draft's only writer; system admins can read it but not change it). */
+export const isProposer = (b: Pick<Batch, 'origin' | 'createdBy'>, c: Caller) => b.origin === 'proposed' && b.createdBy === c.userId;
+/** Edit, add items to, submit or delete a proposal draft: its proposer. */
+export const canManageDraft = (b: Batch, c: Caller) => isProposalDraft(b) && isProposer(b, c) && !c.archived;
+
 export const isClosed = (b: Pick<Batch, 'status'>) => ['completed', 'cancelled', 'proposal_rejected'].includes(b.status);
 
 export function assignmentsComplete(b: Pick<Batch, 'assignments'>): boolean {
@@ -73,14 +79,14 @@ export function availableActions(b: Batch, c: Caller, pendingItems?: number, und
 
 /** Edit title/description/deadline/visibility and assignments. */
 export function canEditBatch(b: Batch, c: Caller): boolean {
-  return canAdmin(c) && !c.archived && !isClosed(b);
+  return canAdmin(c) && !isProposalDraft(b) && !c.archived && !isClosed(b);
 }
 
 export function canAddItem(b: Batch, c: Caller): boolean {
   // While reviewing, team admins may add; requesters with a returned item use "add related item".
   if (b.status === 'reviewing') return !c.archived && isTeamAdmin(c);
   if (!isMember(c) || c.archived) return false;
-  if (b.status === 'proposed') return b.createdBy === c.userId;
+  if (b.status === 'proposed' || b.status === 'proposal_draft') return b.createdBy === c.userId;
   return b.status === 'collecting';
 }
 
@@ -111,7 +117,7 @@ function addedDuringReview(it: Pick<Item, 'status' | 'firstReviewedAt' | 'create
 export function canModifyItem(it: Pick<Item, 'requesterId' | 'status' | 'firstReviewedAt' | 'createdAt'>, b: Pick<Batch, 'status' | 'statusChangedAt'>, c: Caller): boolean {
   if (c.archived) return false;
   if (it.requesterId === c.userId) {
-    if (it.status === 'pending' && (b.status === 'proposed' || b.status === 'collecting')) return true;
+    if (it.status === 'pending' && (b.status === 'proposal_draft' || b.status === 'proposed' || b.status === 'collecting')) return true;
     if (it.status === 'returned' && b.status === 'reviewing') return true;
     if (it.status === 'pending' && addedDuringReview(it, b)) return true;
   }
@@ -121,13 +127,14 @@ export function canModifyItem(it: Pick<Item, 'requesterId' | 'status' | 'firstRe
 }
 
 /**
- * Mirrors backend itemDeletable/canDelete: a never-reviewed pending item in a draft, proposed or collecting batch,
+ * Mirrors backend itemDeletable/canDelete: a never-reviewed pending item in a draft, proposal draft, proposed or collecting batch,
  * deleted by its requester or a team/system admin. Items that do not qualify keep the withdraw flow.
  */
 export function canDeleteItem(it: Pick<Item, 'requesterId' | 'status' | 'firstReviewedAt'>, b: Pick<Batch, 'status'>, c: Caller): boolean {
   if (c.archived) return false;
-  if (!['draft', 'proposed', 'collecting'].includes(b.status)) return false;
+  if (!['draft', 'proposal_draft', 'proposed', 'collecting'].includes(b.status)) return false;
   if (it.status !== 'pending' || it.firstReviewedAt) return false;
+  if (b.status === 'proposal_draft') return it.requesterId === c.userId; // read-only for system admins
   return it.requesterId === c.userId || canAdmin(c);
 }
 

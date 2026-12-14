@@ -30,6 +30,7 @@ type Migration struct {
 var registry = []Migration{
 	{ID: "0001_initial", Up: initial},
 	{ID: "0002_vendor_partbook_company", Up: vendorPartbookCompany},
+	{ID: "0003_batch_number_partial", Up: batchNumberPartial},
 }
 
 // All returns the registered migrations in order.

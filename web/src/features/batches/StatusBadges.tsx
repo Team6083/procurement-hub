@@ -7,7 +7,7 @@ import { StatusBadge, type StatusTone } from '../../components/StatusBadge';
 import { Tooltip } from '@team6083/ui';
 
 const BATCH_TONE: Record<BatchStatus, StatusTone> = {
-  proposed: 'attention', proposal_rejected: 'bad', draft: 'neutral', collecting: 'collecting', reviewing: 'attention',
+  proposal_draft: 'neutral', proposed: 'attention', proposal_rejected: 'bad', draft: 'neutral', collecting: 'collecting', reviewing: 'attention',
   purchasing: 'purchasing', receiving: 'receiving', completed: 'finished', cancelled: 'neutral',
 };
 const ITEM_TONE: Partial<Record<ItemStatus, StatusTone>> = {

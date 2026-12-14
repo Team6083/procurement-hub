@@ -60,6 +60,13 @@ func TestApplyAction(t *testing.T) {
 		{"cancel after confirmation forbidden", BatchReceiving, ActionInput{Action: ActCancel, Reason: "x"}, "", "", ErrInvalidTransition},
 		{"unconfirm", BatchPurchasing, ActionInput{Action: ActUnconfirmReview, Reason: "x"}, BatchReviewing, "", nil},
 		{"withdraw by other", BatchProposed, ActionInput{Action: ActWithdrawProposal}, "", "", ErrNotProposer},
+		{"submit proposal draft", BatchProposalDraft, ActionInput{Action: ActSubmitProposal, ActorIsProposer: true, Items: ItemCounts{ItemPending: 1}}, BatchProposed, "", nil},
+		{"submit proposal draft without items", BatchProposalDraft, ActionInput{Action: ActSubmitProposal, ActorIsProposer: true}, "", "", ErrNoPendingItems},
+		{"submit proposal draft by other", BatchProposalDraft, ActionInput{Action: ActSubmitProposal, Items: ItemCounts{ItemPending: 1}}, "", "", ErrNotProposer},
+		{"submit an already proposed batch", BatchProposed, ActionInput{Action: ActSubmitProposal, ActorIsProposer: true, Items: ItemCounts{ItemPending: 1}}, "", "", ErrInvalidTransition},
+		{"cancel proposal draft forbidden", BatchProposalDraft, ActionInput{Action: ActCancel, Reason: "x"}, "", "", ErrInvalidTransition},
+		{"withdraw proposal draft forbidden", BatchProposalDraft, ActionInput{Action: ActWithdrawProposal, ActorIsProposer: true}, "", "", ErrInvalidTransition},
+		{"open proposal draft forbidden", BatchProposalDraft, ActionInput{Action: ActOpen, Deadline: &future, Assignments: fullAssign()}, "", "", ErrInvalidTransition},
 		{"unknown action", BatchDraft, ActionInput{Action: "explode"}, "", "", ErrInvalidTransition},
 	}
 	for _, tt := range tests {

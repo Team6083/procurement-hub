@@ -149,12 +149,49 @@ function Inner({ batch, members, onClose }: { batch: Batch; members: TeamMember[
   );
 }
 
-/** Edit details and assignments; the assignee pickers only offer team members. */
+const draftSchema = z.object({ title: requiredText(200), description: z.string() });
+
+/** A proposal draft: its proposer edits the title and description only (the rest belongs to the team's admins). */
+function DraftInner({ batch, onClose }: { batch: Batch; onClose: () => void }) {
+  const { t } = useTranslation('batches');
+  const patch = usePatchBatch(batch.id);
+  const form = useForm({ resolver: zodResolver(draftSchema), values: { title: batch.title, description: batch.description }, resetOptions: { keepDirtyValues: true } });
+  const fieldError = useFieldError();
+  const submit = form.handleSubmit((v) => {
+    const body: PatchBatchRequest = {};
+    if (v.title.trim() !== batch.title) body.title = v.title.trim();
+    if (v.description !== batch.description) body.description = v.description;
+    if (Object.keys(body).length === 0) return onClose();
+    patch.mutate(body, { onSuccess: onClose });
+  });
+  return (
+    <>
+      <Dialog.Body>
+        <form id="edit-draft-form" onSubmit={submit} noValidate>
+          <Stack gap="3">
+            <FormField label={t('create.title')} required errorText={fieldError(form.formState.errors.title)}>
+              <Input maxLength={200} {...form.register('title')} />
+            </FormField>
+            <FormField label={t('create.description')}>
+              <Textarea autoresize rows={2} {...form.register('description')} />
+            </FormField>
+            <ErrorAlert error={patch.error} onDiscard={() => { patch.reset(); form.reset({ title: batch.title, description: batch.description }); }} />
+          </Stack>
+        </form>
+      </Dialog.Body>
+      <DialogFooter>
+        <Button size="sm" type="submit" form="edit-draft-form" loading={patch.isPending}>{t('common:actions.save')}</Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** Edit details and assignments; the assignee pickers only offer team members. A proposal draft offers title and description only. */
 export function EditBatchModal({ open, batch, members, onClose }: { open: boolean; batch: Batch; members: TeamMember[]; onClose: () => void }) {
   const { t } = useTranslation('batches');
   return (
     <AppDialog open={open} onClose={onClose} title={t('edit.title')}>
-      <Inner batch={batch} members={members} onClose={onClose} />
+      {batch.status === 'proposal_draft' ? <DraftInner batch={batch} onClose={onClose} /> : <Inner batch={batch} members={members} onClose={onClose} />}
     </AppDialog>
   );
 }

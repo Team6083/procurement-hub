@@ -101,7 +101,7 @@ These rules hold across the code; follow them in new code.
 
 ### Undo
 
-- Undoing returns to the state before the action and deletes nothing: records are marked `voided`. The two exceptions (undoing a review confirmation removes draft order lines; deleting an item that was never submitted) write the removed content to the audit log.
+- Undoing returns to the state before the action and deletes nothing: records are marked `voided`. The exceptions (undoing a review confirmation removes draft order lines; deleting an item that was never submitted; deleting a proposal draft with its items) write the removed content to the audit log.
 - Undo from the last dependent action backwards. When later actions block an undo, return `409 blocked_by_dependency` with `details.blockers` (type, id, display name) so the UI can link to them.
 - Every undo requires a `reason` in the request body. Automatic changes caused by an undo (a batch moving back from `completed`, a line reopening) are audited with the actor `system:derive`.
 

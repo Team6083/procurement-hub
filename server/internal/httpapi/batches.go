@@ -27,6 +27,8 @@ func (a *BatchesAPI) Mount(r chi.Router) {
 	r.Post("/teams/{teamId}/batches", a.create)
 	r.Get("/batches/{id}", a.get)
 	r.Patch("/batches/{id}", a.patch)
+	r.Delete("/batches/{id}", a.deleteBatch)
+	r.Post("/batches/{id}/submit_proposal", a.submitProposal)
 	r.Put("/batches/{id}/assignments", a.assignments)
 	r.Post("/batches/{id}/transitions", a.transition)
 	r.Get("/batches/{id}/items", a.listItems)
@@ -152,6 +154,37 @@ func (a *BatchesAPI) patch(w http.ResponseWriter, r *http.Request) {
 		VisibilitySet: req.VisibilityOverride.Set, VisibilityOverride: domain.Visibility(req.VisibilityOverride.Value),
 	})
 	respondBatch(w, r, http.StatusOK, b, err)
+}
+
+func (a *BatchesAPI) submitProposal(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "id")
+	if !ok {
+		return
+	}
+	ver, e := ifMatch(r)
+	if e != nil {
+		WriteError(w, e)
+		return
+	}
+	b, err := a.Batches.SubmitProposal(r.Context(), a.actor(r).Actor, id, ver)
+	respondBatch(w, r, http.StatusOK, b, err)
+}
+
+func (a *BatchesAPI) deleteBatch(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "id")
+	if !ok {
+		return
+	}
+	ver, e := ifMatch(r)
+	if e != nil {
+		WriteError(w, e)
+		return
+	}
+	if err := a.Batches.DeleteProposalDraft(r.Context(), a.actor(r).Actor, id, ver); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *BatchesAPI) assignments(w http.ResponseWriter, r *http.Request) {
@@ -521,7 +554,7 @@ func (a *BatchesAPI) tasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := map[string]any{
-		"proposalsToHandle": t.ProposalsToHandle, "itemsToReview": t.ItemsToReview, "returnedItems": t.ReturnedItems,
+		"proposalDrafts": t.ProposalDrafts, "proposalsToHandle": t.ProposalsToHandle, "itemsToReview": t.ItemsToReview, "returnedItems": t.ReturnedItems,
 		"reviewsToConfirm": t.ReviewsToConfirm,
 	}
 	if t.ItemsToPurchase != nil || t.DraftVendorOrders != nil {

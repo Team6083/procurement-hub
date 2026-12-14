@@ -14,7 +14,7 @@ import { CreateBatchModal } from '../features/batches/CreateBatchModal';
 import { BatchTable } from '../features/batches/BatchTable';
 import { ListSkeleton } from '../components/PageStates';
 
-const BATCH_STATUSES: BatchStatus[] = ['proposed', 'proposal_rejected', 'draft', 'collecting', 'reviewing', 'purchasing', 'receiving', 'completed', 'cancelled'];
+const BATCH_STATUSES: BatchStatus[] = ['proposal_draft', 'proposed', 'proposal_rejected', 'draft', 'collecting', 'reviewing', 'purchasing', 'receiving', 'completed', 'cancelled'];
 
 export function BatchesPage() {
   const { t } = useTranslation('batches');

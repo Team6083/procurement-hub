@@ -5,6 +5,7 @@
     "purchasing": "Purchasing"
   },
   "status": {
+    "proposal_draft": "Proposal draft",
     "proposed": "Proposed",
     "proposal_rejected": "Proposal rejected",
     "draft": "Draft",
@@ -46,10 +47,10 @@
     "title": "Title",
     "description": "Description",
     "proposeInstead": "Propose instead of creating a draft",
-    "proposeHelp": "A proposal waits for a team admin to open or reject it.",
-    "memberNote": "Your batch will be submitted as a proposal.",
+    "proposeHelp": "A proposal starts as a draft that only you can see; submit it when it is ready.",
+    "memberNote": "Your batch is saved as a draft that only you can see. Submit it as a proposal when it is ready.",
     "submitDraft": "Create draft",
-    "submitPropose": "Propose"
+    "submitPropose": "Create draft"
   },
   "header": {
     "deadline": "Deadline",
@@ -204,6 +205,7 @@
     "actions": {
       "batch_created": "Batch created",
       "batch_proposed": "Batch proposed",
+      "batch_submit_proposal": "Proposal submitted",
       "batch_updated": "Batch edited",
       "batch_assignments_changed": "Assignments changed",
       "batch_open": "Opened for items",
@@ -230,6 +232,7 @@
   },
   "tasks": {
     "empty": "Nothing needs your attention.",
+    "drafts": "Your drafts to submit",
     "proposals": "Proposals to handle",
     "review": "Items to review",
     "returned": "Returned items",
@@ -305,5 +308,14 @@
       "estimatedUnitPrice": "Unit price",
       "productUrl": "Product URL"
     }
+  },
+  "draft": {
+    "info": "Only you and system administrators can see this draft. Team admins are notified when you submit it as a proposal.",
+    "readOnly": "This is a member's unsubmitted proposal draft. Only the member who created it can change it.",
+    "submit": "Submit proposal",
+    "delete": "Delete draft",
+    "noItems": "Add at least one item before submitting.",
+    "submitConfirm": "Submit this proposal? Team admins are notified and you can no longer edit the batch details.",
+    "deleteConfirm": "Delete this draft and its items? This cannot be undone."
   }
 }

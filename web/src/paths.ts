@@ -1,5 +1,6 @@
 /** URL builders for dynamic routes; segments are encoded so any slug or id stays one segment. */
 export const paths = {
+  batches: '/batches',
   purchasing: '/purchasing',
   purchasingVendors: '/purchasing/vendors',
   vendorOrders: '/vendor-orders',

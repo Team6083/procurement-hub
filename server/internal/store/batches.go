@@ -55,6 +55,27 @@ func (s *Store) GetBatch(ctx context.Context, id bson.ObjectID) (*domain.Batch, 
 	return &b, nil
 }
 
+// DeleteBatch removes a batch if its version equals expected.
+func (s *Store) DeleteBatch(ctx context.Context, id bson.ObjectID, expected int64) error {
+	res, err := s.c("batches").DeleteOne(ctx, bson.D{{Key: "_id", Value: id}, {Key: "version", Value: expected}})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		if n, cerr := s.c("batches").CountDocuments(ctx, bson.D{{Key: "_id", Value: id}}); cerr == nil && n > 0 {
+			return ErrVersionConflict
+		}
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteItemsOfBatch removes every item of a batch.
+func (s *Store) DeleteItemsOfBatch(ctx context.Context, batchID bson.ObjectID) error {
+	_, err := s.c("items").DeleteMany(ctx, bson.D{{Key: "batchId", Value: batchID}})
+	return err
+}
+
 // BatchFilter narrows ListBatches. Zero values mean "any".
 type BatchFilter struct {
 	TeamID bson.ObjectID
@@ -246,6 +267,17 @@ func (s *Store) BatchesByStatus(ctx context.Context, status domain.BatchStatus, 
 		q = append(q, bson.E{Key: "teamId", Value: bson.D{{Key: "$in", Value: teamIDs}}})
 	}
 	cur, err := s.c("batches").Find(ctx, q, options.Find().SetSort(bson.D{{Key: "_id", Value: -1}}).SetLimit(500))
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Batch
+	return out, cur.All(ctx, &out)
+}
+
+// ProposalDraftsOf lists a user's own unsubmitted proposals.
+func (s *Store) ProposalDraftsOf(ctx context.Context, userID bson.ObjectID) ([]domain.Batch, error) {
+	cur, err := s.c("batches").Find(ctx, bson.D{{Key: "status", Value: domain.BatchProposalDraft}, {Key: "createdBy", Value: userID}},
+		options.Find().SetSort(bson.D{{Key: "_id", Value: -1}}).SetLimit(500))
 	if err != nil {
 		return nil, err
 	}

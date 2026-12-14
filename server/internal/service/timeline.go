@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -107,7 +108,37 @@ func (s *Timeline) ForTeam(ctx context.Context, actor authz.Actor, teamID, after
 	if err != nil {
 		return nil, err
 	}
-	return s.visible(ctx, actor, pg), nil
+	return s.visible(ctx, actor, s.withoutDrafts(ctx, actor, pg)), nil
+}
+
+// withoutDrafts drops the events of proposal drafts the caller cannot read, and of deleted
+// batches (a deleted draft's events are for system admins only).
+func (s *Timeline) withoutDrafts(ctx context.Context, actor authz.Actor, pg *audit.Page) *audit.Page {
+	ok := map[bson.ObjectID]bool{}
+	out := make([]domain.AuditEvent, 0, len(pg.Events))
+	for _, ev := range pg.Events {
+		if !ev.BatchID.IsZero() {
+			v, seen := ok[ev.BatchID]
+			if !seen {
+				b, err := s.st.GetBatch(ctx, ev.BatchID)
+				switch {
+				case err != nil:
+					v = actor.IsSystemAdmin && errors.Is(err, store.ErrNotFound)
+				case b.Status == domain.BatchProposalDraft:
+					v = actor.IsSystemAdmin || b.CreatedBy == actor.UserID
+				default:
+					v = true
+				}
+				ok[ev.BatchID] = v
+			}
+			if !v {
+				continue
+			}
+		}
+		out = append(out, ev)
+	}
+	pg.Events = out
+	return pg
 }
 
 // ForDelivery returns a delivery's timeline (purchasers, receivers and system admins only).

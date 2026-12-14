@@ -3,7 +3,7 @@ import type { Batch, Item } from '../../api/types';
 import { filterItems } from './filters';
 import { safeHttpUrl, itemFormSchema, toItemRequest, emptyItemForm } from './itemForm';
 import { auditActionKey } from '../../components/AuditTimeline';
-import { availableActions, canAddItem, canAddRelatedItem, canCopyItem, canDeleteItem, canForceReject, canMarkUnpurchasable, canUndoUnpurchasable, canModifyItem, canResubmitItem, canReview, isEditedSinceReturn, showResubmit, type Caller } from './rules';
+import { availableActions, canAddItem, canAddRelatedItem, canCopyItem, canDeleteItem, canForceReject, canMarkUnpurchasable, canUndoUnpurchasable, canModifyItem, canManageDraft, canResubmitItem, canReview, isEditedSinceReturn, showResubmit, type Caller } from './rules';
 
 const asm = (n: number) => ({ approvers: n ? ['a1'] : [], purchasers: n ? ['p1'] : [] });
 const batch = (o: Partial<Batch> = {}): Batch =>
@@ -51,6 +51,22 @@ describe('batch action availability', () => {
   it('system admins can administer; archived teams offer nothing', () => {
     expect(names(batch({ status: 'collecting' }), caller({ teamRole: undefined, isSystemAdmin: true }))).toEqual(['close', 'cancel']);
     expect(names(batch({ status: 'collecting' }), caller({ teamRole: 'admin', archived: true }))).toEqual([]);
+  });
+});
+
+describe('proposal drafts', () => {
+  const draft = batch({ status: 'proposal_draft', origin: 'proposed', createdBy: 'u1' });
+  it('only the proposer manages the draft and its items; system admins and team admins have no actions', () => {
+    expect(canManageDraft(draft, caller())).toBe(true);
+    expect(canManageDraft(draft, caller({ archived: true }))).toBe(false);
+    expect(canManageDraft(draft, caller({ userId: 'x', teamRole: undefined, isSystemAdmin: true }))).toBe(false);
+    expect(canAddItem(draft, caller())).toBe(true);
+    expect(canAddItem(draft, caller({ userId: 'x', teamRole: 'admin' }))).toBe(false);
+    expect(canModifyItem(item(), draft, caller())).toBe(true);
+    expect(canDeleteItem(item(), draft, caller())).toBe(true);
+    expect(canDeleteItem(item(), draft, caller({ userId: 'x', isSystemAdmin: true }))).toBe(false);
+    expect(names(draft, caller({ teamRole: 'admin' }))).toEqual([]);
+    expect(names(draft, caller({ userId: 'x', teamRole: undefined, isSystemAdmin: true }))).toEqual([]);
   });
 });
 
