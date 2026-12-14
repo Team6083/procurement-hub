@@ -27,6 +27,7 @@ vi.mock('@team6083/ui', async (importOriginal) => ({
     return <span>build</span>;
   },
 }));
+vi.mock('../config', () => ({ useRuntimeConfig: () => ({}) }));
 vi.mock('../api/meta', () => ({ useMeta: () => metaState }));
 vi.mock('../auth/AuthGate', () => ({ useSession: () => ({ user: { profile: { name: 'Alice' } }, logout: vi.fn() }) }));
 vi.mock('../auth/useAccess', () => ({ useAccess: () => ({ isPurchaser: false, canSeeReceiving: false, isSystemAdmin: false }) }));

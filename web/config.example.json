@@ -4,5 +4,6 @@
     "authority": "https://sso.example.org/realms/example",
     "clientId": "procurement-hub-web",
     "scope": "openid profile email"
-  }
+  },
+  "orgName": "Example Organization"
 }

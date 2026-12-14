@@ -21,6 +21,8 @@ export const configSchema = z.strictObject({
     clientId: z.string().trim().min(1),
     scope,
   }),
+  // Project-specific fields go after the common ones (apiBaseUrl, oidc).
+  orgName: z.string().trim().min(1).optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

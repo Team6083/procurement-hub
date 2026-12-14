@@ -11,6 +11,10 @@ describe('parseConfig', () => {
   it('accepts valid config and defaults scope', () => {
     expect(parseConfig(valid).oidc.scope).toBe('openid profile email');
   });
+  it('accepts an optional orgName', () => {
+    expect(parseConfig(valid).orgName).toBeUndefined();
+    expect(parseConfig({ ...valid, orgName: 'Example Organization' }).orgName).toBe('Example Organization');
+  });
   it('rejects bad shapes', () => {
     expect(() => parseConfig({})).toThrow(ConfigError);
     expect(() => parseConfig({ ...valid, apiBaseUrl: 'nope' })).toThrow(ConfigError);
