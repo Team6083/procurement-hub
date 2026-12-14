@@ -20,6 +20,8 @@ interface Props {
   reasonLabel?: string;
   loading?: boolean;
   error?: unknown;
+  /** Passed to the error alert to name stale items of a review request. */
+  items?: { id: string; seqNo: number; name: string }[];
   onConfirm: (reason: string) => void;
   onClose: () => void;
 }
@@ -27,7 +29,7 @@ interface Props {
 const withReason = z.object({ reason: requiredText() });
 const withoutReason = z.object({ reason: z.string() });
 
-function Inner({ body, confirmLabel, danger, reasonLabel, loading, error, onConfirm }: Omit<Props, 'open' | 'title' | 'onClose'>) {
+function Inner({ body, confirmLabel, danger, reasonLabel, loading, error, items, onConfirm }: Omit<Props, 'open' | 'title' | 'onClose'>) {
   const form = useForm({ resolver: zodResolver(reasonLabel ? withReason : withoutReason), defaultValues: { reason: '' } });
   const fieldError = useFieldError();
   const submit = form.handleSubmit((v) => onConfirm(v.reason.trim()));
@@ -44,7 +46,7 @@ function Inner({ body, confirmLabel, danger, reasonLabel, loading, error, onConf
             )}
             <BlockerList error={error} />
             {/* The list says it all; the generic "others depend on this" alert would only repeat it. */}
-            {blockersOf(error).length === 0 && <ErrorAlert error={error} />}
+            {blockersOf(error).length === 0 && <ErrorAlert error={error} items={items} />}
           </Stack>
         </form>
       </Dialog.Body>

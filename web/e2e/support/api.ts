@@ -21,11 +21,11 @@ export interface ApiReply {
   etag: string;
 }
 
-/** A small client for the API as one user: JSON in and out, optional If-Match, and the status checked. */
+/** A small client for the API as one user: JSON in and out, optional If-Match (or other headers), and the status checked. */
 export function apiAs(request: APIRequestContext, token: string) {
-  return async (method: string, path: string, data?: unknown, ifMatch?: string): Promise<ApiReply> => {
+  return async (method: string, path: string, data?: unknown, ifMatch?: string, headers?: Record<string, string>): Promise<ApiReply> => {
     const res = await request.fetch(`${API_URL}/api/v1${path}`, {
-      method, data, headers: { Authorization: token, ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
+      method, data, headers: { Authorization: token, ...(ifMatch ? { 'If-Match': ifMatch } : {}), ...headers },
     });
     expect(res.ok(), `${method} ${path}: ${res.status()} ${await res.text()}`).toBe(true);
     return { body: (await res.json()) as Record<string, unknown>, etag: res.headers().etag ?? '' };

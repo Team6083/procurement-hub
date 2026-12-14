@@ -58,6 +58,7 @@
     "item_already_external": "This item is already marked as handled outside the system.",
     "item_not_external": "This item is not marked as handled outside the system."
   },
+  "staleItems": "Nothing was saved: these items were changed by someone else after you loaded them. The list now shows their latest state; review them and decide again.",
   "conflictKeptEdits": "Someone else changed this while you were editing. Your changes are kept and the fields you did not touch now show the latest values; save again to apply your changes.",
   "order_not_placed": "Refunds and extra charges can be added only to a placed order, and cost entries can be voided only on a placed order (delete them in a draft).",
   "fieldCodes": {
