@@ -121,7 +121,7 @@ type Blocker struct {
 	Type  string
 	ID    string
 	Label string
-	// ParentID is the vendor order a line-level blocker lives on; it is not part of the API.
+	// ParentID is the vendor order a line-level blocker lives on; the API returns it as `parentId` on a blocker sample.
 	ParentID string
 }
 

@@ -140,8 +140,9 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 const blockerSamples = 5
 
 type blockerSample struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	ParentID string `json:"parentId,omitempty"`
 }
 
 type blockerGroup struct {
@@ -164,7 +165,7 @@ func groupBlockers(bs []service.Blocker) []blockerGroup {
 		g := &groups[i]
 		g.Count++
 		if len(g.Sample) < blockerSamples {
-			g.Sample = append(g.Sample, blockerSample{ID: b.ID, Label: b.Label})
+			g.Sample = append(g.Sample, blockerSample{ID: b.ID, Label: b.Label, ParentID: b.ParentID})
 		}
 	}
 	return groups

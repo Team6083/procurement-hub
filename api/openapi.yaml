@@ -2165,6 +2165,9 @@ paths:
         Free-form lines (name or SKU, good quantity, problem quantity with type). A line may carry `matches` to placed, unclosed vendor order lines;
         every match with a problem quantity creates an open problem. Matching is all or nothing (422 `line_quantity_exceeded` with `details.remaining`).
         Emits `delivery.needs_matching` when lines stay pending.
+
+        The request takes no conditional header, so it never returns 412. When a concurrent change to a matched line
+        cannot be retried by the server the answer is 409 `version_conflict`; repeat the request.
       requestBody:
         required: true
         content:
@@ -2182,7 +2185,6 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "412": { $ref: "#/components/responses/PreconditionFailed" }
         "409": { $ref: "#/components/responses/Conflict" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
@@ -2592,7 +2594,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Conflict:
-      description: "`invalid_transition` or `blocked_by_dependency` (`details.blockers`: `[{objectType, count, sample}]`)."
+      description: "`invalid_transition`, `blocked_by_dependency` (`details.blockers`: `[{objectType, count, sample}]`) or, on `POST /deliveries` only, `version_conflict`."
       headers:
         X-Request-ID: { $ref: "#/components/headers/XRequestID" }
       content:
@@ -3772,11 +3774,12 @@ components:
             properties:
               id: { type: string }
               label: { type: string }
+              parentId: { type: string, description: "The vendor order a line-level blocker (for example a `vendor_order_line`) lives on, so clients can link to it. Omitted when there is none." }
     ErrorCode:
       type: string
       description: |
         Stable lowercase snake_case error code. 400 `invalid_request` (`details.fields`: `[{field, code, message}]`);
-        401 `unauthenticated`; 403 `forbidden`, `missing_role`; 404 `not_found`; 412 `version_conflict`; 409 `invalid_transition`, `subgroup_name_conflict` (`details.value`), `blocked_by_dependency` (`details.blockers`: `[{objectType, count, sample: [{id, label}]}]`);
+        401 `unauthenticated`; 403 `forbidden`, `missing_role`; 404 `not_found`; 412 `version_conflict`; 409 `invalid_transition`, `subgroup_name_conflict` (`details.value`), `blocked_by_dependency` (`details.blockers`: `[{objectType, count, sample: [{id, label, parentId?}]}]`); 409 `version_conflict` only on `POST /deliveries` (a concurrent change the server could not retry);
         413 `payload_too_large`; 428 `if_match_required`; 500 `internal_error` (no internal details);
         503 `upstream_unavailable`, `lookup_disabled`, `partbook_disabled`; 504 `upstream_timeout`; 429 `rate_limited`; 404 `lookup_not_found`;
         422 for every other (business-rule) code; `currency_change_blocked` carries `details.entries`: `[{entryNo, type, currency}]`, the non-voided

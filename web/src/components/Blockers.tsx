@@ -19,7 +19,8 @@ export function BlockerList({ error }: { error: unknown }) {
   const href = (objectType: string, b: BlockerSampleItem) =>
     objectType === 'batch' ? paths.batch(b.id)
       : objectType === 'vendor_order' ? paths.vendorOrder(b.id)
-        : undefined;
+        : b.parentId ? paths.vendorOrder(b.parentId)
+          : undefined;
   const kind: Record<string, string> = {
     vendor_order_line: t('undo.blockedLine'), item: t('undo.blockedItem'), batch: t('undo.blockedBatch'), vendor_order: t('undo.blockedVendorOrder'),
     delivery: t('undo.blockedDelivery'), problem: t('undo.blockedProblem'), line_closure: t('undo.blockedClosure'), cost_entry: t('undo.blockedCostEntry'),
