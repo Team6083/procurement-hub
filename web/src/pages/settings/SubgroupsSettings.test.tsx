@@ -10,6 +10,7 @@ import { apiError, me, renderWithApi, team, type Routes } from '../../test/fakeA
 import { SubgroupsSettings } from './SubgroupsSettings';
 
 // The add button sits in the section header, so the add path renders the real layout (no identity provider in tests).
+vi.mock('../../config', () => ({ useRuntimeConfig: () => ({}) }));
 vi.mock('../../auth/AuthGate', () => ({
   useSession: () => ({ user: { profile: { name: 'Alice Example' } }, logout: vi.fn() }),
 }));

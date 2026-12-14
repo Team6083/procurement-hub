@@ -5,6 +5,7 @@ import { LuPackage, LuPackageCheck, LuShieldCheck, LuShoppingCart } from 'react-
 import { Link, useLocation } from 'react-router';
 import { useMeta } from '../api/meta';
 import { useSession } from '../auth/AuthGate';
+import { useRuntimeConfig } from '../config';
 import { useAccess } from '../auth/useAccess';
 import { paths } from '../paths';
 import { SUPPORTED_LANGUAGES, type Language } from '../i18n';
@@ -25,6 +26,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const { change } = useChangeLanguage();
   const { pathname } = useLocation();
   const { data: meta } = useMeta();
+  const { orgName } = useRuntimeConfig();
   // The footer shows the API's release version only while the SPA is the same build as the API; the
   // front end never derives a version itself. An unknown commit on either side is not "the same".
   const appCommit = __APP_COMMIT__ === 'unknown' ? null : __APP_COMMIT__;
@@ -56,6 +58,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <AppShell
       appName={t('app.name')}
+      orgName={orgName}
       // One width for the whole app, so the header and content never move while navigating; tables need the wide one.
       nav={items}
       renderLink={renderLink}

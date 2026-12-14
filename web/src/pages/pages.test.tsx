@@ -8,6 +8,7 @@ import { filterSelect } from '../test/dataTable';
 import { shortDate } from '../features/dates';
 
 // Logged-in pages with the real layout and a fake API (no identity provider in tests).
+vi.mock('../config', () => ({ useRuntimeConfig: () => ({}) }));
 vi.mock('../auth/AuthGate', () => ({
   useSession: () => ({ user: { profile: { name: 'Alice Example' } }, logout: vi.fn() }),
 }));
