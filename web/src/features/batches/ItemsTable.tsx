@@ -38,6 +38,9 @@ interface Props {
    * with the save, after the refetch that follows it: on failure the input shows the server's quantity again.
    */
   onQuantityChange?: (item: Item, quantity: number) => Promise<unknown>;
+  /** Splits the rows under group headings, in the order the rows come; the column sort applies within each group. */
+  groupBy?: (item: Item) => string;
+  groupLabel?: (key: string, items: Item[]) => ReactNode;
 }
 
 /** A valid quantity: a whole number of at least 1. */
@@ -85,9 +88,9 @@ function NoteLine({ color, text }: { color: string; text: string }) {
 }
 
 /** The status column sorts in workflow order, not by the translated name: waiting on someone first, then done, then out. */
-const STATUS_ORDER: ItemStatus[] = ['pending', 'returned', 'approved', 'rejected', 'withdrawn'];
+export const STATUS_ORDER: ItemStatus[] = ['pending', 'returned', 'approved', 'rejected', 'withdrawn'];
 /** While purchasing runs the column shows the fulfillment, so it sorts by that: from not ordered to received, then the ones handled elsewhere. */
-const FULFILLMENT_ORDER: Fulfillment[] = ['not_ordered', 'partially_ordered', 'ordered', 'partially_received', 'received', 'closed', 'external', 'unpurchasable'];
+export const FULFILLMENT_ORDER: Fulfillment[] = ['not_ordered', 'partially_ordered', 'ordered', 'partially_received', 'received', 'closed', 'external', 'unpurchasable'];
 
 const total = (i: Item) => {
   const d = lineTotal(i);
@@ -95,7 +98,7 @@ const total = (i: Item) => {
 };
 
 /** The batch's items: name first, numbers right-aligned, detail columns dropped on narrow screens; sortable by any column. */
-export function ItemsTable({ items, allItems = items, team, nameOf, showRequester = true, rowActions, selection, empty, reviewAsIcon = false, canEditQuantity, onQuantityChange }: Props) {
+export function ItemsTable({ items, allItems = items, team, nameOf, showRequester = true, rowActions, selection, empty, reviewAsIcon = false, canEditQuantity, onQuantityChange, groupBy, groupLabel }: Props) {
   const { t } = useTranslation('batches');
   const subgroupName = (id: string) => team?.subgroups.find((g) => g.id === id)?.name ?? '';
   const seqById = useMemo(() => new Map(allItems.map((i) => [i.id, i.seqNo])), [allItems]);
@@ -193,6 +196,8 @@ export function ItemsTable({ items, allItems = items, team, nameOf, showRequeste
       rowActions={rowActions}
       empty={empty}
       emptyCell={'—'}
+      groupBy={groupBy}
+      groupLabel={groupLabel}
     />
   );
 }

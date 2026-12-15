@@ -34,6 +34,14 @@
     "searchItems": "搜尋名稱、廠商或 SKU",
     "toPurchase": "已核准、尚待採購"
   },
+  "grouping": {
+    "button": "分組依據",
+    "buttonSet": "分組：{{option}}",
+    "remove": "取消分組",
+    "itemCount_one": "{{count}} 個品項",
+    "itemCount_other": "{{count}} 個品項",
+    "none": "不分組"
+  },
   "list": {
     "title": "申請",
     "new": "新增申請",

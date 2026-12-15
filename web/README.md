@@ -132,6 +132,10 @@ The batch list and the vendor order list hide ended entries by default and have 
 
 Hiding is client-side, on the pages already loaded, so the API still returns up to 25 entries a page: a page can show fewer, and "Load more" can add nothing visible. When every loaded entry is hidden and more pages exist, the list fetches the next page by itself instead of showing the empty state.
 
+### Grouping the items of a batch
+
+The items tab has a "Group by" menu button beside the filters (it reads "Group by: Vendor" once set, with an ✕ beside it that removes the grouping): subgroup, requester (only for viewers who see requesters), priority, vendor or status (the fulfillment once purchasing runs). It is a display choice, not a filter: it does not count as a set filter and "Clear" leaves it alone. The table shows one heading per group with the name, an item count badge and the estimate of the items that count toward it. Groups are ordered P1 to P5, by workflow order for status, and alphabetically for the others (items without a value last); the column sort applies within each group. The choice is kept in `localStorage` (`procurement-hub.items.groupBy`); an unknown stored value means none (`features/batches/grouping.ts`).
+
 ## Routing
 
 `src/router.tsx` defines the routes for react-router 7 in data mode (`createBrowserRouter`, no framework mode or SSR), with `basename` taken from `VITE_BASE_PATH`. The router is created only after sign-in, once the OIDC callback has restored the original URL. Route paths and `Link` targets are app paths without the base path (`/batches/1`); build dynamic ones with `src/paths.ts`, and use `RouteAnchor`/`RouteButton` from `src/components/RouteLinks.tsx` for links styled by the UI library. Query strings are kept as they are; a page that reads one parses `useSearchParams()` with zod. `src/router.test.tsx` covers every route, the base path and `/auth/callback`.

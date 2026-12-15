@@ -281,3 +281,17 @@ describe('ItemsTab inline quantity', () => {
     await waitFor(() => expect(calls.find((c) => c.path === '/items/i1/resubmit')?.headers).toMatchObject({ 'If-Match': '"2"' }));
   });
 });
+
+describe('ItemsTab grouping', () => {
+  it('shows a heading per vendor when grouped by vendor', async () => {
+    const vendors = [item(1, { name: 'Wheel', vendorName: 'Acme' }), item(2, { name: 'Gear', vendorName: 'Bolt' })];
+    renderWithApi(<ItemsTab batch={ordering} team={team()} caller={caller()} items={vendors} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {});
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Group by' })); });
+    await act(async () => { fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Vendor' })); });
+    // The heading's name is a paragraph; the vendor cells are plain text.
+    expect(screen.getByText('Acme', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText('Bolt', { selector: 'p' })).toBeTruthy();
+    expect(screen.getAllByText('1 item')).toHaveLength(2);
+    window.localStorage.clear();
+  });
+});

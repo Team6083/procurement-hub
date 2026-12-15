@@ -34,6 +34,14 @@
     "searchItems": "Search name, vendor or SKU",
     "toPurchase": "Approved, still to purchase"
   },
+  "grouping": {
+    "button": "Group by",
+    "buttonSet": "Group by: {{option}}",
+    "remove": "Remove grouping",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "none": "No grouping"
+  },
   "list": {
     "title": "Batches",
     "new": "New batch",

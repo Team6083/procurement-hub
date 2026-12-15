@@ -27,10 +27,15 @@ export function EstimateSummary({ items, rates, hint }: { items: Item[]; rates: 
   return <Totals lines={lines} />;
 }
 
+/** The base-currency estimate of some items as plain text: the converted total, then the amounts that have no reference rate. */
+export function formatEstimate(items: Item[], rates: Pick<ReferenceRate, 'currency' | 'rateToBase'>[], base: string): string {
+  const e = estimate(items, rates, base);
+  return formatMoney(e.base, base) + (e.noRate.length ? ` + ${e.noRate.map((c) => formatMoney(c.amount, c.currency)).join(', ')}` : '');
+}
+
 /** The base-currency estimate of some items as one short text, e.g. for the selection bar. */
 export function useEstimateText(items: Item[], rates: Pick<ReferenceRate, 'currency' | 'rateToBase'>[]): string {
   const { t } = useTranslation('batches');
   const base = useMeta().data?.baseCurrency ?? '';
-  const e = estimate(items, rates, base);
-  return t('totals.selectedEstimate', { amount: formatMoney(e.base, base) }) + (e.noRate.length ? ` + ${e.noRate.map((c) => formatMoney(c.amount, c.currency)).join(', ')}` : '');
+  return t('totals.selectedEstimate', { amount: formatEstimate(items, rates, base) });
 }
