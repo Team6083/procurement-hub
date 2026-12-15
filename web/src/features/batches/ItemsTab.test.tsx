@@ -288,8 +288,10 @@ describe('ItemsTab grouping', () => {
     renderWithApi(<ItemsTab batch={ordering} team={team()} caller={caller()} items={vendors} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, {});
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Group by' })); });
     await act(async () => { fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Vendor' })); });
-    expect(screen.getByText(/^Acme · 1 item/)).toBeTruthy();
-    expect(screen.getByText(/^Bolt · 1 item/)).toBeTruthy();
+    // The heading's name is a paragraph; the vendor cells are plain text.
+    expect(screen.getByText('Acme', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText('Bolt', { selector: 'p' })).toBeTruthy();
+    expect(screen.getAllByText('1 item')).toHaveLength(2);
     window.localStorage.clear();
   });
 });
