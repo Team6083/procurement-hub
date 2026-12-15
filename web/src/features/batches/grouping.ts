@@ -1,7 +1,7 @@
 import type { Item } from '../../api/types';
 import { FULFILLMENT_ORDER, STATUS_ORDER } from './ItemsTable';
 
-export const GROUP_BYS = ['none', 'subgroup', 'requester', 'priority', 'vendor', 'status'] as const;
+export const GROUP_BYS = ['none', 'priority', 'requester', 'subgroup', 'vendor', 'status'] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
 const STORAGE_KEY = 'procurement-hub.items.groupBy';

@@ -1,9 +1,9 @@
-import { Alert, Badge, Button, Card, CloseButton, HStack, Menu, Portal, Stack, Text } from '@chakra-ui/react';
+import { Alert, Badge, Button, Card, CloseButton, Group, HStack, Menu, Portal, Stack, Text } from '@chakra-ui/react';
 import { FilterMultiSelect, FilterSelect } from '../../components/FilterSelect';
 import { EmptyState, FilterBar, SelectionBar, type RowAction } from '@team6083/ui';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBan, LuCheck, LuCopy, LuGroup, LuPackageOpen, LuPencil, LuPlus, LuRotateCcw, LuSearchX, LuTrash2, LuUndo2, LuX } from 'react-icons/lu';
+import { LuBan, LuCheck, LuCopy, LuPackageOpen, LuPencil, LuPlus, LuRotateCcw, LuRows3, LuSearchX, LuTrash2, LuUndo2, LuX } from 'react-icons/lu';
 import { useDeleteItem, useItemAction, usePutItem, useReview } from '../../api/batches';
 import { useMeta } from '../../api/meta';
 import { useReferenceRates } from '../../api/vendors';
@@ -198,19 +198,22 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
           <>
             <HStack gap="1">
               <Menu.Root positioning={{ placement: 'bottom-end' }}>
-                <Menu.Trigger asChild>
-                  <Button size="sm" variant="outline">
-                    <LuGroup />
-                    {groupBy === 'none' ? t('grouping.button') : t('grouping.buttonSet', { option: t(`item.${groupBy}`) })}
-                  </Button>
-                </Menu.Trigger>
+                <Group attached>
+                  <Menu.Trigger asChild>
+                    <Button size="sm" variant="outline">
+                      <LuRows3 />
+                      {groupBy === 'none' ? t('grouping.button') : t('grouping.buttonSet', { option: t(`item.${groupBy}`) })}
+                    </Button>
+                  </Menu.Trigger>
+                  {groupBy !== 'none' && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup('none')} />}
+                </Group>
                 <Portal>
                   <Menu.Positioner>
                     <Menu.Content>
                       <Menu.RadioItemGroup value={groupBy} onValueChange={(e) => chooseGroup(e.value)}>
-                        {GROUP_BYS.filter((g) => g !== 'none' && (g !== 'requester' || internal)).map((g) => (
+                        {GROUP_BYS.filter((g) => (g !== 'requester' || internal)).map((g) => (
                           <Menu.RadioItem key={g} value={g}>
-                            {t(`item.${g}`)}
+                            {g === "none" ? t('grouping.none') : t(`item.${g}`)}
                             <Menu.ItemIndicator />
                           </Menu.RadioItem>
                         ))}
@@ -219,7 +222,6 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
                   </Menu.Positioner>
                 </Portal>
               </Menu.Root>
-              {groupBy !== 'none' && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup('none')} />}
             </HStack>
             {canAddItem(batch, caller) && (
               <Button size="sm" onClick={() => { setCopyFrom(null); setRelatedTo(null); setEditing('new'); }}>
