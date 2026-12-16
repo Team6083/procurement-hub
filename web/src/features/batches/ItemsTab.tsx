@@ -24,6 +24,9 @@ import { distinct, useItemFilters, withChosen } from './useItemFilters';
 import { useItemGrouping } from './useItemGrouping';
 import { useQuantitySave } from './useQuantitySave';
 
+/** The menu's radio value for "not grouped" (a radio item needs a string); chooseGroup turns it into null. */
+const NOT_GROUPED = 'none';
+
 interface Props {
   batch: Batch;
   team: Team | undefined;
@@ -98,18 +101,22 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
                   <Menu.Trigger asChild>
                     <Button size="sm" variant="outline">
                       <LuRows3 />
-                      {groupBy === 'none' ? t('grouping.button') : t('grouping.buttonSet', { option: t(`item.${groupBy}`) })}
+                      {groupBy ? t('grouping.buttonSet', { option: t(`item.${groupBy}`) }) : t('grouping.button')}
                     </Button>
                   </Menu.Trigger>
-                  {groupBy !== 'none' && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup('none')} />}
+                  {groupBy && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup(null)} />}
                 </Group>
                 <Portal>
                   <Menu.Positioner>
                     <Menu.Content>
-                      <Menu.RadioItemGroup value={groupBy} onValueChange={(e) => chooseGroup(e.value)}>
+                      <Menu.RadioItemGroup value={groupBy ?? NOT_GROUPED} onValueChange={(e) => chooseGroup(e.value)}>
+                        <Menu.RadioItem value={NOT_GROUPED}>
+                          {t('grouping.none')}
+                          <Menu.ItemIndicator />
+                        </Menu.RadioItem>
                         {GROUP_BYS.filter((g) => (g !== 'requester' || internal)).map((g) => (
                           <Menu.RadioItem key={g} value={g}>
-                            {g === "none" ? t('grouping.none') : t(`item.${g}`)}
+                            {t(`item.${g}`)}
                             <Menu.ItemIndicator />
                           </Menu.RadioItem>
                         ))}
@@ -155,14 +162,14 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         canEditQuantity={(it) => canModifyItem(it, batch, caller)}
         onQuantityChange={saveQuantity}
         items={grouped}
-        groupBy={groupBy === 'none' ? undefined : (i) => groupKey(groupBy, i, purchasing)}
-        groupLabel={groupBy === 'none' ? undefined : (key, rows) => (
+        groupBy={groupBy ? (i) => groupKey(groupBy, i, purchasing) : undefined}
+        groupLabel={groupBy ? (key, rows) => (
           <HStack gap="2" wrap="wrap">
             <Text fontWeight="semibold">{groupName(key)}</Text>
             <Badge variant="subtle">{t('grouping.itemCount', { count: rows.length })}</Badge>
             <Text textStyle="sm" color="fg.muted">{formatEstimate(rows.filter(countsTowardEstimate), rates, baseCurrency)}</Text>
           </HStack>
-        )}
+        ) : undefined}
         allItems={items}
         reviewAsIcon={purchasing}
         team={team}

@@ -16,9 +16,10 @@ interface Options {
 export function useItemGrouping(visible: Item[], { team, nameOf, purchasing, internal }: Options) {
   const { t } = useTranslation('batches');
   // Grouping is a display choice, not a filter: it stays when the filters are cleared and is remembered across visits.
-  const [choice, setChoice] = useState<GroupBy>(loadGroupBy);
-  const groupBy: GroupBy = choice === 'requester' && !internal ? 'none' : choice;
-  const chooseGroup = (v: string) => { const by = GROUP_BYS.find((g) => g === v) ?? 'none'; setChoice(by); saveGroupBy(by); };
+  const [choice, setChoice] = useState<GroupBy | null>(loadGroupBy);
+  const groupBy: GroupBy | null = choice === 'requester' && !internal ? null : choice;
+  /** Groups by `v`, or not at all when it is null or not a way to group. */
+  const chooseGroup = (v: string | null) => { const by = GROUP_BYS.find((g) => g === v) ?? null; setChoice(by); saveGroupBy(by); };
 
   const groupName = (key: string): string => {
     if (!key) return '—';
