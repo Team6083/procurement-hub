@@ -1,9 +1,9 @@
-import { Alert, Badge, Button, Card, CloseButton, Group, HStack, Menu, Portal, Stack, Text } from '@chakra-ui/react';
+import { Alert, Badge, Button, Card, CloseButton, HStack, Stack, Text } from '@chakra-ui/react';
 import { FilterMultiSelect, FilterSelect } from '../../components/FilterSelect';
 import { EmptyState, FilterBar, SelectionBar } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuPackageOpen, LuPlus, LuRows3, LuSearchX } from 'react-icons/lu';
+import { LuPackageOpen, LuPlus, LuSearchX } from 'react-icons/lu';
 import { useDeleteItem, useItemAction, useReview } from '../../api/batches';
 import { useMeta } from '../../api/meta';
 import { useReferenceRates } from '../../api/vendors';
@@ -23,9 +23,6 @@ import { canAdmin, canAddItem, canModifyItem, canReview, inPurchasing, isMember,
 import { distinct, useItemFilters, withChosen } from './useItemFilters';
 import { useItemGrouping } from './useItemGrouping';
 import { useQuantitySave } from './useQuantitySave';
-
-/** The menu's radio value for "not grouped" (a radio item needs a string); chooseGroup turns it into null. */
-const NOT_GROUPED = 'none';
 
 interface Props {
   batch: Batch;
@@ -91,48 +88,14 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         // The popover sits beside the button so it does not cover the table; FilterBar keeps it in place while the button's count badge appears.
         positioning={{ placement: 'right-start' }}
         search={{ value: search, onChange: setSearch, placeholder: t('filters.searchItems') }}
+        grouping={{ value: groupBy, onChange: chooseGroup, options: GROUP_BYS.map((g) => ({ value: g, label: t(`item.${g}`) })) }}
         activeCount={activeCount}
         onClear={clearFilters}
-        actions={(
-          <>
-            <HStack gap="1">
-              <Menu.Root positioning={{ placement: 'bottom-end' }}>
-                <Group attached>
-                  <Menu.Trigger asChild>
-                    <Button size="sm" variant="outline">
-                      <LuRows3 />
-                      {groupBy ? t('grouping.buttonSet', { option: t(`item.${groupBy}`) }) : t('grouping.button')}
-                    </Button>
-                  </Menu.Trigger>
-                  {groupBy && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup(null)} />}
-                </Group>
-                <Portal>
-                  <Menu.Positioner>
-                    <Menu.Content>
-                      <Menu.RadioItemGroup value={groupBy ?? NOT_GROUPED} onValueChange={(e) => chooseGroup(e.value)}>
-                        <Menu.RadioItem value={NOT_GROUPED}>
-                          {t('grouping.none')}
-                          <Menu.ItemIndicator />
-                        </Menu.RadioItem>
-                        {GROUP_BYS.filter((g) => (g !== 'requester' || internal)).map((g) => (
-                          <Menu.RadioItem key={g} value={g}>
-                            {t(`item.${g}`)}
-                            <Menu.ItemIndicator />
-                          </Menu.RadioItem>
-                        ))}
-                      </Menu.RadioItemGroup>
-                    </Menu.Content>
-                  </Menu.Positioner>
-                </Portal>
-              </Menu.Root>
-            </HStack>
-            {canAddItem(batch, caller) && (
-              <Button size="sm" onClick={() => setForm({})}>
-                <LuPlus />
-                {t('item.add')}
-              </Button>
-            )}
-          </>
+        actions={canAddItem(batch, caller) && (
+          <Button size="sm" onClick={() => setForm({})}>
+            <LuPlus />
+            {t('item.add')}
+          </Button>
         )}
       >
         <FilterMultiSelect label={t('item.status')} placeholder={t('filters.all')} value={status} onChange={setStatus} options={statusOptions} />
