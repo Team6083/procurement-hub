@@ -15,7 +15,7 @@ import { EstimateSummary, formatEstimate, useEstimateText } from './EstimateSumm
 import { ResubmitDialog } from './ResubmitDialog';
 import { ItemFormModal } from './ItemFormModal';
 import { ItemsTable } from './ItemsTable';
-import { GROUP_BYS, groupKey } from './grouping';
+import { groupKey } from './grouping';
 import { countsTowardEstimate } from './filters';
 import { itemRowActions, type ItemDialog, type ItemForm } from './itemRowActions';
 import { ReviewBar } from './ReviewBar';
@@ -40,7 +40,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
 
   // Which items are shown, and how.
   const { search, setSearch, others, setOther, status, setStatus, statusOptions, activeCount, clearFilters, visible } = useItemFilters(batch, caller, items);
-  const { groupBy, chooseGroup, groupName, grouped } = useItemGrouping(visible, { team, nameOf, purchasing, internal });
+  const { groupBy, chooseGroup, groupName, grouped, options: groupByOptions } = useItemGrouping(visible, { team, nameOf, purchasing, internal });
   const rates = useReferenceRates().data ?? [];
   const baseCurrency = useMeta().data?.baseCurrency ?? '';
 
@@ -88,7 +88,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         // The popover sits beside the button so it does not cover the table; FilterBar keeps it in place while the button's count badge appears.
         positioning={{ placement: 'right-start' }}
         search={{ value: search, onChange: setSearch, placeholder: t('filters.searchItems') }}
-        grouping={{ value: groupBy, onChange: chooseGroup, options: GROUP_BYS.map((g) => ({ value: g, label: t(`item.${g}`) })) }}
+        grouping={{ value: groupBy, onChange: chooseGroup, options: groupByOptions }}
         activeCount={activeCount}
         onClear={clearFilters}
         actions={canAddItem(batch, caller) && (

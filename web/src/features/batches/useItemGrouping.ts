@@ -15,6 +15,8 @@ interface Options {
 /** How a batch's items are grouped, their group names, and the items ordered by group. */
 export function useItemGrouping(visible: Item[], { team, nameOf, purchasing, internal }: Options) {
   const { t } = useTranslation('batches');
+  const options = GROUP_BYS.filter((g) => g !== 'requester' || internal).map((g) => ({ value: g, label: t(`grouping.${g}`) }));
+
   // Grouping is a display choice, not a filter: it stays when the filters are cleared and is remembered across visits.
   const [choice, setChoice] = useState<GroupBy | null>(loadGroupBy);
   const groupBy: GroupBy | null = choice === 'requester' && !internal ? null : choice;
@@ -33,5 +35,5 @@ export function useItemGrouping(visible: Item[], { team, nameOf, purchasing, int
   };
   const grouped = useMemo(() => orderByGroup(visible, groupBy, purchasing, groupName), [visible, groupBy, purchasing, team, nameOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { groupBy, chooseGroup, groupName, grouped };
+  return { groupBy, chooseGroup, groupName, grouped, options };
 }
