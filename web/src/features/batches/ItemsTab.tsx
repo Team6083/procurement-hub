@@ -1,9 +1,9 @@
-import { Alert, Badge, Button, Card, CloseButton, Group, HStack, Menu, Portal, Stack, Text } from '@chakra-ui/react';
+import { Alert, Badge, Button, Card, CloseButton, HStack, Stack, Text } from '@chakra-ui/react';
 import { FilterMultiSelect, FilterSelect } from '../../components/FilterSelect';
 import { EmptyState, FilterBar, SelectionBar } from '@team6083/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuPackageOpen, LuPlus, LuRows3, LuSearchX } from 'react-icons/lu';
+import { LuPackageOpen, LuPlus, LuSearchX } from 'react-icons/lu';
 import { useDeleteItem, useItemAction, useReview } from '../../api/batches';
 import { useMeta } from '../../api/meta';
 import { useReferenceRates } from '../../api/vendors';
@@ -15,7 +15,7 @@ import { EstimateSummary, formatEstimate, useEstimateText } from './EstimateSumm
 import { ResubmitDialog } from './ResubmitDialog';
 import { ItemFormModal } from './ItemFormModal';
 import { ItemsTable } from './ItemsTable';
-import { GROUP_BYS, groupKey } from './grouping';
+import { groupKey } from './grouping';
 import { countsTowardEstimate } from './filters';
 import { itemRowActions, type ItemDialog, type ItemForm } from './itemRowActions';
 import { ReviewBar } from './ReviewBar';
@@ -40,7 +40,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
 
   // Which items are shown, and how.
   const { search, setSearch, others, setOther, status, setStatus, statusOptions, activeCount, clearFilters, visible } = useItemFilters(batch, caller, items);
-  const { groupBy, chooseGroup, groupName, grouped } = useItemGrouping(visible, { team, nameOf, purchasing, internal });
+  const { groupBy, chooseGroup, groupName, grouped, options: groupByOptions } = useItemGrouping(visible, { team, nameOf, purchasing, internal });
   const rates = useReferenceRates().data ?? [];
   const baseCurrency = useMeta().data?.baseCurrency ?? '';
 
@@ -88,44 +88,14 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         // The popover sits beside the button so it does not cover the table; FilterBar keeps it in place while the button's count badge appears.
         positioning={{ placement: 'right-start' }}
         search={{ value: search, onChange: setSearch, placeholder: t('filters.searchItems') }}
+        grouping={{ value: groupBy, onChange: chooseGroup, options: groupByOptions }}
         activeCount={activeCount}
         onClear={clearFilters}
-        actions={(
-          <>
-            <HStack gap="1">
-              <Menu.Root positioning={{ placement: 'bottom-end' }}>
-                <Group attached>
-                  <Menu.Trigger asChild>
-                    <Button size="sm" variant="outline">
-                      <LuRows3 />
-                      {groupBy === 'none' ? t('grouping.button') : t('grouping.buttonSet', { option: t(`item.${groupBy}`) })}
-                    </Button>
-                  </Menu.Trigger>
-                  {groupBy !== 'none' && <CloseButton size="sm" variant="outline" aria-label={t('grouping.remove')} onClick={() => chooseGroup('none')} />}
-                </Group>
-                <Portal>
-                  <Menu.Positioner>
-                    <Menu.Content>
-                      <Menu.RadioItemGroup value={groupBy} onValueChange={(e) => chooseGroup(e.value)}>
-                        {GROUP_BYS.filter((g) => (g !== 'requester' || internal)).map((g) => (
-                          <Menu.RadioItem key={g} value={g}>
-                            {g === "none" ? t('grouping.none') : t(`item.${g}`)}
-                            <Menu.ItemIndicator />
-                          </Menu.RadioItem>
-                        ))}
-                      </Menu.RadioItemGroup>
-                    </Menu.Content>
-                  </Menu.Positioner>
-                </Portal>
-              </Menu.Root>
-            </HStack>
-            {canAddItem(batch, caller) && (
-              <Button size="sm" onClick={() => setForm({})}>
-                <LuPlus />
-                {t('item.add')}
-              </Button>
-            )}
-          </>
+        actions={canAddItem(batch, caller) && (
+          <Button size="sm" onClick={() => setForm({})}>
+            <LuPlus />
+            {t('item.add')}
+          </Button>
         )}
       >
         <FilterMultiSelect label={t('item.status')} placeholder={t('filters.all')} value={status} onChange={setStatus} options={statusOptions} />
@@ -155,14 +125,14 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         canEditQuantity={(it) => canModifyItem(it, batch, caller)}
         onQuantityChange={saveQuantity}
         items={grouped}
-        groupBy={groupBy === 'none' ? undefined : (i) => groupKey(groupBy, i, purchasing)}
-        groupLabel={groupBy === 'none' ? undefined : (key, rows) => (
+        groupBy={groupBy ? (i) => groupKey(groupBy, i, purchasing) : undefined}
+        groupLabel={groupBy ? (key, rows) => (
           <HStack gap="2" wrap="wrap">
             <Text fontWeight="semibold">{groupName(key)}</Text>
             <Badge variant="subtle">{t('grouping.itemCount', { count: rows.length })}</Badge>
             <Text textStyle="sm" color="fg.muted">{formatEstimate(rows.filter(countsTowardEstimate), rates, baseCurrency)}</Text>
           </HStack>
-        )}
+        ) : undefined}
         allItems={items}
         reviewAsIcon={purchasing}
         team={team}

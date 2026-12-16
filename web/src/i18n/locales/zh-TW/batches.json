@@ -35,12 +35,13 @@
     "toPurchase": "已核准、尚待採購"
   },
   "grouping": {
-    "button": "分組依據",
-    "buttonSet": "分組：{{option}}",
-    "remove": "取消分組",
     "itemCount_one": "{{count}} 個品項",
     "itemCount_other": "{{count}} 個品項",
-    "none": "不分組"
+    "priority": "優先順序",
+    "requester": "申請人",
+    "subgroup": "子群組",
+    "vendor": "供應商",
+    "status": "狀態"
   },
   "list": {
     "title": "申請",
