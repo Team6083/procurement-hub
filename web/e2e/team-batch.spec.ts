@@ -181,7 +181,10 @@ test('the reviewer approves, returns and rejects; the batch stays in review', as
   // A reviewer's Items table opens on the pending filter.
   await expect(page.getByRole('button', { name: /^Filter\s*1$/ })).toBeVisible();
   expect(await checkedStatuses(page)).toEqual(['Pending']);
+  // Close the list, then the filter popover, which would otherwise cover the selection bar.
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toBeHidden();
   await expect(page.getByRole('row').filter({ hasText: 'Pending' })).toHaveCount(3);
 
   await decide(page, items.kit.name, 'approve', 2);
