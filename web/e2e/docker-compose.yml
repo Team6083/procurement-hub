@@ -26,6 +26,7 @@ x-backend: &backend
     OIDC_ISSUER: http://keycloak:18180/realms/example
     OIDC_AUDIENCE: procurement-hub-api
     ADMIN_ROLES: procurement-hub-api:admin
+    MEMBERSHIP_SYNC_CLIENTS: procurement-hub-web
     PURCHASER_ROLES: procurement-hub-api:purchaser
     RECEIVER_ROLES: procurement-hub-api:receiver
     ALLOWED_ROLES: procurement-hub-api:user

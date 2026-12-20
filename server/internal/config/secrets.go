@@ -74,6 +74,7 @@ func (c *Config) LogValue() slog.Value {
 		slog.String("RECEIVER_ROLES", strings.Join(c.ReceiverRoles, ",")),
 		slog.String("ALLOWED_ROLES", allowed),
 		slog.String("ROLE_MAPPINGS_FILE", c.RoleMappingsFile),
+		slog.String("MEMBERSHIP_SYNC_CLIENTS", strings.Join(c.MembershipSyncClients, ",")),
 		slog.String("WEBHOOK_ENCRYPTION_KEY", secret(len(c.WebhookKey) > 0)),
 		slog.String("BASE_CURRENCY", c.BaseCurrency),
 		slog.String("BASE_CURRENCY_DECIMALS", decimals),

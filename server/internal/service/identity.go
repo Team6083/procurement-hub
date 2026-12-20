@@ -18,21 +18,38 @@ import (
 
 // Identity provisions users just-in-time and syncs SSO memberships.
 type Identity struct {
-	st    *store.Store
-	audit *audit.Log
-	cache *iatCache
+	st          *store.Store
+	audit       *audit.Log
+	cache       *iatCache
+	syncClients map[string]bool
 }
 
-func NewIdentity(st *store.Store, a *audit.Log) *Identity {
-	return &Identity{st: st, audit: a, cache: newIATCache(10000)}
+// NewIdentity returns the identity service. Only tokens issued to one of
+// syncClients (MEMBERSHIP_SYNC_CLIENTS) run the membership sync.
+func NewIdentity(st *store.Store, a *audit.Log, syncClients []string) *Identity {
+	clients := make(map[string]bool, len(syncClients))
+	for _, c := range syncClients {
+		clients[c] = true
+	}
+	return &Identity{st: st, audit: a, cache: newIATCache(10000), syncClients: clients}
 }
 
-// Provision upserts the user for the principal and, if the token is newer than
-// the last synced one, runs the membership sync. It returns the user document.
+// Provision upserts the user for the principal and, if the token was issued to
+// a sync client and is newer than the last synced one, runs the membership
+// sync. It returns the user document.
+//
+// A token issued to another client (one that adds this API's audience) may
+// lack the groups and roles the role mappings match, so it must not remove
+// memberships: it leaves memberships, the role snapshot and
+// lastSyncedTokenIat untouched.
 func (s *Identity) Provision(ctx context.Context, p *auth.Principal) (*domain.User, error) {
 	u, err := s.st.UpsertUser(ctx, p.Sub, p.PreferredUsername, p.Email, p.Name)
 	if err != nil {
 		return nil, err
+	}
+	if !s.syncClients[p.ClientID] {
+		slog.Debug("membership sync skipped: token not issued to a sync client", "client", p.ClientID)
+		return u, nil
 	}
 	// Fast path: in-process cache avoids reading lastSyncedTokenIat per request.
 	last, ok := s.cache.get(p.Sub)

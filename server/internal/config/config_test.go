@@ -20,13 +20,14 @@ const testKey = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 
 func validEnv() map[string]string {
 	return map[string]string{
-		"CORS_ALLOWED_ORIGINS":   "https://app.example.org, https://other.example.org/",
-		"FRONTEND_URL":           "https://app.example.org",
-		"WEBHOOK_ENCRYPTION_KEY": testKey,
-		"MONGO_URI":              "mongodb://localhost/procurement_hub?replicaSet=rs0",
-		"OIDC_ISSUER":            "https://sso.example.org/realms/example",
-		"OIDC_AUDIENCE":          "procurement-hub-api",
-		"ADMIN_ROLES":            "procurement-hub-api:admin",
+		"CORS_ALLOWED_ORIGINS":    "https://app.example.org, https://other.example.org/",
+		"FRONTEND_URL":            "https://app.example.org",
+		"WEBHOOK_ENCRYPTION_KEY":  testKey,
+		"MONGO_URI":               "mongodb://localhost/procurement_hub?replicaSet=rs0",
+		"OIDC_ISSUER":             "https://sso.example.org/realms/example",
+		"OIDC_AUDIENCE":           "procurement-hub-api",
+		"ADMIN_ROLES":             "procurement-hub-api:admin",
+		"MEMBERSHIP_SYNC_CLIENTS": "procurement-hub-web, other-spa",
 	}
 }
 
@@ -97,6 +98,8 @@ func TestLoadErrors(t *testing.T) {
 		{"mongo bad scheme", func(m map[string]string) { m["MONGO_URI"] = "postgres://localhost/db" }, "mongodb://"},
 		{"missing admin roles", func(m map[string]string) { delete(m, "ADMIN_ROLES") }, "ADMIN_ROLES is required"},
 		{"empty admin roles", func(m map[string]string) { m["ADMIN_ROLES"] = " , " }, "ADMIN_ROLES: must name at least one role"},
+		{"missing sync clients", func(m map[string]string) { delete(m, "MEMBERSHIP_SYNC_CLIENTS") }, "MEMBERSHIP_SYNC_CLIENTS is required"},
+		{"empty sync clients", func(m map[string]string) { m["MEMBERSHIP_SYNC_CLIENTS"] = " , " }, "MEMBERSHIP_SYNC_CLIENTS: must name at least one client ID"},
 		{"empty allowed roles", func(m map[string]string) { m["ALLOWED_ROLES"] = "," }, "ALLOWED_ROLES: must name at least one role"},
 		{"bad allowed role", func(m map[string]string) { m["ALLOWED_ROLES"] = "client:" }, "ALLOWED_ROLES"},
 		{"short key", func(m map[string]string) { m["WEBHOOK_ENCRYPTION_KEY"] = "c2hvcnQ=" }, "at least 32 bytes"},
@@ -140,14 +143,14 @@ func TestLoadReportsAllErrorsAtOnce(t *testing.T) {
 	for _, want := range []string{
 		"CORS_ALLOWED_ORIGINS is required", "FRONTEND_URL is required", "MONGO_URI is required",
 		"OIDC_ISSUER is required", "OIDC_AUDIENCE is required", "ADMIN_ROLES is required",
-		"WEBHOOK_ENCRYPTION_KEY is required", "LOG_LEVEL",
+		"MEMBERSHIP_SYNC_CLIENTS is required", "WEBHOOK_ENCRYPTION_KEY is required", "LOG_LEVEL",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %v", want, err)
 		}
 	}
-	if len(cerr.Problems) != 8 {
-		t.Errorf("got %d problems, want 8: %v", len(cerr.Problems), cerr.Problems)
+	if len(cerr.Problems) != 9 {
+		t.Errorf("got %d problems, want 9: %v", len(cerr.Problems), cerr.Problems)
 	}
 }
 

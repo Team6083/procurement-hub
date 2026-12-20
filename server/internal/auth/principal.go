@@ -24,7 +24,10 @@ type Principal struct {
 	Groups            []string
 	Roles             []string
 	IssuedAt          time.Time
-	IsSystemAdmin     bool
+	// ClientID is the client the token was issued to: the RFC 9068 client_id
+	// claim, else Keycloak's azp. Empty when the token has neither.
+	ClientID      string
+	IsSystemAdmin bool
 	// IsPurchaser/IsReceiver come from PURCHASER_ROLES / RECEIVER_ROLES and are
 	// global; system admins do not implicitly hold them.
 	IsPurchaser bool
@@ -114,6 +117,9 @@ func PrincipalFromClaims(claims map[string]any, groupsClaim string, rl RoleLists
 	}
 	if iat, ok := claims["iat"].(float64); ok {
 		p.IssuedAt = time.Unix(int64(iat), 0).UTC()
+	}
+	if p.ClientID = str("client_id"); p.ClientID == "" {
+		p.ClientID = str("azp")
 	}
 	p.IsSystemAdmin = HasAnyRole(p.Roles, rl.Admin)
 	p.IsPurchaser = HasAnyRole(p.Roles, rl.Purchaser)

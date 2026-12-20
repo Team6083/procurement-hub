@@ -44,6 +44,9 @@ type Config struct {
 	// AllowedRoles is nil when ALLOWED_ROLES is unset: access is unrestricted.
 	AllowedRoles     []string
 	RoleMappingsFile string
+	// MembershipSyncClients are the client IDs whose tokens run the SSO
+	// membership sync, matched against client_id, else azp.
+	MembershipSyncClients []string
 
 	// WebhookKey is the AES-256-GCM key derived from WEBHOOK_ENCRYPTION_KEY.
 	WebhookKey []byte
@@ -216,6 +219,12 @@ func Load(getenv func(string) string) (*Config, error) {
 	if v := get("ALLOWED_ROLES"); v != "" {
 		if c.AllowedRoles, err = ParseRoles("ALLOWED_ROLES", v); err != nil {
 			errs = append(errs, err)
+		}
+	}
+
+	if v := required("MEMBERSHIP_SYNC_CLIENTS"); v != "" {
+		if c.MembershipSyncClients = splitList(v); len(c.MembershipSyncClients) == 0 {
+			fail("MEMBERSHIP_SYNC_CLIENTS: must name at least one client ID")
 		}
 	}
 

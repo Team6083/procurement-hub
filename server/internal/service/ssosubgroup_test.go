@@ -23,7 +23,7 @@ func TestSSOSyncSubgroup(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
 	log := audit.New(st.DB)
-	identity := NewIdentity(st, log)
+	identity := NewIdentity(st, log, []string{syncClient})
 	teams := NewTeams(st, log, "USD", []string{"USD"})
 
 	rules, err := ParseRuleFile([]byte(`rules:
@@ -70,7 +70,7 @@ func TestSSOSyncSubgroup(t *testing.T) {
 	sync := func(user string, groups ...string) (*domain.Membership, bool) {
 		t.Helper()
 		n++
-		p := &auth.Principal{Sub: user + "-sub", PreferredUsername: user, IssuedAt: time.Now().Add(time.Duration(n) * time.Second), Groups: groups}
+		p := &auth.Principal{Sub: user + "-sub", PreferredUsername: user, ClientID: syncClient, IssuedAt: time.Now().Add(time.Duration(n) * time.Second), Groups: groups}
 		u, err := identity.Provision(ctx, p)
 		if err != nil {
 			t.Fatal(err)
