@@ -64,7 +64,7 @@ func TestMigrateConfigErrorsListedOnStderr(t *testing.T) {
 
 func TestServeConfigErrorsListedOnStderr(t *testing.T) {
 	for _, k := range []string{"CORS_ALLOWED_ORIGINS", "FRONTEND_URL", "MONGO_URI", "OIDC_ISSUER", "OIDC_AUDIENCE",
-		"ADMIN_ROLES", "WEBHOOK_ENCRYPTION_KEY"} {
+		"ADMIN_ROLES", "MEMBERSHIP_SYNC_CLIENTS", "WEBHOOK_ENCRYPTION_KEY"} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("LOG_LEVEL", "loud")

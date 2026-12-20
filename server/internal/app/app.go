@@ -69,7 +69,7 @@ func NewHandler(d Deps) (http.Handler, *App) {
 	})
 
 	log := audit.New(st.DB)
-	identity := service.NewIdentity(st, log)
+	identity := service.NewIdentity(st, log, cfg.MembershipSyncClients)
 	teams := service.NewTeams(st, log, cfg.BaseCurrency, cfg.SupportedCurrencies)
 	users := service.NewUsers(st)
 	batches := service.NewBatches(st, log, cfg.SupportedCurrencies,

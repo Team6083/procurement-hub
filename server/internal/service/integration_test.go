@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,13 +26,16 @@ func testStore(t *testing.T) *store.Store {
 	return mongotest.Store(t, "ph_test")
 }
 
+// syncClient is the client ID whose tokens run the membership sync in these tests.
+const syncClient = "procurement-hub-web"
+
 // A mapped group adds the membership automatically,
 // removing the group removes it, and a manual membership survives.
 func TestSSOSyncLifecycle(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
 	log := audit.New(st.DB)
-	identity := NewIdentity(st, log)
+	identity := NewIdentity(st, log, []string{syncClient})
 	teams := NewTeams(st, log, "USD", []string{"USD"})
 
 	if err := st.PutRoleMapping(ctx, domain.RoleMapping{
@@ -54,7 +58,7 @@ func TestSSOSyncLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p := &auth.Principal{Sub: "kai-sub", PreferredUsername: "kai", IssuedAt: time.Now().Add(-time.Hour), Groups: []string{"/teams/alpha/members"}}
+	p := &auth.Principal{Sub: "kai-sub", PreferredUsername: "kai", ClientID: syncClient, IssuedAt: time.Now().Add(-time.Hour), Groups: []string{"/teams/alpha/members"}}
 	u, err := identity.Provision(ctx, p)
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +80,7 @@ func TestSSOSyncLifecycle(t *testing.T) {
 	}
 
 	// Newer token without the group: SSO membership is removed, manual stays.
-	p2 := &auth.Principal{Sub: "kai-sub", PreferredUsername: "kai", IssuedAt: time.Now()}
+	p2 := &auth.Principal{Sub: "kai-sub", PreferredUsername: "kai", ClientID: syncClient, IssuedAt: time.Now()}
 	if _, err := identity.Provision(ctx, p2); err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +103,57 @@ func TestSSOSyncLifecycle(t *testing.T) {
 	}
 	if !sawSync {
 		t.Error("expected audit events from system:sso-sync")
+	}
+}
+
+// A newer token issued to another client, without the groups, leaves SSO
+// memberships, batch assignments and lastSyncedTokenIat in place (#149).
+func TestSSOSyncIgnoresOtherClients(t *testing.T) {
+	e := newFlowEnv(t)
+	ctx := context.Background()
+	log := audit.New(e.st.DB)
+	identity := NewIdentity(e.st, log, []string{syncClient})
+	if err := e.st.PutRoleMapping(ctx, domain.RoleMapping{
+		ID: "m", Claim: domain.ClaimGroups, Pattern: "/teams/*/members", Team: "$1", Role: domain.RoleMember, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	first := time.Now().Add(-time.Hour).Truncate(time.Second) // token iat has second precision
+	u, err := identity.Provision(ctx, &auth.Principal{Sub: "sso-sub", PreferredUsername: "sso", ClientID: syncClient,
+		IssuedAt: first, Groups: []string{"/teams/flow/members"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.GetMembership(ctx, e.team.ID, u.ID); err != nil {
+		t.Fatalf("mapped group should create membership: %v", err)
+	}
+	b := e.openBatch(t)
+	if _, err := e.batches.SetAssignments(ctx, e.admin, b.ID, b.Version, AssignmentsInput{
+		Approvers: []bson.ObjectID{e.approver.UserID, u.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Another SPA's token: newer, no groups, issued to a client that is not listed.
+	if _, err := identity.Provision(ctx, &auth.Principal{Sub: "sso-sub", PreferredUsername: "sso", ClientID: "other-spa",
+		IssuedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.GetMembership(ctx, e.team.ID, u.ID); err != nil {
+		t.Errorf("another client's token removed the SSO membership: %v", err)
+	}
+	got, err := e.st.GetBatch(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.Assignments.Approvers, u.ID) {
+		t.Error("another client's token removed the batch assignment")
+	}
+	if fresh, err := e.st.GetUser(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	} else if !fresh.LastSyncedTokenIat.Equal(first) {
+		t.Errorf("lastSyncedTokenIat = %v, want %v", fresh.LastSyncedTokenIat, first)
 	}
 }
 

@@ -74,6 +74,7 @@ export MONGO_URI='mongodb://localhost:27017/procurement_hub?replicaSet=rs0'
 export OIDC_ISSUER=https://sso.example.org/realms/example
 export OIDC_AUDIENCE=procurement-hub-api
 export ADMIN_ROLES=procurement-hub-api:admin
+export MEMBERSHIP_SYNC_CLIENTS=procurement-hub-web
 go run ./cmd/procurement-hub migrate   # apply data migrations and indexes first
 go run ./cmd/procurement-hub           # serve (the default subcommand)
 
@@ -152,7 +153,7 @@ The repository ships no deployment manifests; [`examples/`](examples/) has a Doc
 
 ### Backend (environment variables)
 
-The backend is configured only through environment variables. [`docs/configuration.md`](docs/configuration.md) lists every variable with its default and format rules, and [`server/.env.example`](server/.env.example) is a starting point. Required: `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `MONGO_URI` (the database name is the URI path), `OIDC_ISSUER`, `OIDC_AUDIENCE`, `ADMIN_ROLES` and `WEBHOOK_ENCRYPTION_KEY`. Invalid settings are all reported at once and the process exits with status 1; on success one log line shows the effective configuration with secrets masked.
+The backend is configured only through environment variables. [`docs/configuration.md`](docs/configuration.md) lists every variable with its default and format rules, and [`server/.env.example`](server/.env.example) is a starting point. Required: `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `MONGO_URI` (the database name is the URI path), `OIDC_ISSUER`, `OIDC_AUDIENCE`, `ADMIN_ROLES`, `MEMBERSHIP_SYNC_CLIENTS` and `WEBHOOK_ENCRYPTION_KEY`. Invalid settings are all reported at once and the process exits with status 1; on success one log line shows the effective configuration with secrets masked.
 
 `ADMIN_ROLES` and `ALLOWED_ROLES` use oauth2-proxy's `--allowed-role` notation: a bare name is a Keycloak **realm role**, `<client id>:<role>` is a **client role**, and any match in the comma-separated list is enough. Examples: `ADMIN_ROLES=system-admin` (realm role), `ADMIN_ROLES=procurement-hub-api:admin` (client role), `ADMIN_ROLES=system-admin,procurement-hub-api:admin` (either). When `ALLOWED_ROLES` is set, callers that are neither system admins nor hold one of its roles get `403 missing_role` and no user record is created. The role must be present in the **access token**: the SPA client `procurement-hub-web` has *Full scope allowed* off and the roles are assigned to its dedicated scope; an Audience mapper adds `procurement-hub-api`. See [`docs/keycloak.md`](docs/keycloak.md).
 

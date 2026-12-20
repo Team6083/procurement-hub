@@ -180,6 +180,7 @@ func newEnvBuild(t *testing.T, overrides map[string]string, undiscovered bool, b
 		"PURCHASER_ROLES":      testRoleClient + ":purchaser",
 		"RECEIVER_ROLES":       testRoleClient + ":receiver",
 		"SUPPORTED_CURRENCIES": "USD,TWD,JPY", "BASE_CURRENCY": "USD",
+		"MEMBERSHIP_SYNC_CLIENTS": testClientID,
 	}
 	for k, v := range overrides {
 		vals[k] = v

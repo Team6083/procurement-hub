@@ -49,7 +49,7 @@ func setServeEnv(t *testing.T, mongoURI, issuer string, extra map[string]string)
 		"CORS_ALLOWED_ORIGINS": "https://app.example.org", "FRONTEND_URL": "https://app.example.org",
 		"MONGO_URI": mongoURI, "OIDC_ISSUER": issuer, "OIDC_AUDIENCE": "procurement-hub-api",
 		"ADMIN_ROLES": "admin", "WEBHOOK_ENCRYPTION_KEY": "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
-		"LOG_LEVEL": "error",
+		"MEMBERSHIP_SYNC_CLIENTS": "procurement-hub-web", "LOG_LEVEL": "error",
 	}
 	for k, v := range extra {
 		vals[k] = v

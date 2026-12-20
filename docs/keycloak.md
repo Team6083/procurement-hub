@@ -44,6 +44,8 @@ Add these mappers to the dedicated scope of `procurement-hub-web` (*Client scope
 | **Audience** | *Included Client Audience* = `procurement-hub-api`, *Add to access token* = on. This puts `procurement-hub-api` in `aud`; set `OIDC_AUDIENCE=procurement-hub-api`. |
 | **Group Membership** | *Token Claim Name* = `groups` (the same as `OIDC_GROUPS_CLAIM`), *Full group path* = on, *Add to access token* = on. Needed only if role-mapping rules match groups. |
 
+Another SPA in the realm may also call this API by adding the same Audience mapper (`procurement-hub-api`) to its own client. Its users are signed in and authorized from the roles in its token, but only tokens issued to the clients in `MEMBERSHIP_SYNC_CLIENTS` (normally just `procurement-hub-web`) update team memberships, because the other client's token usually lacks the `groups` claim and this application's roles. See *Membership sync* in [`configuration.md`](configuration.md#authentication-and-authorization).
+
 With *Full group path* on, a group `members` under `teams/alpha` appears as `/teams/alpha/members`, which matches the role-mapping pattern `/teams/*/members` (`ROLE_MAPPINGS_FILE` or the admin UI).
 
 A rule can also set the member's default subgroup from the group path. With groups such as `/teams/alpha/members/hardware`, this rule adds the member to team `alpha` and, when the team has an active subgroup named or aliased `hardware` (case does not matter), makes it their SSO default subgroup:
@@ -121,6 +123,7 @@ The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycl
 - [ ] `procurement-hub-web`: public client, Standard flow, PKCE `S256`, redirect URIs and web origins set
 - [ ] Full scope allowed **off**; required roles assigned to the dedicated scope
 - [ ] Audience mapper adds `procurement-hub-api` to the access token; `OIDC_AUDIENCE=procurement-hub-api`
+- [ ] `MEMBERSHIP_SYNC_CLIENTS=procurement-hub-web`; the SPA's access token has `azp` (or `client_id`) set to that client ID
 - [ ] Group Membership mapper adds `groups` to the access token (if role-mapping rules use groups)
 - [ ] `ADMIN_ROLES` (and optionally `PURCHASER_ROLES`, `RECEIVER_ROLES`, `ALLOWED_ROLES`) name roles that appear in the access token
 - [ ] With `PARTBOOK_URL`: service-account client `procurement-hub-partbook` with an Audience mapper for `partbook-api`, Full scope allowed off
