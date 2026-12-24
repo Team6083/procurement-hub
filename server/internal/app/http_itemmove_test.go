@@ -73,7 +73,7 @@ func TestHTTPMoveItems(t *testing.T) {
 	// During the review an admin postpones items: the returned one starts over as pending. Decided items stay.
 	d, e := add(w.mem, from, "d"), add(w.mem, from, "e")
 	cur := w.do(t, call{token: w.adm, method: "GET", path: fp}).expect(200)
-	w.do(t, call{token: w.adm, method: "POST", path: fp + "/transitions", ifMatch: cur.ETag(), body: map[string]any{"action": "start_review"}}).expect(200)
+	w.do(t, call{token: w.adm, method: "POST", path: fp + "/transitions", ifMatch: cur.ETag(), body: map[string]any{"action": "close"}}).expect(200)
 	w.do(t, call{token: w.appr, method: "POST", path: fp + "/reviews", body: map[string]any{"decisions": []map[string]any{
 		{"itemId": d["id"], "decision": "return", "comment": "which size?", "version": d["version"]},
 		{"itemId": e["id"], "decision": "approve", "version": e["version"]}}}}).expect(200)
