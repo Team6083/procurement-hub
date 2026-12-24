@@ -63,6 +63,9 @@ type Subgroup struct {
 	Active  bool     `bson:"active" json:"active"`
 }
 
+// AllPriorities are the item priorities; 5 is the most urgent.
+func AllPriorities() []int { return []int{1, 2, 3, 4, 5} }
+
 type Team struct {
 	ID             bson.ObjectID     `bson:"_id,omitempty" json:"id"`
 	Slug           string            `bson:"slug" json:"slug"`
@@ -71,13 +74,15 @@ type Team struct {
 	Visibility     Visibility        `bson:"visibility" json:"visibility"`
 	Locale         Locale            `bson:"locale" json:"locale"`
 	PriorityLabels map[string]string `bson:"priorityLabels,omitempty" json:"priorityLabels"`
-	Subgroups      []Subgroup        `bson:"subgroups" json:"subgroups"`
-	Budget         map[string]any    `bson:"budget,omitempty" json:"-"` // Reserved
-	Archived       bool              `bson:"archived" json:"archived"`
-	BatchCounter   int               `bson:"batchCounter" json:"-"`
-	CreatedAt      time.Time         `bson:"createdAt" json:"createdAt"`
-	UpdatedAt      time.Time         `bson:"updatedAt" json:"updatedAt"`
-	Version        int64             `bson:"version" json:"version"`
+	// EnabledPriorities are the priorities offered for the team's items, ascending; all of them when unset.
+	EnabledPriorities []int          `bson:"enabledPriorities,omitempty" json:"enabledPriorities"`
+	Subgroups         []Subgroup     `bson:"subgroups" json:"subgroups"`
+	Budget            map[string]any `bson:"budget,omitempty" json:"-"` // Reserved
+	Archived          bool           `bson:"archived" json:"archived"`
+	BatchCounter      int            `bson:"batchCounter" json:"-"`
+	CreatedAt         time.Time      `bson:"createdAt" json:"createdAt"`
+	UpdatedAt         time.Time      `bson:"updatedAt" json:"updatedAt"`
+	Version           int64          `bson:"version" json:"version"`
 }
 
 type Membership struct {

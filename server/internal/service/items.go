@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -39,6 +40,7 @@ type ItemInput struct {
 	Purpose            string
 	Notes              string
 	ProductURL         string
+	NeededBy           *string // YYYY-MM-DD
 	AutoFilledFields   []string
 	LookupProvider     string
 	RelatedItemID      *bson.ObjectID // create only: an item of the same batch
@@ -48,8 +50,16 @@ func (in ItemInput) fields() domain.ItemFields {
 	return domain.ItemFields{
 		SubgroupID: in.SubgroupID, Name: in.Name, VendorName: in.VendorName, SKU: in.SKU, Quantity: in.Quantity,
 		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose,
-		Notes: in.Notes, ProductURL: in.ProductURL,
+		Notes: in.Notes, ProductURL: in.ProductURL, NeededBy: in.NeededBy,
 	}
+}
+
+// dateText is an optional date for the audit log: empty when unset.
+func dateText(d *string) string {
+	if d == nil {
+		return ""
+	}
+	return *d
 }
 
 func sameID(a, b *bson.ObjectID) bool {
@@ -91,10 +101,16 @@ func (s *Items) resolveVendor(ctx context.Context, in *ItemInput) error {
 	return nil
 }
 
-func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor) error {
+// validate checks an item's fields. stored is the item being edited or copied (nil for a new one): what it
+// already has and the input leaves as it is stays allowed, namely an empty purpose for callers who are not
+// team admins and a priority the team has turned off.
+func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor, stored *domain.Item) error {
 	errs := domain.ValidateItemFields(in.fields(), s.batches.supported, s.batches.cur)
-	if in.Purpose == "" && !actor.CanAdminTeam(t.ID) {
+	if in.Purpose == "" && !actor.CanAdminTeam(t.ID) && (stored == nil || stored.Purpose != "") {
 		errs["purpose"] = "required"
+	}
+	if errs["priority"] == "" && !slices.Contains(t.EnabledPriorities, in.Priority) && (stored == nil || stored.Priority != in.Priority) {
+		errs["priority"] = "the team does not use this priority"
 	}
 	if len(errs) > 0 {
 		return validationFromMap(errs)
@@ -119,7 +135,7 @@ func (s *Items) event(actor string, b *domain.Batch, it *domain.Item, action str
 
 // PurchaserItem is the item projection purchasers and receivers get: name, SKU,
 // vendor, quantity, estimated unit price, purpose, priority,
-// product link, requester, team and batch. No notes, review or lookup data.
+// product link, needed-by date, requester, approver, team and batch. No notes, lookup data or other review data.
 type PurchaserItem struct {
 	ID                 bson.ObjectID     `json:"id"`
 	TeamID             bson.ObjectID     `json:"teamId"`
@@ -135,21 +151,43 @@ type PurchaserItem struct {
 	Priority           int               `json:"priority"`
 	Purpose            string            `json:"purpose"`
 	ProductURL         string            `json:"productUrl"`
+	NeededBy           *string           `json:"neededBy"`
+	Approver           *PersonRef        `json:"approver"`
 	Status             domain.ItemStatus `json:"status"`
 	Version            int64             `json:"version"`
 }
 
-func purchaserItem(it *domain.Item) PurchaserItem {
+func purchaserItem(it *domain.Item, users map[bson.ObjectID]domain.User) PurchaserItem {
 	return PurchaserItem{ID: it.ID, TeamID: it.TeamID, BatchID: it.BatchID, SeqNo: it.SeqNo, RequesterID: it.RequesterID,
 		Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
-		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, ProductURL: it.ProductURL,
-		Status: it.Status, Version: it.Version}
+		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, ProductURL: it.ProductURL, NeededBy: it.NeededBy,
+		Approver: approverRef(it, users), Status: it.Status, Version: it.Version}
+}
+
+// approverRef names who approved the item; nil unless it is approved.
+func approverRef(it *domain.Item, users map[bson.ObjectID]domain.User) *PersonRef {
+	if it.Status != domain.ItemApproved || it.Review == nil {
+		return nil
+	}
+	return &PersonRef{ID: it.Review.By, DisplayName: personName(users[it.Review.By], it.Review.By)}
+}
+
+// approvers loads the users approverRef needs, in one query.
+func approvers(ctx context.Context, st *store.Store, items []domain.Item) (map[bson.ObjectID]domain.User, error) {
+	ids := map[bson.ObjectID]bool{}
+	for i := range items {
+		if items[i].Status == domain.ItemApproved && items[i].Review != nil {
+			ids[items[i].Review.By] = true
+		}
+	}
+	return st.UsersByIDs(ctx, sortedIDs(ids))
 }
 
 // ItemView is an item with the summary of its linked vendor order lines.
 type ItemView struct {
 	domain.Item
-	Lines []LinkedLine `json:"lines"`
+	Lines    []LinkedLine `json:"lines"`
+	Approver *PersonRef   `json:"approver"`
 }
 
 // List returns a batch's items to anyone who can read the batch. Every linked
@@ -165,11 +203,15 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 	if err != nil {
 		return nil, err
 	}
+	users, err := approvers(ctx, s.st, items)
+	if err != nil {
+		return nil, err
+	}
 	if restricted {
 		out := []PurchaserItem{}
 		for i := range items {
 			if items[i].Status == domain.ItemApproved {
-				out = append(out, purchaserItem(&items[i]))
+				out = append(out, purchaserItem(&items[i], users))
 			}
 		}
 		return out, nil
@@ -184,7 +226,7 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 	}
 	out := make([]ItemView, len(items))
 	for i, it := range items {
-		out[i] = ItemView{Item: it, Lines: linked[it.ID]}
+		out[i] = ItemView{Item: it, Lines: linked[it.ID], Approver: approverRef(&items[i], users)}
 		if out[i].Lines == nil {
 			out[i].Lines = []LinkedLine{}
 		}
@@ -196,45 +238,14 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 // only) or `collecting`; while it is `reviewing`, requesters who currently have
 // a returned item in it and team admins.
 func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput) (*domain.Item, error) {
-	b, t, err := s.batches.load(ctx, actor, batchID)
+	return s.add(ctx, actor, batchID, in, nil)
+}
+
+// add is Add; copied is the item a copy is made from, see validate.
+func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput, copied *domain.Item) (*domain.Item, error) {
+	b, t, err := s.addable(ctx, actor, batchID)
 	if err != nil {
 		return nil, err
-	}
-	duringReview := b.Status == domain.BatchReviewing
-	if !duringReview && !actor.IsMember(t.ID) {
-		return nil, ErrForbidden
-	}
-	if t.Archived {
-		return nil, Rule("team_archived", "Archived teams are read-only.")
-	}
-	switch b.Status {
-	case domain.BatchProposalDraft, domain.BatchProposed:
-		if b.CreatedBy != actor.UserID {
-			return nil, ErrForbidden
-		}
-	case domain.BatchCollecting:
-	case domain.BatchReviewing:
-		if !actor.CanAdminTeam(t.ID) {
-			if !actor.IsMember(t.ID) {
-				return nil, ErrForbidden
-			}
-			existing, err := s.st.ListItems(ctx, b.ID)
-			if err != nil {
-				return nil, err
-			}
-			hasReturned := false
-			for i := range existing {
-				if existing[i].RequesterID == actor.UserID && existing[i].Status == domain.ItemReturned {
-					hasReturned = true
-					break
-				}
-			}
-			if !hasReturned {
-				return nil, ErrForbidden
-			}
-		}
-	default:
-		return nil, Rule("batch_not_collecting", "Batch is not accepting items.")
 	}
 	if in.RelatedItemID != nil {
 		rel, err := s.st.GetItem(ctx, *in.RelatedItemID)
@@ -244,69 +255,135 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
 	if in.SubgroupID == "" {
-		if m, err := s.st.GetMembership(ctx, t.ID, actor.UserID); err == nil {
-			in.SubgroupID = domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
-		}
+		in.SubgroupID = s.defaultSubgroup(ctx, actor, t)
 	}
-	if err := s.validate(in, t, actor); err != nil {
+	if err := s.validate(in, t, actor, copied); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
 		return nil, err
 	}
-	it := &domain.Item{
-		TeamID: t.ID, BatchID: b.ID, RequesterID: actor.UserID, Status: domain.ItemPending,
-		SubgroupID: in.SubgroupID, Name: in.Name, VendorID: in.VendorID, VendorName: in.VendorName, SKU: in.SKU, Quantity: in.Quantity,
-		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose, Notes: in.Notes, ProductURL: in.ProductURL,
-		RelatedItemID: in.RelatedItemID,
-	}
+	it := newItem(b, actor, in)
 	if len(in.AutoFilledFields) > 0 {
 		it.Lookup = &domain.LookupInfo{Provider: in.LookupProvider, FetchedAt: s.batches.now(), AutoFilledFields: in.AutoFilledFields}
 	}
-	err = s.st.WithTx(ctx, func(ctx context.Context) error {
-		counts, err := s.st.ItemCounts(ctx, b.ID) // non-withdrawn items
+	if err := s.insert(ctx, actor, b, t, []*domain.Item{it}); err != nil {
+		return nil, err
+	}
+	return it, nil
+}
+
+// addable loads a batch the actor may add items to now.
+func (s *Items) addable(ctx context.Context, actor authz.Actor, batchID bson.ObjectID) (*domain.Batch, *domain.Team, error) {
+	b, t, err := s.batches.load(ctx, actor, batchID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if b.Status != domain.BatchReviewing && !actor.IsMember(t.ID) {
+		return nil, nil, ErrForbidden
+	}
+	if t.Archived {
+		return nil, nil, Rule("team_archived", "Archived teams are read-only.")
+	}
+	switch b.Status {
+	case domain.BatchProposalDraft, domain.BatchProposed:
+		if b.CreatedBy != actor.UserID {
+			return nil, nil, ErrForbidden
+		}
+	case domain.BatchCollecting:
+	case domain.BatchReviewing:
+		if actor.CanAdminTeam(t.ID) {
+			break
+		}
+		if !actor.IsMember(t.ID) {
+			return nil, nil, ErrForbidden
+		}
+		existing, err := s.st.ListItems(ctx, b.ID)
 		if err != nil {
+			return nil, nil, err
+		}
+		if !slices.ContainsFunc(existing, func(it domain.Item) bool {
+			return it.RequesterID == actor.UserID && it.Status == domain.ItemReturned
+		}) {
+			return nil, nil, ErrForbidden
+		}
+	default:
+		return nil, nil, Rule("batch_not_collecting", "Batch is not accepting items.")
+	}
+	return b, t, nil
+}
+
+// defaultSubgroup is the subgroup of a new item without one: the actor's own.
+func (s *Items) defaultSubgroup(ctx context.Context, actor authz.Actor, t *domain.Team) string {
+	m, err := s.st.GetMembership(ctx, t.ID, actor.UserID)
+	if err != nil {
+		return ""
+	}
+	return domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
+}
+
+func newItem(b *domain.Batch, actor authz.Actor, in ItemInput) *domain.Item {
+	return &domain.Item{
+		TeamID: b.TeamID, BatchID: b.ID, RequesterID: actor.UserID, Status: domain.ItemPending,
+		SubgroupID: in.SubgroupID, Name: in.Name, VendorID: in.VendorID, VendorName: in.VendorName, SKU: in.SKU, Quantity: in.Quantity,
+		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose, Notes: in.Notes, ProductURL: in.ProductURL, NeededBy: in.NeededBy,
+		RelatedItemID: in.RelatedItemID,
+	}
+}
+
+// checkItemLimit refuses n more items when the batch cannot hold them.
+func (s *Items) checkItemLimit(ctx context.Context, batchID bson.ObjectID, n int) error {
+	counts, err := s.st.ItemCounts(ctx, batchID) // non-withdrawn items
+	if err != nil {
+		return err
+	}
+	for _, c := range counts {
+		n += c
+	}
+	if n > MaxItemsPerBatch {
+		return Rule("batch_item_limit", "A batch holds at most %d items.", MaxItemsPerBatch)
+	}
+	return nil
+}
+
+// insert stores new items of a batch checked by addable, in one transaction.
+func (s *Items) insert(ctx context.Context, actor authz.Actor, b *domain.Batch, t *domain.Team, items []*domain.Item) error {
+	duringReview := b.Status == domain.BatchReviewing
+	return s.st.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.checkItemLimit(ctx, b.ID, len(items)); err != nil {
 			return err
 		}
-		total := 0
-		for _, n := range counts {
-			total += n
-		}
-		if total >= MaxItemsPerBatch {
-			return Rule("batch_item_limit", "A batch holds at most %d items.", MaxItemsPerBatch)
-		}
-		seq, err := s.st.NextItemSeq(ctx, b.ID)
+		last, err := s.st.NextItemSeqs(ctx, b.ID, len(items))
 		if err != nil {
 			return mapStore(err)
 		}
-		it.SeqNo = seq
-		if err := s.st.InsertItem(ctx, it); err != nil {
-			return err
-		}
-		if b.Status == domain.BatchProposalDraft {
-			// Excludes a concurrent delete or submit of the draft.
-			if err := s.st.BumpBatch(ctx, b.ID); err != nil {
-				return mapStore(err)
+		evs := make([]domain.AuditEvent, 0, len(items))
+		for i, it := range items {
+			it.SeqNo = last - len(items) + 1 + i
+			if err := s.st.InsertItem(ctx, it); err != nil {
+				return err
 			}
+			if duringReview {
+				if err := s.notifyAddedDuringReview(ctx, actor, b, t, it); err != nil {
+					return err
+				}
+			}
+			evs = append(evs, s.event(actor.UserID.Hex(), b, it, "item.created", "",
+				domain.AuditChange{Field: "status", From: "", To: string(it.Status)}))
 		}
 		if duringReview {
 			if err := s.requireReviewing(ctx, b.ID); err != nil {
 				return err
 			}
-			if err := s.notifyAddedDuringReview(ctx, actor, b, t, it); err != nil {
-				return err
-			}
+		}
+		if duringReview || b.Status == domain.BatchProposalDraft {
+			// For a draft: excludes a concurrent delete or submit.
 			if err := s.st.BumpBatch(ctx, b.ID); err != nil {
-				return err
+				return mapStore(err)
 			}
 		}
-		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, it, "item.created", "",
-			domain.AuditChange{Field: "status", From: "", To: string(it.Status)}))
+		return s.audit.Record(ctx, evs...)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return it, nil
 }
 
 // notifyAddedDuringReview emits item.added_during_review to the batch's
@@ -398,7 +475,7 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		return nil, ErrForbidden
 	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
-	if err := s.validate(in, t, actor); err != nil {
+	if err := s.validate(in, t, actor, it); err != nil {
 		return nil, err
 	}
 	// An unchanged typed name is not matched again: a vendor or alias added later must not move the item
@@ -412,7 +489,7 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		{Key: "subgroupId", Value: in.SubgroupID}, {Key: "name", Value: in.Name}, {Key: "vendorId", Value: in.VendorID}, {Key: "vendorName", Value: in.VendorName},
 		{Key: "sku", Value: in.SKU}, {Key: "quantity", Value: in.Quantity},
 		{Key: "estimatedUnitPrice", Value: in.EstimatedUnitPrice}, {Key: "priority", Value: in.Priority},
-		{Key: "purpose", Value: in.Purpose}, {Key: "notes", Value: in.Notes}, {Key: "productUrl", Value: in.ProductURL},
+		{Key: "purpose", Value: in.Purpose}, {Key: "notes", Value: in.Notes}, {Key: "productUrl", Value: in.ProductURL}, {Key: "neededBy", Value: in.NeededBy},
 	}
 	changes := diffItem(it, in)
 	if len(changes) == 0 {
@@ -466,6 +543,9 @@ func diffItem(it *domain.Item, in ItemInput) []domain.AuditChange {
 	}
 	if it.ProductURL != in.ProductURL {
 		add("productUrl", it.ProductURL, in.ProductURL)
+	}
+	if dateText(it.NeededBy) != dateText(in.NeededBy) {
+		add("neededBy", dateText(it.NeededBy), dateText(in.NeededBy))
 	}
 	return ch
 }
@@ -841,10 +921,60 @@ func (s *Items) Copy(ctx context.Context, actor authz.Actor, id bson.ObjectID, v
 	if it.Version != version {
 		return nil, ErrVersionConflict
 	}
-	return s.Add(ctx, actor, it.BatchID, ItemInput{
+	return s.add(ctx, actor, it.BatchID, ItemInput{
 		SubgroupID: it.SubgroupID, Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
-		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, Notes: it.Notes, ProductURL: it.ProductURL,
+		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, Notes: it.Notes, ProductURL: it.ProductURL, NeededBy: it.NeededBy,
+	}, it)
+}
+
+// SetNeededBy changes the needed-by date of an approved item that is still being purchased, without a new
+// review: team admins and system admins.
+func (s *Items) SetNeededBy(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, date *string) (*domain.Item, error) {
+	it, b, t, err := s.loadItem(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if !actor.CanAdminTeam(t.ID) {
+		return nil, ErrForbidden
+	}
+	if t.Archived {
+		return nil, Rule("team_archived", "Archived teams are read-only.")
+	}
+	if date != nil {
+		if err := validDate("neededBy", *date); err != nil {
+			return nil, err
+		}
+	}
+	if it.Version != version {
+		return nil, ErrVersionConflict
+	}
+	if it.Status != domain.ItemApproved || b.ReviewConfirmation == nil || b.ReviewConfirmation.PurchaseOutside ||
+		(it.Fulfillment != nil && it.Fulfillment.Finished()) {
+		return nil, Rule("invalid_transition", "Only approved items that are still being purchased can get another needed-by date.")
+	}
+	if dateText(it.NeededBy) == dateText(date) {
+		return it, nil
+	}
+	var out *domain.Item
+	err = s.st.WithTx(ctx, func(ctx context.Context) error {
+		// Checked again here: the batch may have left purchasing since it was loaded.
+		cur, err := s.st.GetBatch(ctx, b.ID)
+		if err != nil {
+			return mapStore(err)
+		}
+		if cur.ReviewConfirmation == nil {
+			return Rule("invalid_transition", "The review of this batch is no longer confirmed.")
+		}
+		if out, err = s.st.UpdateItem(ctx, it.ID, version, bson.D{{Key: "neededBy", Value: date}}); err != nil {
+			return mapStore(err)
+		}
+		if err := s.st.BumpBatch(ctx, b.ID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, out, "item.needed_by_changed", "",
+			domain.AuditChange{Field: "neededBy", From: dateText(it.NeededBy), To: dateText(date)}))
 	})
+	return out, err
 }
 
 // purchasingGate loads an item for a purchaser action: the item must be

@@ -184,8 +184,8 @@ func serve() error {
 		}
 		return services.Orders.RecomputeCurrency(ctx, cur)
 	})
-	runner.Register(service.JobVendorsSyncPartbook, func(ctx context.Context, _ *store.Job) error {
-		return services.Vendors.RunSyncJob(ctx, cfg.PartbookSyncInterval)
+	runner.Register(service.JobVendorsSyncPartbook, func(ctx context.Context, j *store.Job) error {
+		return services.Vendors.RunSyncJob(ctx, j, cfg.PartbookSyncInterval)
 	})
 	if services.Partbook != nil {
 		if err := services.Vendors.EnsureSyncJob(ctx); err != nil {

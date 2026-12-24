@@ -110,3 +110,12 @@ func DeriveBatchStatus(approved []Fulfillment) BatchStatus {
 	}
 	return BatchReceiving
 }
+
+// Finished reports that nothing more is bought or received for the item.
+func (f Fulfillment) Finished() bool {
+	switch f {
+	case FulfillReceived, FulfillClosed, FulfillUnpurchasable, FulfillExternal:
+		return true
+	}
+	return false
+}

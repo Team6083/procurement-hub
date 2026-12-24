@@ -139,6 +139,8 @@ type TeamPatch struct {
 	Visibility     *domain.Visibility
 	Locale         *domain.Locale
 	PriorityLabels *map[string]string
+	// EnabledPriorities replaces the offered priorities; items keep one that is no longer offered.
+	EnabledPriorities *[]int
 }
 
 func (s *Teams) Update(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, version int64, p TeamPatch) (*domain.Team, error) {
@@ -189,6 +191,23 @@ func (s *Teams) Update(ctx context.Context, actor authz.Actor, teamID bson.Objec
 			}
 		}
 		chg("priorityLabels", t.PriorityLabels, *p.PriorityLabels)
+	}
+	if p.EnabledPriorities != nil {
+		next := slices.Sorted(slices.Values(*p.EnabledPriorities))
+		if len(next) == 0 {
+			return nil, InvalidCode("enabledPriorities", CodeRequired, "at least one priority is required")
+		}
+		for i, v := range next {
+			if !slices.Contains(domain.AllPriorities(), v) {
+				return nil, Invalid("enabledPriorities", "must be between 1 and 5")
+			}
+			if i > 0 && next[i-1] == v {
+				return nil, Invalid("enabledPriorities", "each priority may appear once")
+			}
+		}
+		if !slices.Equal(next, t.EnabledPriorities) {
+			chg("enabledPriorities", t.EnabledPriorities, next)
+		}
 	}
 	return s.applyTeamChange(ctx, actor, t, version, set, changes, "team.updated")
 }

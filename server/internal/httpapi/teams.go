@@ -112,12 +112,13 @@ func (a *TeamsAPI) get(w http.ResponseWriter, r *http.Request) {
 }
 
 type patchTeamReq struct {
-	Name           *string            `json:"name"`
-	Description    *string            `json:"description"`
-	Visibility     *domain.Visibility `json:"visibility"`
-	Locale         *domain.Locale     `json:"locale"`
-	PriorityLabels *map[string]string `json:"priorityLabels"`
-	Archived       *bool              `json:"archived"`
+	Name              *string            `json:"name"`
+	Description       *string            `json:"description"`
+	Visibility        *domain.Visibility `json:"visibility"`
+	Locale            *domain.Locale     `json:"locale"`
+	PriorityLabels    *map[string]string `json:"priorityLabels"`
+	EnabledPriorities *[]int             `json:"enabledPriorities"`
+	Archived          *bool              `json:"archived"`
 }
 
 func (a *TeamsAPI) patch(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +141,7 @@ func (a *TeamsAPI) patch(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if req.Archived != nil {
 		// Archive state is a system-admin action and cannot be mixed with other edits.
-		if req.Name != nil || req.Description != nil || req.Visibility != nil || req.Locale != nil || req.PriorityLabels != nil {
+		if req.Name != nil || req.Description != nil || req.Visibility != nil || req.Locale != nil || req.PriorityLabels != nil || req.EnabledPriorities != nil {
 			fail(w, r, service.Invalid("archived", "cannot be combined with other fields"))
 			return
 		}
@@ -148,7 +149,7 @@ func (a *TeamsAPI) patch(w http.ResponseWriter, r *http.Request) {
 	} else {
 		t, err = a.Teams.Update(r.Context(), actor, id, ver, service.TeamPatch{
 			Name: req.Name, Description: req.Description, Visibility: req.Visibility,
-			Locale: req.Locale, PriorityLabels: req.PriorityLabels,
+			Locale: req.Locale, PriorityLabels: req.PriorityLabels, EnabledPriorities: req.EnabledPriorities,
 		})
 	}
 	a.respondTeam(w, r, t, err)

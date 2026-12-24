@@ -213,6 +213,9 @@ func (s *Store) GetTeam(ctx context.Context, id bson.ObjectID) (*domain.Team, er
 // NormalizeTeam gives subgroups of documents written before aliases existed an empty list, so
 // the API never returns null.
 func NormalizeTeam(t *domain.Team) {
+	if len(t.EnabledPriorities) == 0 {
+		t.EnabledPriorities = domain.AllPriorities()
+	}
 	if t.Subgroups == nil {
 		t.Subgroups = []domain.Subgroup{}
 	}

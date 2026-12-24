@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -51,7 +52,7 @@ func CORS(origins []string) func(http.Handler) http.Handler {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", o)
 				h.Add("Vary", "Origin")
-				h.Set("Access-Control-Expose-Headers", "X-App-Version, X-App-Commit, X-Request-ID, ETag")
+				h.Set("Access-Control-Expose-Headers", "X-App-Version, X-App-Commit, X-Request-ID, ETag, Content-Disposition")
 				if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 					h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 					h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match, If-None-Match, X-Request-ID")
@@ -65,11 +66,24 @@ func CORS(origins []string) func(http.Handler) http.Handler {
 	}
 }
 
-// MaxBody limits JSON request bodies. CSV import routes override.
+// limitedBody keeps the unlimited body so that a handler can raise the limit (see raiseBodyLimit).
+type limitedBody struct {
+	io.ReadCloser
+	raw io.ReadCloser
+}
+
+// raiseBodyLimit gives an upload route a higher limit than MaxBody set.
+func raiseBodyLimit(w http.ResponseWriter, r *http.Request, n int64) {
+	if b, ok := r.Body.(*limitedBody); ok {
+		r.Body = http.MaxBytesReader(w, b.raw, n)
+	}
+}
+
+// MaxBody limits request bodies. The CSV import raises the limit for itself.
 func MaxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, n)
+			r.Body = &limitedBody{ReadCloser: http.MaxBytesReader(w, r.Body, n), raw: r.Body}
 			next.ServeHTTP(w, r)
 		})
 	}

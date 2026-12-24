@@ -25,11 +25,13 @@ type Delivery struct {
 	ReceivedAt string        `bson:"receivedAt" json:"receivedAt"` // YYYY-MM-DD
 	Source     string        `bson:"source" json:"source"`
 	Note       string        `bson:"note" json:"note"`
-	Voided     *Void         `bson:"voided" json:"voided"`
-	CreatedBy  bson.ObjectID `bson:"createdBy" json:"createdBy"`
-	CreatedAt  time.Time     `bson:"createdAt" json:"createdAt"`
-	UpdatedAt  time.Time     `bson:"updatedAt" json:"updatedAt"`
-	Version    int64         `bson:"version" json:"version"`
+	// VendorOrderIDs are the orders chosen for this box; they rank suggestions and do not limit matches.
+	VendorOrderIDs []bson.ObjectID `bson:"vendorOrderIds,omitempty" json:"-"`
+	Voided         *Void           `bson:"voided" json:"voided"`
+	CreatedBy      bson.ObjectID   `bson:"createdBy" json:"createdBy"`
+	CreatedAt      time.Time       `bson:"createdAt" json:"createdAt"`
+	UpdatedAt      time.Time       `bson:"updatedAt" json:"updatedAt"`
+	Version        int64           `bson:"version" json:"version"`
 }
 
 // NoMatch records that a delivery line needs no matching.

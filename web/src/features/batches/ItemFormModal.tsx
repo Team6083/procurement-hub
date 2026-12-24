@@ -15,7 +15,7 @@ import { AppDialog, DialogFooter } from '../../components/ui/dialog';
 import { FormField } from '../../components/ui/field';
 import { useFieldError } from '../../components/ui/form';
 import { SelectField } from '../../components/ui/select';
-import { PRIORITIES, priorityLabel } from '../teams/priority';
+import { closestPriority, offeredPriorities, priorityLabel } from '../teams/priority';
 import { isEditedSinceReturn } from './rules';
 import { emptyItemForm, makeItemFormSchema, itemToForm, safeHttpUrl, toItemRequest, type ItemForm } from './itemForm';
 import { FORM_TO_LOOKUP_FIELD, LOOKUP_PROVIDER, planLookupFill, type LookupField, type LookupPatch, type LookupResult } from './productLookup';
@@ -34,13 +34,14 @@ interface Props {
   relatedTo?: Item;
   /** The edited item is returned to its requester in a batch under review: offer "save and resubmit". */
   resubmittable?: boolean;
-  /** Team admins may leave the purpose empty; for other members it is required. */
+  /** Team admins may leave the purpose empty; for other members it is required, unless the edited item has none. */
   purposeOptional?: boolean;
   /** Called after an existing item was saved. */
   onSaved?: (saved: Item) => void;
 }
 
-function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, relatedTo, resubmittable, purposeOptional = false, onSaved }: Omit<Props, 'open'>) {
+function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, relatedTo, resubmittable, purposeOptional: mayOmitPurpose = false, onSaved }: Omit<Props, 'open'>) {
+  const purposeOptional = mayOmitPurpose || item?.purpose === '';
   const { t } = useTranslation('batches');
   const meta = useMeta();
   const vendors = useVendors();
@@ -50,9 +51,10 @@ function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, related
   const currencies = meta.data?.supportedCurrencies ?? [];
   const base = meta.data?.baseCurrency ?? currencies[0] ?? '';
   const activeDefault = team?.subgroups.some((g) => g.id === defaultSubgroupId && g.active) ? defaultSubgroupId : '';
+  const fresh = prefill ? itemToForm(prefill) : emptyItemForm(base, activeDefault);
   const form = useForm<ItemForm>({
     resolver: zodResolver(makeItemFormSchema(purposeOptional)),
-    defaultValues: item ? itemToForm(item) : prefill ? itemToForm(prefill) : emptyItemForm(base, activeDefault),
+    defaultValues: item ? itemToForm(item) : { ...fresh, priority: closestPriority(team?.enabledPriorities, fresh.priority) },
   });
   const vendorChoice = useWatch({ control: form.control, name: 'vendorId' });
   const err = form.formState.errors;
@@ -261,7 +263,7 @@ function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, related
                 <Input inputMode="numeric" {...form.register('quantity')} />
               </FormField>
               <Controller control={form.control} name="priority" render={({ field }) => (
-                <SelectField label={t('item.priority')} name={field.name} value={field.value} onChange={field.onChange} onBlur={field.onBlur} options={PRIORITIES.map((k) => ({ value: k, label: `${k} - ${label(k)}` }))} />
+                <SelectField label={t('item.priority')} name={field.name} value={field.value} onChange={field.onChange} onBlur={field.onBlur} options={offeredPriorities(team?.enabledPriorities, item && String(item.priority)).map((k) => ({ value: k, label: `${k} - ${label(k)}` }))} />
               )} />
               <Controller control={form.control} name="subgroupId" render={({ field }) => (
                 <SelectField label={t('item.subgroup')} placeholder={t('item.noSubgroup')} name={field.name} value={field.value} onChange={field.onChange} onBlur={field.onBlur} options={subgroups.map((g) => ({ value: g.id, label: g.name }))} />

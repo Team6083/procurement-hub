@@ -27,6 +27,8 @@
     "item_not_editable": "This item can no longer be edited or withdrawn.",
     "item_not_edited": "Edit the item or add a reply before resubmitting it.",
     "item_not_reviewable": "One of the items can no longer be reviewed (it may have been decided already).",
+    "item_not_movable": "This item can no longer be moved.",
+    "import_invalid": "The file has errors; nothing was imported.",
     "batch_item_limit": "This batch has reached the maximum number of items (5000).",
     "blocked_by_dependency": "Other records depend on this. Undo them first.",
     "items_undecided": "Every item must be approved or rejected before the review can be confirmed.",

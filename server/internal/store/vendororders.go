@@ -234,7 +234,31 @@ func (s *Store) LinesByOrders(ctx context.Context, orderIDs []bson.ObjectID) ([]
 	if len(orderIDs) == 0 {
 		return nil, nil
 	}
-	return s.findLines(ctx, bson.D{{Key: "vendorOrderId", Value: bson.D{{Key: "$in", Value: orderIDs}}}})
+	return s.findLines(ctx, bson.D{{Key: "vendorOrderId", Value: bson.D{{Key: "$in", Value: orderIDs}}}}, options.Find().SetSort(bson.D{{Key: "lineNo", Value: 1}}))
+}
+
+// PlacedOrders lists placed orders by placing time, oldest first. Zero values mean no filter; before is exclusive.
+func (s *Store) PlacedOrders(ctx context.Context, teamID bson.ObjectID, from, before time.Time) ([]domain.VendorOrder, error) {
+	q := bson.D{{Key: "status", Value: domain.OrderPlaced}}
+	if !teamID.IsZero() {
+		q = append(q, bson.E{Key: "teamIds", Value: teamID})
+	}
+	at := bson.D{}
+	if !from.IsZero() {
+		at = append(at, bson.E{Key: "$gte", Value: from})
+	}
+	if !before.IsZero() {
+		at = append(at, bson.E{Key: "$lt", Value: before})
+	}
+	if len(at) > 0 {
+		q = append(q, bson.E{Key: "placedAt", Value: at})
+	}
+	cur, err := s.c("vendorOrders").Find(ctx, q, options.Find().SetSort(bson.D{{Key: "placedAt", Value: 1}, {Key: "number", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.VendorOrder
+	return out, cur.All(ctx, &out)
 }
 
 func (s *Store) LinesByItem(ctx context.Context, itemID bson.ObjectID) ([]domain.VendorOrderLine, error) {

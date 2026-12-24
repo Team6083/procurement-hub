@@ -9,7 +9,7 @@ const actionIcons: Record<string, ReactNode> = {
   'batch.created': <LuFilePlus />, 'batch.proposed': <LuSend />, 'batch.submit_proposal': <LuSend />, 'batch.updated': <LuPencil />, 'batch.assignments_changed': <LuUsers />,
   'batch.open': <LuPlay />, 'batch.start_review': <LuEye />, 'batch.close': <LuCircleCheck />, 'batch.reopen': <LuRotateCcw />,
   'batch.cancel': <LuBan />, 'batch.reject_proposal': <LuX />, 'batch.withdraw_proposal': <LuUndo2 />, 'batch.auto_transition': <LuPlay />,
-  'item.created': <LuFilePlus />, 'item.updated': <LuPencil />, 'item.withdrawn': <LuUndo2 />, 'item.deleted': <LuTrash2 />, 'item.resubmitted': <LuSend />,
+  'item.created': <LuFilePlus />, 'item.updated': <LuPencil />, 'item.needed_by_changed': <LuPencil />, 'item.withdrawn': <LuUndo2 />, 'item.deleted': <LuTrash2 />, 'item.resubmitted': <LuSend />,
   'item.approved': <LuCheck />, 'item.returned': <LuRotateCcw />, 'item.rejected': <LuX />, 'item.force_rejected': <LuBan />,
   'item.unpurchasable': <LuShoppingCart />, 'item.external': <LuShoppingCart />, 'item.external_undone': <LuUndo2 />, 'item.vendor_matched': <LuLink />,
 };

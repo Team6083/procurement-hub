@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,7 +74,15 @@ type DeliveryLineView struct {
 // DeliveryDetail is a delivery with its lines.
 type DeliveryDetail struct {
 	domain.Delivery
-	Lines []DeliveryLineView `json:"lines"`
+	VendorOrders []DeliveryOrderRef `json:"vendorOrders"`
+	Lines        []DeliveryLineView `json:"lines"`
+}
+
+// DeliveryOrderRef names a vendor order chosen for a delivery.
+type DeliveryOrderRef struct {
+	ID         bson.ObjectID `json:"id"`
+	Number     int           `json:"number"`
+	VendorName string        `json:"vendorName"`
 }
 
 // DeliverySummary is one row of the delivery list.
@@ -161,11 +170,19 @@ func (s *Deliveries) detail(ctx context.Context, d *domain.Delivery) (*DeliveryD
 	if err != nil {
 		return nil, err
 	}
-	views, err := s.lineViews(ctx, d, lines, s.cache(ctx))
+	c := s.cache(ctx)
+	views, err := s.lineViews(ctx, d, lines, c)
 	if err != nil {
 		return nil, err
 	}
-	return &DeliveryDetail{Delivery: *d, Lines: views}, nil
+	refs := make([]DeliveryOrderRef, 0, len(d.VendorOrderIDs))
+	for _, id := range d.VendorOrderIDs {
+		if o := c.order(id); o != nil {
+			refs = append(refs, DeliveryOrderRef{ID: id, Number: o.Number, VendorName: s.orders.vendorName(ctx, o.VendorID)})
+		}
+	}
+	sort.Slice(refs, func(i, j int) bool { return refs[i].Number < refs[j].Number })
+	return &DeliveryDetail{Delivery: *d, VendorOrders: refs, Lines: views}, nil
 }
 
 func (s *Deliveries) loadDelivery(ctx context.Context, id bson.ObjectID) (*domain.Delivery, error) {
@@ -191,6 +208,7 @@ func (s *Deliveries) Get(ctx context.Context, actor authz.Actor, id bson.ObjectI
 type ListDeliveriesInput struct {
 	Voided   *bool
 	From, To string
+	OrderID  bson.ObjectID // only deliveries this vendor order was chosen for
 	Query    string
 	Cursor   bson.ObjectID
 	Limit    int
@@ -220,7 +238,7 @@ func (s *Deliveries) List(ctx context.Context, actor authz.Actor, in ListDeliver
 	if limit > 100 {
 		limit = 100
 	}
-	f := store.DeliveryFilter{Voided: in.Voided, From: in.From, To: in.To, After: in.Cursor}
+	f := store.DeliveryFilter{Voided: in.Voided, From: in.From, To: in.To, Order: in.OrderID, After: in.Cursor}
 	for field, v := range map[string]string{"from": in.From, "to": in.To} {
 		if v != "" {
 			if err := validDate(field, v); err != nil {
@@ -309,7 +327,7 @@ type Candidate struct {
 	ReceivedQuantity  int           `json:"receivedQuantity"`
 	// Capacity is how many more units the line can take (received + open problems + returned ≤ quantity).
 	Capacity         int     `json:"capacity"`
-	MatchedBy        string  `json:"matchedBy"` // sku | name
+	MatchedBy        string  `json:"matchedBy"` // sku | name | order
 	Score            float64 `json:"score"`
 	SuggestedGood    int     `json:"suggestedGoodQuantity"`
 	SuggestedProblem int     `json:"suggestedProblemQuantity"`
@@ -318,13 +336,14 @@ type Candidate struct {
 const nameThreshold = 0.4
 
 // candidates ranks open lines for a SKU and name: exact SKU first, then name
-// similarity; older orders first within a tier.
-func (s *Deliveries) candidates(ctx context.Context, sku, name string) ([]Candidate, error) {
+// similarity; within a tier the chosen orders first, then older orders. Without
+// a SKU and name it lists every open line of the chosen orders.
+func (s *Deliveries) candidates(ctx context.Context, sku, name string, chosen map[bson.ObjectID]bool) ([]Candidate, error) {
 	lines, err := s.st.OpenLines(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sku = strings.TrimSpace(sku)
+	sku, name = strings.TrimSpace(sku), strings.TrimSpace(name)
 	c := s.cache(ctx)
 	vendors := map[bson.ObjectID]string{}
 	var out []Candidate
@@ -340,6 +359,8 @@ func (s *Deliveries) candidates(ctx context.Context, sku, name string) ([]Candid
 			cand.MatchedBy, cand.Score = "sku", 1
 		case name != "" && domain.NameSimilarity(name, l.Name) >= nameThreshold:
 			cand.MatchedBy, cand.Score = "name", domain.NameSimilarity(name, l.Name)
+		case sku == "" && name == "" && chosen[l.VendorOrderID]:
+			cand.MatchedBy = "order"
 		default:
 			continue
 		}
@@ -361,6 +382,9 @@ func (s *Deliveries) candidates(ctx context.Context, sku, name string) ([]Candid
 		if a.MatchedBy != b.MatchedBy {
 			return a.MatchedBy == "sku"
 		}
+		if ca, cb := chosen[a.VendorOrderID], chosen[b.VendorOrderID]; ca != cb {
+			return ca
+		}
 		if (a.PlacedAt == nil) != (b.PlacedAt == nil) {
 			return a.PlacedAt != nil
 		}
@@ -376,7 +400,7 @@ func (s *Deliveries) candidates(ctx context.Context, sku, name string) ([]Candid
 }
 
 // allocate suggests how to spread good then problem units over the top tier
-// of candidates, oldest order first.
+// of candidates, in their order.
 func allocate(cands []Candidate, good, problem int) {
 	if len(cands) == 0 {
 		return
@@ -397,17 +421,20 @@ func allocate(cands []Candidate, good, problem int) {
 
 // MatchCandidates serves GET /purchasing/match-candidates for a box that is
 // not saved yet.
-func (s *Deliveries) MatchCandidates(ctx context.Context, actor authz.Actor, sku, name string) ([]Candidate, error) {
+func (s *Deliveries) MatchCandidates(ctx context.Context, actor authz.Actor, sku, name string, orderIDs []bson.ObjectID) ([]Candidate, error) {
 	if err := s.gate(actor, false); err != nil {
 		return nil, err
 	}
 	if !canWriteDeliveries(actor) {
 		return nil, ErrForbidden
 	}
-	if strings.TrimSpace(sku) == "" && strings.TrimSpace(name) == "" {
-		return nil, Invalid("sku", "sku or name is required")
+	if strings.TrimSpace(sku) == "" && strings.TrimSpace(name) == "" && len(orderIDs) == 0 {
+		return nil, Invalid("sku", "sku, name or vendorOrderIds is required")
 	}
-	c, err := s.candidates(ctx, sku, name)
+	if len(orderIDs) > maxDeliveryOrders {
+		return nil, Invalid("vendorOrderIds", "at most "+itoa(maxDeliveryOrders)+" orders")
+	}
+	c, err := s.candidates(ctx, sku, name, idSet(orderIDs))
 	if c == nil {
 		c = []Candidate{}
 	}
@@ -427,7 +454,11 @@ func (s *Deliveries) Suggestions(ctx context.Context, actor authz.Actor, lineID 
 	if err != nil {
 		return nil, mapStore(err)
 	}
-	cands, err := s.candidates(ctx, dl.SKU, dl.Name)
+	d, err := s.loadDelivery(ctx, dl.DeliveryID)
+	if err != nil {
+		return nil, err
+	}
+	cands, err := s.candidates(ctx, dl.SKU, dl.Name, idSet(d.VendorOrderIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -809,7 +840,97 @@ type CreateDeliveryInput struct {
 	ReceivedAt string // YYYY-MM-DD; empty: today
 	Source     string
 	Note       string
-	Lines      []DeliveryLineInput
+	// VendorOrderIDs are the placed orders the box belongs to; optional.
+	VendorOrderIDs []bson.ObjectID
+	Lines          []DeliveryLineInput
+}
+
+const maxDeliveryOrders = 50
+
+func idSet(ids []bson.ObjectID) map[bson.ObjectID]bool {
+	out := make(map[bson.ObjectID]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
+
+// chosenOrders checks the orders chosen for a delivery and returns them without
+// duplicates. Orders in before (already chosen) may have left `placed`. The
+// orders' versions are not bumped: a chosen order may be unplaced at any time,
+// so its status is no lasting precondition.
+func (s *Deliveries) chosenOrders(ctx context.Context, ids, before []bson.ObjectID) ([]bson.ObjectID, error) {
+	kept, set := idSet(before), idSet(ids)
+	if len(set) > maxDeliveryOrders {
+		return nil, Invalid("vendorOrderIds", "at most "+itoa(maxDeliveryOrders)+" orders")
+	}
+	out := sortedIDs(set)
+	for _, id := range out {
+		if kept[id] {
+			continue
+		}
+		o, err := s.st.GetVendorOrder(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, Invalid("vendorOrderIds", "unknown vendor order")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if o.Status != domain.OrderPlaced {
+			return nil, Rule("order_not_placed", "VO-%d is not placed.", o.Number)
+		}
+	}
+	return out, nil
+}
+
+// orderNumbers names orders in the audit log.
+func (s *Deliveries) orderNumbers(ctx context.Context, ids []bson.ObjectID) []string {
+	c := s.cache(ctx)
+	out := []string{}
+	for _, id := range ids {
+		if o := c.order(id); o != nil {
+			out = append(out, "VO-"+itoa(o.Number))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SetVendorOrders replaces the orders chosen for a live delivery.
+func (s *Deliveries) SetVendorOrders(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, ids []bson.ObjectID) (*DeliveryDetail, error) {
+	if err := s.gate(actor, true); err != nil {
+		return nil, err
+	}
+	var out *DeliveryDetail
+	err := s.tx(ctx, func(ctx context.Context) error {
+		d, err := s.loadDelivery(ctx, id)
+		if err != nil {
+			return err
+		}
+		if version != d.Version {
+			return ErrVersionConflict
+		}
+		if d.Voided != nil {
+			return Rule("invalid_transition", "The delivery is voided.")
+		}
+		before := d.VendorOrderIDs
+		after, err := s.chosenOrders(ctx, ids, before)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(before, after) {
+			if d, err = s.st.UpdateDelivery(ctx, d.ID, d.Version, bson.D{{Key: "vendorOrderIds", Value: after}}); err != nil {
+				return mapStore(err)
+			}
+			if err := s.audit.Record(ctx, domain.AuditEvent{Actor: actor.UserID.Hex(), ObjectType: "delivery", ObjectID: d.ID.Hex(),
+				Action: "delivery.vendor_orders_changed", Changes: []domain.AuditChange{ch("vendorOrders", s.orderNumbers(ctx, before), s.orderNumbers(ctx, after))}}); err != nil {
+				return err
+			}
+		}
+		out, err = s.detail(ctx, d)
+		return err
+	})
+	return out, err
 }
 
 // Create registers one box, optionally matching its lines right away.
@@ -833,11 +954,16 @@ func (s *Deliveries) Create(ctx context.Context, actor authz.Actor, in CreateDel
 	}
 	var out *DeliveryDetail
 	err := s.tx(ctx, func(ctx context.Context) error {
+		orders, err := s.chosenOrders(ctx, in.VendorOrderIDs, nil)
+		if err != nil {
+			return err
+		}
 		n, err := s.st.NextCounter(ctx, "delivery")
 		if err != nil {
 			return mapStore(err)
 		}
-		d := &domain.Delivery{Number: n, ReceivedAt: in.ReceivedAt, Source: strings.TrimSpace(in.Source), Note: strings.TrimSpace(in.Note), CreatedBy: actor.UserID}
+		d := &domain.Delivery{Number: n, ReceivedAt: in.ReceivedAt, Source: strings.TrimSpace(in.Source), Note: strings.TrimSpace(in.Note),
+			VendorOrderIDs: orders, CreatedBy: actor.UserID}
 		if err := s.st.InsertDelivery(ctx, d); err != nil {
 			return mapStore(err)
 		}
@@ -858,8 +984,12 @@ func (s *Deliveries) Create(ctx context.Context, actor authz.Actor, in CreateDel
 				pending = true
 			}
 		}
+		created := []domain.AuditChange{ch("lines", nil, len(in.Lines))}
+		if len(orders) > 0 {
+			created = append(created, ch("vendorOrders", nil, s.orderNumbers(ctx, orders)))
+		}
 		st.events = append([]domain.AuditEvent{{Actor: actor.UserID.Hex(), ObjectType: "delivery", ObjectID: d.ID.Hex(),
-			Action: "delivery.created", Changes: []domain.AuditChange{ch("lines", nil, len(in.Lines))}}}, st.events...)
+			Action: "delivery.created", Changes: created}}, st.events...)
 		if pending {
 			st.emits = append(st.emits, store.EventRecord{Type: "delivery.needs_matching", Actor: actor.UserID.Hex(), ObjectID: d.ID.Hex()})
 		}

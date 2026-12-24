@@ -69,7 +69,7 @@ const at = '2026-01-01T00:00:00Z';
 export function team(over: Partial<Team> = {}): Team {
   return {
     id: 't1', slug: 'robotics', name: 'Robotics', description: '', visibility: 'members', locale: 'en',
-    priorityLabels: null, subgroups: [{ id: 'g1', name: 'Mechanical', aliases: ['Mech'], active: true }, { id: 'g2', name: 'Electrical', aliases: [], active: true }],
+    priorityLabels: null, enabledPriorities: [1, 2, 3, 4, 5], subgroups: [{ id: 'g1', name: 'Mechanical', aliases: ['Mech'], active: true }, { id: 'g2', name: 'Electrical', aliases: [], active: true }],
     archived: false, createdAt: at, updatedAt: at, version: 3, ...over,
   };
 }
@@ -98,7 +98,7 @@ export function batch(over: Partial<Batch> = {}): Batch {
 export function item(seqNo: number, over: Partial<Item> = {}): Item {
   return {
     id: `i${seqNo}`, teamId: 't1', batchId: 'b1', seqNo, requesterId: 'u1', subgroupId: 'g1', name: `Item ${seqNo}`, vendorId: null, vendorName: 'Acme', sku: '',
-    quantity: 1, estimatedUnitPrice: { amount: '10', currency: 'USD' }, priority: 3, purpose: '', notes: '', productUrl: '',
+    quantity: 1, estimatedUnitPrice: { amount: '10', currency: 'USD' }, priority: 3, purpose: '', notes: '', productUrl: '', neededBy: null,
     status: 'pending', review: null, firstReviewedAt: null, relatedItemId: null, resubmitNote: '', lookup: null, unpurchasable: null, external: null, fulfillment: null, plannedQuantity: 0, toPurchaseQuantity: 0,
     orderedQuantity: 0, receivedQuantity: 0, costBase: null, customFields: null, createdAt: at, updatedAt: at, version: 1, ...over,
   };

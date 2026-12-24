@@ -67,6 +67,9 @@ const (
 	// IncompleteAllocation: an entry's allocation matches no line, or its
 	// manual amounts do not add up (EntryNo says which).
 	IncompleteAllocation = "allocation_invalid"
+	// IncompleteNotVisible stands in a restricted view for every reason about
+	// something the viewer cannot see (see RestrictIncomplete); it is never stored.
+	IncompleteNotVisible = "not_visible"
 )
 
 // Incomplete names one reason; LineNo is set for line_missing_price, EntryNo
@@ -76,6 +79,25 @@ type Incomplete struct {
 	LineNo   int    `bson:"lineNo" json:"lineNo,omitempty"`
 	EntryNo  int    `bson:"entryNo" json:"entryNo,omitempty"`
 	Currency string `bson:"currency" json:"currency,omitempty"`
+}
+
+// RestrictIncomplete reduces the reasons to what a viewer of only the given
+// lines may know: the missing prices of those lines and a missing conversion of
+// the order currency. All others together become one IncompleteNotVisible.
+func RestrictIncomplete(reasons []Incomplete, visibleLines map[int]bool) []Incomplete {
+	out := []Incomplete{}
+	hidden := false
+	for _, r := range reasons {
+		if r.Code == IncompleteNoConversion || (r.Code == IncompleteMissingPrice && visibleLines[r.LineNo]) {
+			out = append(out, r)
+		} else {
+			hidden = true
+		}
+	}
+	if hidden {
+		out = append(out, Incomplete{Code: IncompleteNotVisible})
+	}
+	return out
 }
 
 // LineCost is one line's computed amounts. Each value is nil when one of its
@@ -88,9 +110,9 @@ type LineCost struct {
 	SharedBase   *decimal.Decimal // with-checkout costs
 	SeparateBase *decimal.Decimal // separate payments and refunds
 	TotalBase    *decimal.Decimal
-	// CostProvisional: the conversion factor came from a reference rate.
+	// CostProvisional: CostBase and SharedBase use a conversion factor from a reference rate; false without them.
 	CostProvisional bool
-	// SeparateProvisional: a separate entry allocated to the line uses a reference rate.
+	// SeparateProvisional: SeparateBase contains an entry that uses a reference rate; false without it.
 	SeparateProvisional bool
 }
 
@@ -113,8 +135,8 @@ type OrderCost struct {
 	F         *decimal.Decimal
 	// FactorProvisional: F came from a reference rate.
 	FactorProvisional bool
-	// Provisional is true when a reference rate stands in for a real amount
-	// (the factor, or any separate entry's E).
+	// Provisional is true when TargetBase or NetBase uses a reference rate instead
+	// of a real amount (for the factor, or for a separate entry's E); false without them.
 	Provisional  bool
 	TargetBase   *decimal.Decimal
 	SeparateBase *decimal.Decimal // Σ E
@@ -324,9 +346,10 @@ func splitAmong(n int, idx []int, manual map[int]*big.Rat, entryAmount, total *b
 // CalcOrderCost computes the costs of one order (steps 1 to 9 below). Every value is
 // null on its own as soon as one of its inputs is missing: a line's lineC needs
 // only its unit price, the order-currency totals need every line priced, the
-// factor and the line costs/shares need the totals and a conversion, and the
-// separate amounts and netBase additionally need every separate entry's base
-// amount E. Incomplete lists every missing input.
+// factor and targetBase need the totals and a conversion, the line costs/shares
+// also need every with-checkout allocation to match, and the separate amounts
+// and netBase additionally need every separate entry's base amount E.
+// Incomplete lists every missing input.
 func CalcOrderCost(in OrderCostInput) OrderCost {
 	n := len(in.Lines)
 	res := OrderCost{Lines: make([]LineCost, n), Entries: make([]EntryCost, len(in.Entries))}
@@ -371,7 +394,10 @@ func CalcOrderCost(in OrderCostInput) OrderCost {
 		idx, manual, ok := scope(in, e)
 		rs[k] = resolved{idx: idx, manual: manual, ok: ok}
 		if !ok {
-			res.Incomplete = append(res.Incomplete, Incomplete{Code: IncompleteAllocation, EntryNo: k + 1})
+			// Without lines no allocation can match; IncompleteNoLines already says so.
+			if n > 0 {
+				res.Incomplete = append(res.Incomplete, Incomplete{Code: IncompleteAllocation, EntryNo: k + 1})
+			}
 			if e.Settlement == SettleWithCheckout {
 				checkoutScopesOK = false
 			} else {
@@ -395,12 +421,6 @@ func CalcOrderCost(in OrderCostInput) OrderCost {
 			}
 			rs[k].eMinor = roundHalfAwayRat(new(big.Rat).Mul(new(big.Rat).Mul(ratOf(e.Amount), ratOf(rate)), scale))
 			res.Entries[k].Provisional = true
-			res.Provisional = true
-			if ok {
-				for _, i := range idx {
-					res.Lines[i].SeparateProvisional = true
-				}
-			}
 		}
 		if rs[k].eMinor != nil {
 			d := minorDecimal(rs[k].eMinor, in.BaseDigits)
@@ -449,16 +469,13 @@ func CalcOrderCost(in OrderCostInput) OrderCost {
 			res.Incomplete = append(res.Incomplete, Incomplete{Code: IncompleteNoConversion})
 		}
 	}
-	if f == nil || !checkoutScopesOK {
+	if f == nil {
 		return res
 	}
 	fDec := ratToDecimal(f)
 	res.F = &fDec
 	res.FactorProvisional = factorProvisional
-	res.Provisional = res.Provisional || factorProvisional
-	for i := range res.Lines {
-		res.Lines[i].CostProvisional = factorProvisional
-	}
+	res.Provisional = factorProvisional
 
 	// Step 6: target total in minor units.
 	var targetMinor *big.Int
@@ -469,6 +486,9 @@ func CalcOrderCost(in OrderCostInput) OrderCost {
 	}
 	target := minorDecimal(targetMinor, in.BaseDigits)
 	res.TargetBase = &target
+	if !checkoutScopesOK {
+		return res // the lines' shares are unknown, the total is not
+	}
 
 	// Step 3: with-checkout costs per line (order currency, exact).
 	shared := make([]*big.Rat, n)
@@ -498,6 +518,7 @@ func CalcOrderCost(in OrderCostInput) OrderCost {
 		costMinor[i], sharedMinor[i] = rounded[2*i], rounded[2*i+1]
 		c, s := minorDecimal(costMinor[i], in.BaseDigits), minorDecimal(sharedMinor[i], in.BaseDigits)
 		res.Lines[i].CostBase, res.Lines[i].SharedBase = &c, &s
+		res.Lines[i].CostProvisional = factorProvisional
 	}
 	if !separateReady {
 		return res
@@ -519,6 +540,12 @@ func CalcOrderCost(in OrderCostInput) OrderCost {
 		parts := splitAmong(n, rs[k].idx, rs[k].manual, ratOf(e.Amount), new(big.Rat).SetInt(eMinor), weight)
 		for i, p := range largestRemainder(parts, eMinor) {
 			sepMinor[i].Add(sepMinor[i], p)
+		}
+		if res.Entries[k].Provisional {
+			res.Provisional = true
+			for _, i := range rs[k].idx {
+				res.Lines[i].SeparateProvisional = true
+			}
 		}
 	}
 

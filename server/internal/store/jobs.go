@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
@@ -22,6 +23,8 @@ type Job struct {
 	Attempts   int           `bson:"attempts"`
 	Payload    bson.M        `bson:"payload"`
 	Status     string        `bson:"status"` // pending | running | done
+	// Rerun is set by RequestJob while the job runs: it must run once more, right after this run.
+	Rerun bool `bson:"rerun,omitempty"`
 }
 
 const (
@@ -36,6 +39,26 @@ func (s *Store) UpsertJob(ctx context.Context, key, typ string, runAt time.Time,
 	_, err := s.c("jobs").ReplaceOne(ctx, bson.D{{Key: "key", Value: key}}, Job{
 		Type: typ, Key: key, RunAt: runAt.UTC(), Payload: payload, Status: JobPending,
 	}, options.Replace().SetUpsert(true))
+	return err
+}
+
+// RequestJob asks for one run of the job that starts from now on. A pending job is moved to now and a missing
+// one is created. A running job keeps its lease and runs once more when it ends, however often it is requested.
+func (s *Store) RequestJob(ctx context.Context, key, typ string) error {
+	running := bson.D{{Key: "$eq", Value: bson.A{"$status", JobRunning}}}
+	ifRunning := func(then, otherwise any) bson.D {
+		return bson.D{{Key: "$cond", Value: bson.A{running, then, otherwise}}}
+	}
+	_, err := s.c("jobs").UpdateOne(ctx, bson.D{{Key: "key", Value: key}},
+		mongo.Pipeline{{{Key: "$set", Value: bson.D{
+			{Key: "type", Value: typ},
+			{Key: "status", Value: ifRunning(JobRunning, JobPending)},
+			{Key: "runAt", Value: ifRunning("$runAt", time.Now().UTC())},
+			{Key: "attempts", Value: ifRunning("$attempts", 0)},
+			{Key: "payload", Value: bson.D{{Key: "$ifNull", Value: bson.A{"$payload", bson.D{{Key: "$literal", Value: bson.D{}}}}}}},
+			{Key: "rerun", Value: ifRunning(true, "$$REMOVE")},
+		}}}},
+		options.UpdateOne().SetUpsert(true))
 	return err
 }
 
@@ -65,6 +88,8 @@ func (s *Store) ClaimDueJob(ctx context.Context, owner string, now time.Time, le
 		bson.D{
 			{Key: "$set", Value: bson.D{{Key: "status", Value: JobRunning}, {Key: "leaseOwner", Value: owner}, {Key: "leaseUntil", Value: now.Add(lease)}}},
 			{Key: "$inc", Value: bson.D{{Key: "attempts", Value: 1}}},
+			// The run that starts now answers every request made before it.
+			{Key: "$unset", Value: bson.D{{Key: "rerun", Value: ""}}},
 		},
 		options.FindOneAndUpdate().SetSort(bson.D{{Key: "runAt", Value: 1}}).SetReturnDocument(options.After),
 	).Decode(&j)
@@ -82,19 +107,40 @@ func (s *Store) RenewLease(ctx context.Context, id bson.ObjectID, owner string, 
 	return err == nil && res.MatchedCount == 1, err
 }
 
-// CompleteJob removes a finished one-shot job, but only if still held by owner
+// CompleteJob removes a finished one-shot job, or makes it due again when it was
+// requested during the run (RequestJob), but only if still held by owner
 // (a rescheduled job with the same key was replaced and must not be deleted).
 func (s *Store) CompleteJob(ctx context.Context, id bson.ObjectID, owner string) error {
-	_, err := s.c("jobs").DeleteOne(ctx, bson.D{{Key: "_id", Value: id}, {Key: "leaseOwner", Value: owner}})
-	return err
+	res, err := s.c("jobs").DeleteOne(ctx, bson.D{{Key: "_id", Value: id}, {Key: "leaseOwner", Value: owner}, {Key: "rerun", Value: bson.D{{Key: "$ne", Value: true}}}})
+	if err != nil || res.DeletedCount == 1 {
+		return err
+	}
+	return s.RescheduleJob(ctx, id, owner, time.Now())
 }
 
-// ReleaseJob returns a failed job to pending to run again at retryAt.
+// RescheduleJob ends a successful run and schedules the next one at runAt, or
+// now when the job was requested during the run. It does nothing when owner no
+// longer holds the job.
+func (s *Store) RescheduleJob(ctx context.Context, id bson.ObjectID, owner string, runAt time.Time) error {
+	return s.releaseJob(ctx, id, owner, runAt, 0)
+}
+
+// ReleaseJob returns a failed job to pending to run again at retryAt, or now
+// when it was requested during the run.
 func (s *Store) ReleaseJob(ctx context.Context, id bson.ObjectID, owner string, retryAt time.Time) error {
+	return s.releaseJob(ctx, id, owner, retryAt, "$attempts")
+}
+
+// releaseJob decides between runAt and now in the write itself, so a request made at the same moment is not lost.
+func (s *Store) releaseJob(ctx context.Context, id bson.ObjectID, owner string, runAt time.Time, attempts any) error {
 	_, err := s.c("jobs").UpdateOne(ctx, bson.D{{Key: "_id", Value: id}, {Key: "leaseOwner", Value: owner}},
-		bson.D{
-			{Key: "$set", Value: bson.D{{Key: "status", Value: JobPending}, {Key: "runAt", Value: retryAt}}},
-			{Key: "$unset", Value: bson.D{{Key: "leaseOwner", Value: ""}, {Key: "leaseUntil", Value: ""}}},
+		mongo.Pipeline{
+			{{Key: "$set", Value: bson.D{
+				{Key: "status", Value: JobPending},
+				{Key: "runAt", Value: bson.D{{Key: "$cond", Value: bson.A{bson.D{{Key: "$eq", Value: bson.A{"$rerun", true}}}, time.Now().UTC(), runAt.UTC()}}}},
+				{Key: "attempts", Value: attempts},
+			}}},
+			{{Key: "$unset", Value: bson.A{"leaseOwner", "leaseUntil", "rerun"}}},
 		})
 	return err
 }

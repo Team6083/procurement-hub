@@ -10,7 +10,7 @@ interface Props {
   sku?: string;
   /** Units the line can still take; omitted for a line that only holds an existing match. */
   capacity?: number;
-  matchedBy?: 'sku' | 'name';
+  matchedBy?: 'sku' | 'name' | 'order';
 }
 
 /** A vendor order line offered for matching: its order, its name and how much it still lacks. */

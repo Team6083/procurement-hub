@@ -110,7 +110,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         {internal && (
           <FilterSelect label={t('item.requester')} value={others.requester} onChange={setOther('requester')} allLabel={t('filters.all')} options={withChosen(distinct(items.map((i) => i.requesterId)), others.requester).map((id) => ({ value: id, label: nameOf(id) }))} />
         )}
-        <FilterSelect label={t('item.priority')} value={others.priority} onChange={setOther('priority')} allLabel={t('filters.all')} options={PRIORITIES.map((p) => ({ value: p, label: `P${p} - ${priorityLabel(team?.priorityLabels, p, (k) => t(`teams:priority.default.${k}`))}` }))} />
+        <FilterSelect label={t('item.priority')} value={others.priority} onChange={setOther('priority')} allLabel={t('filters.all')} options={PRIORITIES.filter((p) => !team || team.enabledPriorities.includes(Number(p)) || p === others.priority || items.some((i) => String(i.priority) === p)).map((p) => ({ value: p, label: `P${p} - ${priorityLabel(team?.priorityLabels, p, (k) => t(`teams:priority.default.${k}`))}` }))} />
         <FilterSelect label={t('item.vendor')} value={others.vendor} onChange={setOther('vendor')} allLabel={t('filters.all')} options={withChosen(distinct(items.map((i) => i.vendorName)), others.vendor).map((o) => ({ value: o, label: o }))} />
       </FilterBar>
 

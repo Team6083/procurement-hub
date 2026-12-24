@@ -36,7 +36,8 @@ type DeliveryFilter struct {
 	Voided   *bool
 	From, To string // receivedAt bounds, YYYY-MM-DD
 	Number   int
-	Text     string // substring of source or note
+	Text     string        // substring of source or note
+	Order    bson.ObjectID // chosen for the delivery
 	After    bson.ObjectID
 }
 
@@ -48,6 +49,9 @@ func (s *Store) ListDeliveries(ctx context.Context, f DeliveryFilter, limit int6
 		} else {
 			q = append(q, bson.E{Key: "voided", Value: nil})
 		}
+	}
+	if !f.Order.IsZero() {
+		q = append(q, bson.E{Key: "vendorOrderIds", Value: f.Order})
 	}
 	rng := bson.D{}
 	if f.From != "" {
