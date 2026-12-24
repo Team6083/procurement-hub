@@ -91,9 +91,11 @@ func (s *Items) resolveVendor(ctx context.Context, in *ItemInput) error {
 	return nil
 }
 
-func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor) error {
+// validate checks an item's fields. blankPurposeOK allows an empty purpose for callers who are not team
+// admins: the stored purpose is already empty and stays as it is.
+func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor, blankPurposeOK bool) error {
 	errs := domain.ValidateItemFields(in.fields(), s.batches.supported, s.batches.cur)
-	if in.Purpose == "" && !actor.CanAdminTeam(t.ID) {
+	if in.Purpose == "" && !blankPurposeOK && !actor.CanAdminTeam(t.ID) {
 		errs["purpose"] = "required"
 	}
 	if len(errs) > 0 {
@@ -196,6 +198,11 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 // only) or `collecting`; while it is `reviewing`, requesters who currently have
 // a returned item in it and team admins.
 func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput) (*domain.Item, error) {
+	return s.add(ctx, actor, batchID, in, false)
+}
+
+// add is Add; blankPurposeOK is for copies, see validate.
+func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput, blankPurposeOK bool) (*domain.Item, error) {
 	b, t, err := s.batches.load(ctx, actor, batchID)
 	if err != nil {
 		return nil, err
@@ -248,7 +255,7 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 			in.SubgroupID = domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
 		}
 	}
-	if err := s.validate(in, t, actor); err != nil {
+	if err := s.validate(in, t, actor, blankPurposeOK); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
@@ -398,7 +405,7 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		return nil, ErrForbidden
 	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
-	if err := s.validate(in, t, actor); err != nil {
+	if err := s.validate(in, t, actor, it.Purpose == ""); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
@@ -837,10 +844,10 @@ func (s *Items) Copy(ctx context.Context, actor authz.Actor, id bson.ObjectID, v
 	if it.Version != version {
 		return nil, ErrVersionConflict
 	}
-	return s.Add(ctx, actor, it.BatchID, ItemInput{
+	return s.add(ctx, actor, it.BatchID, ItemInput{
 		SubgroupID: it.SubgroupID, Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
 		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, Notes: it.Notes, ProductURL: it.ProductURL,
-	})
+	}, it.Purpose == "")
 }
 
 // purchasingGate loads an item for a purchaser action: the item must be

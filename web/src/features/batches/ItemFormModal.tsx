@@ -34,13 +34,14 @@ interface Props {
   relatedTo?: Item;
   /** The edited item is returned to its requester in a batch under review: offer "save and resubmit". */
   resubmittable?: boolean;
-  /** Team admins may leave the purpose empty; for other members it is required. */
+  /** Team admins may leave the purpose empty; for other members it is required, unless the edited item has none. */
   purposeOptional?: boolean;
   /** Called after an existing item was saved. */
   onSaved?: (saved: Item) => void;
 }
 
-function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, relatedTo, resubmittable, purposeOptional = false, onSaved }: Omit<Props, 'open'>) {
+function Inner({ onClose, batch, team, defaultSubgroupId, item, prefill, relatedTo, resubmittable, purposeOptional: mayOmitPurpose = false, onSaved }: Omit<Props, 'open'>) {
+  const purposeOptional = mayOmitPurpose || item?.purpose === '';
   const { t } = useTranslation('batches');
   const meta = useMeta();
   const vendors = useVendors();
