@@ -34,6 +34,7 @@ func (a *BatchesAPI) Mount(r chi.Router) {
 	r.Post("/batches/{id}/transitions", a.transition)
 	r.Get("/batches/{id}/items", a.listItems)
 	r.Post("/batches/{id}/items", a.addItem)
+	r.Post("/batches/{id}/items/move", a.moveItems)
 	r.Post("/batches/{id}/items/import", a.importItems)
 	r.Get("/batches/{id}/items/import-template", a.importTemplate)
 	r.Get("/batches/{id}/items/export", a.exportItems)
@@ -546,6 +547,60 @@ func (a *BatchesAPI) copyItem(w http.ResponseWriter, r *http.Request) {
 	}
 	it, err := a.Items.Copy(r.Context(), a.actor(r).Actor, id, ver)
 	respondItem(w, r, http.StatusCreated, it, err)
+}
+
+func (a *BatchesAPI) moveItems(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var req struct {
+		Items []struct {
+			ItemID  string `json:"itemId"`
+			Version *int64 `json:"version"`
+		} `json:"items"`
+		TargetBatchID string `json:"targetBatchId"`
+		NewBatch      *struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			Propose     bool   `json:"propose"`
+		} `json:"newBatch"`
+	}
+	if e := decode(r, &req); e != nil {
+		WriteError(w, e)
+		return
+	}
+	var in service.MoveInput
+	for _, m := range req.Items {
+		if m.Version == nil {
+			WriteError(w, NewError(http.StatusPreconditionRequired, "if_match_required", "Every item needs its version."))
+			return
+		}
+		oid, err := bson.ObjectIDFromHex(m.ItemID)
+		if err != nil {
+			fail(w, r, service.Invalid("items", "invalid item id"))
+			return
+		}
+		in.Items = append(in.Items, service.MoveItem{ItemID: oid, Version: *m.Version})
+	}
+	if req.TargetBatchID != "" {
+		oid, err := bson.ObjectIDFromHex(req.TargetBatchID)
+		if err != nil {
+			fail(w, r, service.Invalid("targetBatchId", "must be an id"))
+			return
+		}
+		in.TargetID = oid
+	}
+	if n := req.NewBatch; n != nil {
+		in.NewBatch = &service.CreateBatchInput{Title: n.Title, Description: n.Description, Propose: n.Propose}
+	}
+	res, err := a.Items.Move(r.Context(), a.actor(r).Actor, id, in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	setETag(w, res.Batch.Version)
+	WriteJSON(w, http.StatusOK, map[string]any{"batch": res.Batch, "items": res.Items})
 }
 
 func (a *BatchesAPI) review(w http.ResponseWriter, r *http.Request) {
