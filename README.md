@@ -20,7 +20,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 | Undo of review decisions, order placement, deliveries, matches, problem resolutions and closed lines, each with a reason | Works (API and web UI) |
 | Audit log; timelines of batches and vendor orders | Works (API and web UI) |
 | Notifications (in-app, email, Slack, Discord) | Not yet |
-| CSV import and export | Not yet |
+| CSV import and export of a batch's items | Works (API only, not in the web UI yet) |
 | Cost report | Not yet |
 | Product lookup (part-finder): fills an item's name, vendor, SKU, price and URL from a SKU or product URL | Works (API and web UI) |
 
@@ -207,6 +207,7 @@ server/                   Go module github.com/team6083/procurement-hub/server
   internal/service/       use cases coordinating domain, store and audit
   internal/httpapi/       hand-written chi handlers and middleware
   internal/ops/           /healthz, /readyz, /metrics, access log, request id
+  internal/csvio/         CSV files exchanged with spreadsheets
   internal/jobs/          lease-based background jobs
   internal/audit/         audit records
   Dockerfile, .env.example, .golangci.yml
@@ -216,7 +217,7 @@ docs/                     configuration.md, keycloak.md, partbook.md, product-lo
 .github/                  CI, release and Dependabot configuration
 ```
 
-Notification, CSV and outbound-HTTP packages will be added with those features (#41, #42).
+Notification and outbound-HTTP packages will be added with those features (#41).
 
 ## 12-factor self-check
 
