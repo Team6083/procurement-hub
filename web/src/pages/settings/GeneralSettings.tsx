@@ -39,6 +39,11 @@ function GeneralSettingsForm({ team }: { team: Team }) {
       },
     });
   });
+  // From the form's current value, not the rendered one: the switch reports a change after the click, so two quick ones could overwrite each other.
+  const setPriorityUsed = (level: number, used: boolean) => {
+    const others = form.getValues('enabledPriorities').filter((p) => p !== level);
+    form.setValue('enabledPriorities', used ? [...others, level].sort() : others, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+  };
   const discard = () => {
     save.reset();
     form.reset(toForm(team));
@@ -76,7 +81,7 @@ function GeneralSettingsForm({ team }: { team: Team }) {
                     <Controller control={form.control} name="enabledPriorities" render={({ field }) => (
                       <Switch.Root
                         size="sm" h="10" disabled={team.archived} checked={field.value.includes(Number(k))}
-                        onCheckedChange={(e) => field.onChange([...field.value.filter((p) => p !== Number(k)), ...(e.checked ? [Number(k)] : [])].sort())}
+                        onCheckedChange={(e) => setPriorityUsed(Number(k), e.checked)}
                       >
                         <Switch.HiddenInput onBlur={field.onBlur} />
                         <Switch.Control />
