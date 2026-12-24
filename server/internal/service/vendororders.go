@@ -236,6 +236,21 @@ func (s *VendorOrders) vendorName(ctx context.Context, id bson.ObjectID) string 
 	return v.Name
 }
 
+// sumShared adds the lines' sharedBase; nil without lines or when one is not known.
+func sumShared(lines []domain.VendorOrderLine) *domain.Decimal {
+	if len(lines) == 0 {
+		return nil
+	}
+	sum := decimal.Zero
+	for i := range lines {
+		if lines[i].SharedBase == nil {
+			return nil
+		}
+		sum = sum.Add(lines[i].SharedBase.Decimal)
+	}
+	return &domain.Decimal{Decimal: sum}
+}
+
 func lineSummaryLabel(l *domain.VendorOrderLine) string {
 	return "#" + strconv.Itoa(l.LineNo) + " " + l.Name
 }
@@ -349,6 +364,7 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 		return d, nil
 	}
 	d.CostEntries = append(d.CostEntries, entries...)
+	d.Totals.SharedBase = sumShared(lines)
 	if o.Totals.NetBase != nil {
 		sum := decimal.Zero
 		ok := true

@@ -213,14 +213,14 @@ func TestCalcOrderCost(t *testing.T) {
 					e.Mode, e.Manual = AllocManual, []ManualShare{{"l1", dd("3")}, {"l2", dd("6")}}
 				})}
 			}),
-			target: "nil", net: "nil", incomplete: []Incomplete{{Code: IncompleteAllocation, EntryNo: 1}},
+			target: "30.00", net: "nil", incomplete: []Incomplete{{Code: IncompleteAllocation, EntryNo: 1}},
 		},
 		{
 			name: "an allocation that matches no line is incomplete",
 			in: usd([]CostLine{line(1, "a", 1, "10")}, func(in *OrderCostInput) {
 				in.Entries = []CostEntryInput{checkout("1", onTeams("gone"))}
 			}),
-			target: "nil", net: "nil", incomplete: []Incomplete{{Code: IncompleteAllocation, EntryNo: 1}},
+			target: "11.00", net: "nil", incomplete: []Incomplete{{Code: IncompleteAllocation, EntryNo: 1}},
 		},
 		{
 			name: "each separate entry rounds on its own: +0.01 to the first line, -0.01 to the last",
@@ -245,6 +245,9 @@ func TestCalcOrderCost(t *testing.T) {
 			cost: []string{"150.00"}, shared: []string{"0.00"}, target: "150.00", net: "150.00", provision: true,
 		},
 		{name: "an order without lines has no amounts", in: usd(nil, nil), target: "nil", net: "nil", incomplete: []Incomplete{{Code: IncompleteNoLines}}},
+		{name: "without lines the entries give no reasons of their own", in: usd(nil, func(in *OrderCostInput) {
+			in.Entries = []CostEntryInput{checkout("1", nil), separate("USD", "2", nil)}
+		}), target: "nil", net: "nil", incomplete: []Incomplete{{Code: IncompleteNoLines}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -559,5 +562,13 @@ func TestProvisionalFlags(t *testing.T) {
 	got = CalcOrderCost(in)
 	if !got.FactorProvisional || !got.Lines[0].CostProvisional || !got.Lines[1].CostProvisional || got.Lines[0].SeparateProvisional {
 		t.Errorf("factor flags = %v %+v", got.FactorProvisional, got.Lines)
+	}
+
+	// No flag without the amount it is about: line 2 has no price, so only the entry's own amount is known.
+	in.Lines = []CostLine{line(1, "a", 1, "10"), {LineNo: 2, LineID: "l2", TeamID: "a", Quantity: 1}}
+	in.Entries = []CostEntryInput{separate("USD", "1", nil)}
+	got = CalcOrderCost(in)
+	if !got.Entries[0].Provisional || got.Provisional || got.FactorProvisional || got.Lines[0].SeparateProvisional || got.Lines[0].CostProvisional {
+		t.Errorf("flags without amounts = %+v", got)
 	}
 }
