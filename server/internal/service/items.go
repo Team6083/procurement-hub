@@ -135,7 +135,7 @@ func (s *Items) event(actor string, b *domain.Batch, it *domain.Item, action str
 
 // PurchaserItem is the item projection purchasers and receivers get: name, SKU,
 // vendor, quantity, estimated unit price, purpose, priority,
-// product link, needed-by date, requester, team and batch. No notes, review or lookup data.
+// product link, needed-by date, requester, approver, team and batch. No notes, lookup data or other review data.
 type PurchaserItem struct {
 	ID                 bson.ObjectID     `json:"id"`
 	TeamID             bson.ObjectID     `json:"teamId"`
@@ -152,21 +152,42 @@ type PurchaserItem struct {
 	Purpose            string            `json:"purpose"`
 	ProductURL         string            `json:"productUrl"`
 	NeededBy           *string           `json:"neededBy"`
+	Approver           *PersonRef        `json:"approver"`
 	Status             domain.ItemStatus `json:"status"`
 	Version            int64             `json:"version"`
 }
 
-func purchaserItem(it *domain.Item) PurchaserItem {
+func purchaserItem(it *domain.Item, users map[bson.ObjectID]domain.User) PurchaserItem {
 	return PurchaserItem{ID: it.ID, TeamID: it.TeamID, BatchID: it.BatchID, SeqNo: it.SeqNo, RequesterID: it.RequesterID,
 		Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
 		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, ProductURL: it.ProductURL, NeededBy: it.NeededBy,
-		Status: it.Status, Version: it.Version}
+		Approver: approverRef(it, users), Status: it.Status, Version: it.Version}
+}
+
+// approverRef names who approved the item; nil unless it is approved.
+func approverRef(it *domain.Item, users map[bson.ObjectID]domain.User) *PersonRef {
+	if it.Status != domain.ItemApproved || it.Review == nil {
+		return nil
+	}
+	return &PersonRef{ID: it.Review.By, DisplayName: personName(users[it.Review.By], it.Review.By)}
+}
+
+// approvers loads the users approverRef needs, in one query.
+func approvers(ctx context.Context, st *store.Store, items []domain.Item) (map[bson.ObjectID]domain.User, error) {
+	ids := map[bson.ObjectID]bool{}
+	for i := range items {
+		if items[i].Status == domain.ItemApproved && items[i].Review != nil {
+			ids[items[i].Review.By] = true
+		}
+	}
+	return st.UsersByIDs(ctx, sortedIDs(ids))
 }
 
 // ItemView is an item with the summary of its linked vendor order lines.
 type ItemView struct {
 	domain.Item
-	Lines []LinkedLine `json:"lines"`
+	Lines    []LinkedLine `json:"lines"`
+	Approver *PersonRef   `json:"approver"`
 }
 
 // List returns a batch's items to anyone who can read the batch. Every linked
@@ -182,11 +203,15 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 	if err != nil {
 		return nil, err
 	}
+	users, err := approvers(ctx, s.st, items)
+	if err != nil {
+		return nil, err
+	}
 	if restricted {
 		out := []PurchaserItem{}
 		for i := range items {
 			if items[i].Status == domain.ItemApproved {
-				out = append(out, purchaserItem(&items[i]))
+				out = append(out, purchaserItem(&items[i], users))
 			}
 		}
 		return out, nil
@@ -201,7 +226,7 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 	}
 	out := make([]ItemView, len(items))
 	for i, it := range items {
-		out[i] = ItemView{Item: it, Lines: linked[it.ID]}
+		out[i] = ItemView{Item: it, Lines: linked[it.ID], Approver: approverRef(&items[i], users)}
 		if out[i].Lines == nil {
 			out[i].Lines = []LinkedLine{}
 		}

@@ -549,6 +549,10 @@ func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilt
 	if err != nil {
 		return nil, err
 	}
+	users, err := approvers(ctx, s.st, items)
+	if err != nil {
+		return nil, err
+	}
 	teams, batches := map[bson.ObjectID]string{}, map[bson.ObjectID]*domain.Batch{}
 	var rows []QueueItem
 	for _, it := range items {
@@ -578,7 +582,7 @@ func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilt
 			}
 			teams[it.TeamID] = tn
 		}
-		rows = append(rows, QueueItem{PurchaserItem: purchaserItem(&it), PlannedQuantity: it.PlannedQuantity,
+		rows = append(rows, QueueItem{PurchaserItem: purchaserItem(&it, users), PlannedQuantity: it.PlannedQuantity,
 			ToPurchaseQuantity: it.ToPurchaseQuantity, OrderedQuantity: it.OrderedQuantity, ReceivedQuantity: it.ReceivedQuantity, TeamName: tn, BatchNumber: batchNumber(b), BatchTitle: b.Title,
 			DraftQuantity: it.PlannedQuantity - it.OrderedQuantity})
 	}

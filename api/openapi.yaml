@@ -3760,8 +3760,9 @@ components:
       allOf:
         - $ref: "#/components/schemas/Item"
         - type: object
-          required: [lines]
+          required: [lines, approver]
           properties:
+            approver: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }], description: "Who approved the item; null unless it is `approved`." }
             lines: { type: array, items: { $ref: "#/components/schemas/LinkedLine" }, description: Linked vendor order lines. }
     ItemList:
       type: object
@@ -3776,7 +3777,7 @@ components:
     PurchaserItem:
       type: object
       description: The purchasing fields of an approved item.
-      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, neededBy, status, version]
+      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, neededBy, approver, status, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -3793,6 +3794,7 @@ components:
         purpose: { type: string }
         productUrl: { type: string }
         neededBy: { type: [string, "null"], format: date }
+        approver: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }], description: Who approved the item. }
         status: { type: string }
         version: { type: integer, format: int64 }
     AuditEventPage:
