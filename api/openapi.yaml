@@ -1706,7 +1706,7 @@ paths:
     get:
       operationId: getAudit
       summary: Timeline of a batch (including its items' events), an item, a vendor order or a delivery (purchasers, receivers and system admins; 404 for others)
-      description: Cursor-paginated, oldest event first by default; `order=desc` returns the newest first (the cursor then continues toward older events). Anyone who can read the object may read it; vendor order events are filtered per line and order-level money changes summarised for regular users. A malformed `objectId` yields 404; any other `objectType` yields 400; a bad `limit` or `order` 400 `invalid_request`.
+      description: Cursor-paginated, oldest event first by default; `order=desc` returns the newest first (the cursor then continues toward older events). A page never splits an operation (`operationId`), so it can hold more than `limit` events. Anyone who can read the object may read it; vendor order events are filtered per line and order-level money changes summarised for regular users. A malformed `objectId` yields 404; any other `objectType` yields 400; a bad `limit` or `order` 400 `invalid_request`.
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
@@ -1730,7 +1730,7 @@ paths:
     get:
       operationId: getTeamAudit
       summary: Team-wide audit log (team admins and system admins)
-      description: Cursor-paginated, newest event first.
+      description: Cursor-paginated, newest event first. A page never splits an operation (`operationId`), so it can hold more than `limit` events.
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
@@ -3948,6 +3948,18 @@ components:
         action: { type: string, description: 'e.g. batch.created, batch.open, item.approved.' }
         changes: { type: [array, "null"], items: { $ref: "#/components/schemas/AuditChange" } }
         comment: { type: string }
+        operationId:
+          type: string
+          description: |
+            Shared by the events one operation wrote together, such as the decisions of one `reviewItems` request; show those with the
+            same `operationId` and `action` as one entry. Absent for an event written alone and for events older than this field.
+        item:
+          type: object
+          description: Current number and name of the item, on `item` events of the batch, item and team timelines. Absent when the item was deleted.
+          required: [seqNo, name]
+          properties:
+            seqNo: { type: integer }
+            name: { type: string }
     BatchPage:
       type: object
       required: [items, nextCursor]

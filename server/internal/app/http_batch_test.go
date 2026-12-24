@@ -561,6 +561,64 @@ func TestHTTPAuditPagination(t *testing.T) {
 	w.do(t, call{token: w.adm, method: "GET", path: w.path("/teams/{}/audit", w.teamID) + "?limit=x", skipRequestValidation: true}).expect(400, "invalid_request")
 }
 
+// The decisions of one review request are one operation: they share an operationId, no page splits them, and item
+// events name their item (#154).
+func TestHTTPAuditOperations(t *testing.T) {
+	w := setup(t)
+	id, _ := w.openBatch(t, "Grouped")
+	bp := w.path("/batches/{}", id)
+	names := []string{"a", "b", "c", "d"}
+	decisions := []map[string]any{}
+	for _, n := range names {
+		it := w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody(n)}).expect(201)
+		decisions = append(decisions, map[string]any{"itemId": it.String("id"), "decision": "return", "comment": "too expensive", "version": w.itemVersion(t, id, it.String("id"))})
+	}
+	b := w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200)
+	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "close"}}).expect(200)
+	w.do(t, call{token: w.appr, method: "POST", path: bp + "/reviews", body: map[string]any{"decisions": decisions}}).expect(200)
+
+	for _, order := range []string{"asc", "desc"} {
+		total, returned, cursor := 0, 0, ""
+		seen := map[any]bool{}
+		for {
+			pg := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/audit?limit=2&order=" + order + "&objectType=batch&objectId=" + id + cursor}).expect(200)
+			inPage, ops := []string{}, map[any]bool{}
+			for _, e := range pg.Items() {
+				ev := e.(map[string]any)
+				if seen[ev["id"]] {
+					t.Fatalf("%s: duplicate event across pages", order)
+				}
+				seen[ev["id"]] = true
+				total++
+				switch ev["action"] {
+				case "item.created":
+					if ev["operationId"] != nil || ev["item"] == nil {
+						t.Errorf("%s: single event = %v", order, ev)
+					}
+				case "item.returned":
+					inPage = append(inPage, ev["item"].(map[string]any)["name"].(string))
+					ops[ev["operationId"]] = true
+				}
+			}
+			if len(inPage) > 0 {
+				returned += len(inPage)
+				if len(inPage) != len(names) || len(ops) != 1 || ops[nil] {
+					t.Errorf("%s: returned items in one page = %v, operations = %v", order, inPage, ops)
+				}
+			}
+			next, _ := pg.JSON()["nextCursor"].(string)
+			if next == "" {
+				break
+			}
+			cursor = "&cursor=" + next
+		}
+		all := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/audit?limit=100&objectType=batch&objectId=" + id}).expect(200)
+		if returned != len(names) || total != len(all.Items()) {
+			t.Errorf("%s: %d returned, %d events in pages, want %d and %d", order, returned, total, len(names), len(all.Items()))
+		}
+	}
+}
+
 // A batch holds at most MaxItemsPerBatch non-withdrawn items.
 func TestHTTPBatchItemLimit(t *testing.T) {
 	w := setup(t)

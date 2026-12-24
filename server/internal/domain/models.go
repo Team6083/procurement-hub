@@ -128,6 +128,17 @@ type AuditEvent struct {
 	Scope string `bson:"scope,omitempty" json:"-"`
 	// LineIDs names the order lines a "line" scope event is about.
 	LineIDs []string `bson:"lineIds,omitempty" json:"-"`
+	// OperationID is shared by the events that one operation recorded together (audit.Log.Record);
+	// nil for an event recorded alone and for events older than the field.
+	OperationID *bson.ObjectID `bson:"operationId,omitempty" json:"operationId,omitempty"`
+	// Item names the item of an item event. It is looked up when a timeline is read, never stored.
+	Item *AuditItem `bson:"-" json:"item,omitempty"`
+}
+
+// AuditItem names the item an audit event is about.
+type AuditItem struct {
+	SeqNo int    `json:"seqNo"`
+	Name  string `json:"name"`
 }
 
 // MarshalJSON omits an unset batch id: encoding/json cannot treat the ObjectID

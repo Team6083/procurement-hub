@@ -211,6 +211,10 @@
     "empty": "尚無事件",
     "system": "系統",
     "generic": "事件：{{action}}",
+    "grouped": "{{title}}（{{count}} 項）",
+    "deletedItem": "已刪除的品項",
+    "showAll": "顯示全部 {{count}} 項",
+    "showFewer": "收合",
     "actions": {
       "batch_created": "申請已建立",
       "batch_proposed": "申請已提議",

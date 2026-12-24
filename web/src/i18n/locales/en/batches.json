@@ -212,6 +212,10 @@
     "empty": "No events yet",
     "system": "System",
     "generic": "Event: {{action}}",
+    "grouped": "{{title}} ({{count}})",
+    "deletedItem": "Deleted item",
+    "showAll": "Show all {{count}}",
+    "showFewer": "Show fewer",
     "actions": {
       "batch_created": "Batch created",
       "batch_proposed": "Batch proposed",
