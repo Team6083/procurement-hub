@@ -65,6 +65,38 @@ func (s *Timeline) visible(ctx context.Context, actor authz.Actor, pg *audit.Pag
 	return pg
 }
 
+// nameItems adds the number and name of the item to item events. Deleted items have neither.
+func (s *Timeline) nameItems(ctx context.Context, pg *audit.Page) (*audit.Page, error) {
+	var ids []bson.ObjectID
+	seen := map[string]bool{}
+	for _, ev := range pg.Events {
+		if ev.ObjectType != "item" || seen[ev.ObjectID] {
+			continue
+		}
+		seen[ev.ObjectID] = true
+		if id, err := bson.ObjectIDFromHex(ev.ObjectID); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return pg, nil
+	}
+	items, err := s.st.ItemsByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]*domain.AuditItem, len(items))
+	for _, it := range items {
+		names[it.ID.Hex()] = &domain.AuditItem{SeqNo: it.SeqNo, Name: it.Name}
+	}
+	for i := range pg.Events {
+		if ev := &pg.Events[i]; ev.ObjectType == "item" {
+			ev.Item = names[ev.ObjectID]
+		}
+	}
+	return pg, nil
+}
+
 // ForBatch returns a page of the batch timeline, including its items' events,
 // to anyone who can read the batch.
 func (s *Timeline) ForBatch(ctx context.Context, actor authz.Actor, batchID, after bson.ObjectID, limit int, newestFirst bool) (*audit.Page, error) {
@@ -75,7 +107,7 @@ func (s *Timeline) ForBatch(ctx context.Context, actor authz.Actor, batchID, aft
 	if err != nil {
 		return nil, err
 	}
-	return s.visible(ctx, actor, pg), nil
+	return s.nameItems(ctx, s.visible(ctx, actor, pg))
 }
 
 // ForItem returns a page of an item's timeline.
@@ -83,7 +115,11 @@ func (s *Timeline) ForItem(ctx context.Context, actor authz.Actor, itemID, after
 	if _, _, _, err := s.items.loadItem(ctx, actor, itemID); err != nil {
 		return nil, err
 	}
-	return s.audit.PageForObject(ctx, "item", itemID.Hex(), after, limit, newestFirst)
+	pg, err := s.audit.PageForObject(ctx, "item", itemID.Hex(), after, limit, newestFirst)
+	if err != nil {
+		return nil, err
+	}
+	return s.nameItems(ctx, pg)
 }
 
 // ForVendorOrder returns an order's timeline (lines, cost entries and problems
@@ -108,7 +144,7 @@ func (s *Timeline) ForTeam(ctx context.Context, actor authz.Actor, teamID, after
 	if err != nil {
 		return nil, err
 	}
-	return s.visible(ctx, actor, s.withoutDrafts(ctx, actor, pg)), nil
+	return s.nameItems(ctx, s.visible(ctx, actor, s.withoutDrafts(ctx, actor, pg)))
 }
 
 // withoutDrafts drops the events of proposal drafts the caller cannot read, and of deleted

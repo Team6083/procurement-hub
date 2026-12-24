@@ -97,7 +97,7 @@ These rules hold across the code; follow them in new code.
 - **A write bumps the `version` of every document it reads as a precondition**, in the same transaction and with a version condition, even when that document's content does not change. Two concurrent writes that affect each other then always conflict. For example: review decisions bump the batch (so they exclude confirming the review); matches, problem resolutions and line closing bump the order line (so the quantity rules cannot be bypassed concurrently); adding or removing an item's order line and marking an item unpurchasable bump the item and its batch; placing, unplacing, cancelling and uncancelling an order bump every linked item, their batches and every line.
 - **Any write that changes a vendor order, its lines or its cost entries (including recomputed values, matches, problem resolutions and background recomputes) bumps the vendor order's `version`**, so its `ETag` always reflects its content.
 - Conflicts inside the server (two people matching against the same line at once) are retried by the server, which re-checks the preconditions; only a stale `If-Match` from the client returns `412 version_conflict`.
-- **`auditEvents` is append-only**: no code path may update or delete it. An undo is a new event with `.undone` appended to the action and the reason as its comment.
+- **`auditEvents` is append-only**: no code path may update or delete it. An undo is a new event with `.undone` appended to the action and the reason as its comment. Record all events of one operation in one `audit.Log.Record` call: they then share an `operationId`, and timelines show them as one entry.
 
 ### Undo
 

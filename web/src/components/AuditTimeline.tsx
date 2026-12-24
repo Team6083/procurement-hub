@@ -16,12 +16,29 @@ export interface AuditFormat {
   /** The icon in the event's indicator; a generic dot when absent. */
   icon?: (ev: AuditEvent) => ReactNode;
   actor: (actor: string) => string;
+  /** How an entry of several events reads (one operation, same action). Without it every event is its own entry. */
+  group?: { title: (events: AuditEvent[]) => string; detail: (events: AuditEvent[]) => ReactNode };
 }
 
 export const isSystemActor = (actor: string) => actor.startsWith('system:');
 
 /** i18n key for an audit action such as "batch.open" (in the namespace of the object's timeline). */
 export const auditActionKey = (action: string) => `timeline.actions.${action.replace(/\./g, '_')}`;
+
+/** Puts the events of one operation with the same action together, at the place of the first one. */
+export function groupByOperation(events: AuditEvent[]): AuditEvent[][] {
+  const groups = new Map<string, AuditEvent[]>();
+  for (const ev of events) {
+    const key = ev.operationId ? `${ev.operationId} ${ev.action}` : ev.id;
+    const group = groups.get(key);
+    if (group) group.push(ev);
+    else groups.set(key, [ev]);
+  }
+  return [...groups.values()];
+}
+
+/** The comment all events share, if they do. */
+export const sharedComment = (events: AuditEvent[]) => (events.every((e) => e.comment === events[0]?.comment) ? events[0]?.comment : undefined);
 
 /** The timeline of a batch or a vendor order (newest first, as the server sends it), with load more. */
 export function AuditTimeline({ audit, format, emptyTitle }: { audit: UseInfiniteQueryResult<InfiniteData<Page<AuditEvent>>>; format: AuditFormat; emptyTitle: string }) {
@@ -33,8 +50,11 @@ export function AuditTimeline({ audit, format, emptyTitle }: { audit: UseInfinit
   return (
     <Stack gap="4">
       <Timeline.Root size="sm">
-        {events.map((ev) => {
-          const detail = format.detail?.(ev);
+        {(format.group ? groupByOperation(events) : events.map((ev) => [ev])).map((group) => {
+          const ev = group[0]!;
+          const many = group.length > 1 ? format.group : undefined;
+          const detail = many ? many.detail(group) : format.detail?.(ev);
+          const comment = sharedComment(group);
           return (
             <Timeline.Item key={ev.id}>
               <Timeline.Connector>
@@ -42,9 +62,9 @@ export function AuditTimeline({ audit, format, emptyTitle }: { audit: UseInfinit
                 <Timeline.Indicator>{format.icon?.(ev) ?? <LuCircleDot />}</Timeline.Indicator>
               </Timeline.Connector>
               <Timeline.Content>
-                <Timeline.Title>{format.title(ev)}</Timeline.Title>
-                {detail && <Text textStyle="sm" color="fg.muted" overflowWrap="anywhere">{detail}</Text>}
-                {ev.comment && <Text textStyle="sm" color="fg.muted" whiteSpace="pre-wrap">“{ev.comment}”</Text>}
+                <Timeline.Title>{many ? many.title(group) : format.title(ev)}</Timeline.Title>
+                {detail && <Text as="div" textStyle="sm" color="fg.muted" overflowWrap="anywhere">{detail}</Text>}
+                {comment && <Text textStyle="sm" color="fg.muted" whiteSpace="pre-wrap">“{comment}”</Text>}
                 <Timeline.Description>{format.actor(ev.actor)} · {shortDate(ev.at)}</Timeline.Description>
               </Timeline.Content>
             </Timeline.Item>

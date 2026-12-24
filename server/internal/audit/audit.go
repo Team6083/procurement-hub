@@ -24,14 +24,21 @@ func New(db *mongo.Database) *Log { return &Log{coll: db.Collection(collection)}
 func SystemActor(job string) string { return "system:" + job }
 
 // Record appends events. Pass a transaction context to make it atomic with
-// the state change it describes.
+// the state change it describes. Events recorded in one call are one operation
+// and share an operation id, so timelines can show them as one entry.
 func (l *Log) Record(ctx context.Context, events ...domain.AuditEvent) error {
 	if len(events) == 0 {
 		return nil
 	}
 	docs := make([]any, len(events))
 	now := time.Now().UTC()
+	var op *bson.ObjectID
+	if len(events) > 1 {
+		id := bson.NewObjectID()
+		op = &id
+	}
 	for i, e := range events {
+		e.OperationID = op
 		if e.At.IsZero() {
 			e.At = now
 		}
@@ -71,34 +78,74 @@ func (l *Log) PageForTeam(ctx context.Context, teamID bson.ObjectID, after bson.
 }
 
 // page orders by _id (insertion order) so the cursor — the _id of the last
-// returned event — is stable even when timestamps tie.
+// returned event — is stable even when timestamps tie. A page never ends in the
+// middle of an operation: it is extended past limit to the operation's last event.
 func (l *Log) page(ctx context.Context, filter bson.D, after bson.ObjectID, limit, order int) (*Page, error) {
 	if limit < 1 {
 		limit = 50
 	}
-	if !after.IsZero() {
-		op := "$gt"
-		if order < 0 {
-			op = "$lt"
-		}
-		filter = append(filter, bson.E{Key: "_id", Value: bson.D{{Key: op, Value: after}}})
+	from, to := "$gt", "$lte"
+	if order < 0 {
+		from, to = "$lt", "$gte"
 	}
-	cur, err := l.coll.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "_id", Value: order}}).SetLimit(int64(limit)+1))
+	// find returns the events of the timeline that match extra, in order (reversed for dir -1).
+	find := func(extra bson.D, dir, n int) ([]domain.AuditEvent, error) {
+		q := bson.D{{Key: "$and", Value: bson.A{filter, extra}}}
+		cur, err := l.coll.Find(ctx, q, options.Find().SetSort(bson.D{{Key: "_id", Value: order * dir}}).SetLimit(int64(n)))
+		if err != nil {
+			return nil, err
+		}
+		evs := []domain.AuditEvent{}
+		if err := cur.All(ctx, &evs); err != nil {
+			return nil, err
+		}
+		return evs, nil
+	}
+	start := bson.D{}
+	if !after.IsZero() {
+		start = bson.D{{Key: "_id", Value: bson.D{{Key: from, Value: after}}}}
+	}
+	evs, err := find(start, 1, limit+1)
 	if err != nil {
 		return nil, err
 	}
-	var evs []domain.AuditEvent
-	if err := cur.All(ctx, &evs); err != nil {
-		return nil, err
+	if len(evs) <= limit {
+		return &Page{Events: evs}, nil
+	}
+	evs = evs[:limit]
+	// Concurrent operations can interleave, so extending the page may cut another one: repeat until none is cut.
+	for {
+		ops := bson.A{}
+		for i := range evs {
+			if evs[i].OperationID != nil {
+				ops = append(ops, *evs[i].OperationID)
+			}
+		}
+		if len(ops) == 0 {
+			break
+		}
+		last := evs[len(evs)-1].ID
+		end, err := find(bson.D{{Key: "operationId", Value: bson.D{{Key: "$in", Value: ops}}}, {Key: "_id", Value: bson.D{{Key: from, Value: last}}}}, -1, 1)
+		if err != nil {
+			return nil, err
+		}
+		if len(end) == 0 {
+			break
+		}
+		more, err := find(bson.D{{Key: "_id", Value: bson.D{{Key: from, Value: last}, {Key: to, Value: end[0].ID}}}}, 1, 0)
+		if err != nil {
+			return nil, err
+		}
+		evs = append(evs, more...)
 	}
 	pg := &Page{Events: evs}
-	if len(evs) > limit {
-		pg.Events = evs[:limit]
-		last := pg.Events[limit-1].ID
-		pg.NextCursor = &last
+	last := evs[len(evs)-1].ID
+	next, err := find(bson.D{{Key: "_id", Value: bson.D{{Key: from, Value: last}}}}, 1, 1)
+	if err != nil {
+		return nil, err
 	}
-	if pg.Events == nil {
-		pg.Events = []domain.AuditEvent{}
+	if len(next) > 0 {
+		pg.NextCursor = &last
 	}
 	return pg, nil
 }
