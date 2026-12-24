@@ -79,6 +79,17 @@ describe('ItemFormModal product lookup', () => {
   });
 });
 
+describe('ItemFormModal purpose', () => {
+  it('lets a member save an item whose purpose is already empty', async () => {
+    const { calls } = renderWithApi(<ItemFormModal open onClose={() => undefined} batch={batch()} team={team()} defaultSubgroupId="g1" item={item(1, { purpose: '' })} />, {
+      'GET /vendors': { items: [] }, 'GET /meta': meta(false), 'PUT /items/i1': item(1, { quantity: 4 }),
+    });
+    fireEvent.change(await screen.findByLabelText(/^Quantity/), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ quantity: 4, purpose: '' }));
+  });
+});
+
 describe('ItemFormModal save and resubmit', () => {
   it('is disabled with a hint until a returned item is edited', async () => {
     const returned = item(1, { status: 'returned', version: 3, review: { decision: 'returned', by: 'a', at: '2026-01-02T00:00:00Z', comment: 'fix', forced: false, atVersion: 3 } });

@@ -1484,7 +1484,7 @@ paths:
       summary: Copy a withdrawn item into a new pending item of the same batch
       parameters:
         - $ref: "#/components/parameters/IfMatch"
-      description: Allowed to the requester and team admins while the batch accepts items (422 `batch_not_collecting` otherwise). Takes no body; `If-Match` carries the withdrawn item's version (428 `if_match_required`, 412 `version_conflict`).
+      description: Allowed to the requester and team admins while the batch accepts items (422 `batch_not_collecting` otherwise). Takes no body; `If-Match` carries the withdrawn item's version (428 `if_match_required`, 412 `version_conflict`). An empty purpose is copied as it is, also for members.
       responses:
         "201":
           description: Item
@@ -3228,7 +3228,7 @@ components:
         quantity: { type: integer, minimum: 1 }
         estimatedUnitPrice: { $ref: "#/components/schemas/Money" }
         priority: { type: integer, minimum: 1, maximum: 5 }
-        purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string." }
+        purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string. Anyone who may edit an item whose stored purpose is already empty may leave it empty." }
         notes: { type: string }
         productUrl: { type: string, description: http or https URL. }
         autoFilledFields: { type: array, items: { type: string } }

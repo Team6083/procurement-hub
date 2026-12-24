@@ -14,7 +14,7 @@ export function safeHttpUrl(url: string | undefined | null): string | undefined 
 }
 
 // Messages are i18n keys resolved at render time.
-// `purposeOptional` is for team admins, who may leave the purpose empty.
+// `purposeOptional` is for team admins, who may leave the purpose empty, and for items that already have none.
 export const makeItemFormSchema = (purposeOptional: boolean) => z.object({
   name: z.string().trim().min(1, 'common:validation.required').max(300, 'common:validation.tooLong'),
   /** A vendor id from the list, 'other' for free text, or '' for none. */
