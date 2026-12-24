@@ -24,7 +24,8 @@
     "no_conversion": "Enter the amount actually charged, or set a reference rate for {{currency}}.",
     "original_total_zero": "The original total is 0, so the charged amount cannot be spread.",
     "entry_no_conversion": "Enter the actual base-currency amount of cost entry #{{entry}} ({{currency}}), or set a reference rate for {{currency}}.",
-    "allocation_invalid": "The split of cost entry #{{entry}} does not match any line of this order."
+    "allocation_invalid": "The split of cost entry #{{entry}} does not match any line of this order.",
+    "not_visible": "Some amounts in parts of this order you cannot see are not final yet."
   },
   "timeline": {
     "title": "Timeline",

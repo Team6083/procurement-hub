@@ -328,7 +328,11 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 		// Order-level money is limited to what is allocated to visible lines.
 		d.ChargedAmountBase = nil
 		d.PaymentNote = ""
-		d.Totals = domain.OrderTotals{Provisional: o.Totals.Provisional, Incomplete: o.Totals.Incomplete}
+		lineNos := map[int]bool{}
+		for _, lv := range d.Lines {
+			lineNos[lv.LineNo] = true
+		}
+		d.Totals = domain.OrderTotals{Provisional: o.Totals.Provisional, Incomplete: domain.RestrictIncomplete(o.Totals.Incomplete, lineNos)}
 		d.TeamIDs, d.BatchIDs = []bson.ObjectID{}, []bson.ObjectID{}
 		seenT, seenB := map[bson.ObjectID]bool{}, map[bson.ObjectID]bool{}
 		for _, lv := range d.Lines {
@@ -411,9 +415,11 @@ func (s *VendorOrders) summary(ctx context.Context, actor authz.Actor, acc *line
 	}
 	visible := 0
 	teams := map[bson.ObjectID]bool{}
+	lineNos := map[int]bool{}
 	for i := range lines {
 		if acc.sees(&lines[i]) {
 			visible++
+			lineNos[lines[i].LineNo] = true
 			teams[lines[i].TeamID] = true
 		}
 	}
@@ -437,6 +443,8 @@ func (s *VendorOrders) summary(ctx context.Context, actor authz.Actor, acc *line
 	}
 	if priv {
 		sm.NetBase = o.Totals.NetBase
+	} else {
+		sm.Incomplete = domain.RestrictIncomplete(o.Totals.Incomplete, lineNos)
 	}
 	return sm, nil
 }

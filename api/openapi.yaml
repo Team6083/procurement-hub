@@ -3532,9 +3532,12 @@ components:
         deliveriesToMatch: { $ref: "#/components/schemas/CountTask" }
     Incomplete:
       type: object
+      description: |
+        Why an amount is missing. A restricted viewer (`restricted: true`) gets `line_missing_price` only for lines they can see, and
+        `no_conversion`; every other reason is merged into one `not_visible`, which carries no line, entry or currency.
       required: [code]
       properties:
-        code: { type: string, enum: [no_lines, line_missing_price, no_conversion, original_total_zero, entry_no_conversion, allocation_invalid] }
+        code: { type: string, enum: [no_lines, line_missing_price, no_conversion, original_total_zero, entry_no_conversion, allocation_invalid, not_visible] }
         lineNo: { type: integer, description: Set for line_missing_price. }
         entryNo: { type: integer, description: "1-based position among the non-voided cost entries; set for entry_no_conversion and allocation_invalid." }
         currency: { type: string, description: Set for entry_no_conversion. }
