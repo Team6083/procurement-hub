@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -39,6 +40,7 @@ func (a *BatchesAPI) Mount(r chi.Router) {
 	r.Delete("/items/{id}", a.deleteItem)
 	r.Post("/items/{id}/resubmit", a.resubmitItem)
 	r.Post("/items/{id}/force-reject", a.forceReject)
+	r.Put("/items/{id}/needed-by", a.setNeededBy)
 	r.Post("/items/{id}/unpurchasable", a.unpurchasable)
 	r.Post("/items/{id}/unpurchasable/undo", a.undoUnpurchasable)
 	r.Post("/items/{id}/external", a.external)
@@ -275,6 +277,7 @@ type itemReq struct {
 	Purpose            string       `json:"purpose"`
 	Notes              string       `json:"notes"`
 	ProductURL         string       `json:"productUrl"`
+	NeededBy           *string      `json:"neededBy"`
 	AutoFilledFields   []string     `json:"autoFilledFields"`
 	LookupProvider     string       `json:"lookupProvider"`
 	RelatedItemID      *string      `json:"relatedItemId"`
@@ -304,7 +307,7 @@ func (q itemReq) input() service.ItemInput {
 	return service.ItemInput{RelatedItemID: related,
 		SubgroupID: q.SubgroupID, Name: q.Name, VendorID: q.vendorOID(), VendorName: q.VendorName, SKU: q.SKU, Quantity: q.Quantity,
 		EstimatedUnitPrice: q.EstimatedUnitPrice, Priority: q.Priority, Purpose: q.Purpose, Notes: q.Notes,
-		ProductURL: q.ProductURL, AutoFilledFields: q.AutoFilledFields, LookupProvider: q.LookupProvider,
+		ProductURL: q.ProductURL, NeededBy: q.NeededBy, AutoFilledFields: q.AutoFilledFields, LookupProvider: q.LookupProvider,
 	}
 }
 
@@ -435,6 +438,37 @@ func (a *BatchesAPI) forceReject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it, err := a.Items.ForceReject(r.Context(), a.actor(r).Actor, id, ver, req.Reason)
+	respondItem(w, r, http.StatusOK, it, err)
+}
+
+func (a *BatchesAPI) setNeededBy(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "id")
+	if !ok {
+		return
+	}
+	ver, e := ifMatch(r)
+	if e != nil {
+		WriteError(w, e)
+		return
+	}
+	// Raw, to tell a missing key (an error) from null (clear the date).
+	var req struct {
+		NeededBy json.RawMessage `json:"neededBy"`
+	}
+	if e := decode(r, &req); e != nil {
+		WriteError(w, e)
+		return
+	}
+	var date *string
+	if len(req.NeededBy) == 0 {
+		fail(w, r, service.Invalid("neededBy", "required"))
+		return
+	}
+	if err := json.Unmarshal(req.NeededBy, &date); err != nil {
+		fail(w, r, service.Invalid("neededBy", "must be a date (YYYY-MM-DD) or null"))
+		return
+	}
+	it, err := a.Items.SetNeededBy(r.Context(), a.actor(r).Actor, id, ver, date)
 	respondItem(w, r, http.StatusOK, it, err)
 }
 

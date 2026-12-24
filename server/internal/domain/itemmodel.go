@@ -59,8 +59,10 @@ type Item struct {
 	Purpose            string         `bson:"purpose" json:"purpose"`
 	Notes              string         `bson:"notes,omitempty" json:"notes"`
 	ProductURL         string         `bson:"productUrl,omitempty" json:"productUrl"`
-	Status             ItemStatus     `bson:"status" json:"status"`
-	Review             *Review        `bson:"review" json:"review"`
+	// NeededBy is the latest date (YYYY-MM-DD) the requester needs the item; nil for none.
+	NeededBy *string    `bson:"neededBy,omitempty" json:"neededBy"`
+	Status   ItemStatus `bson:"status" json:"status"`
+	Review   *Review    `bson:"review" json:"review"`
 	// FirstReviewedAt is the time of the first review decision. It is never
 	// cleared, not even by undoing the decision; it decides whether
 	// the item can still be deleted.
@@ -101,6 +103,7 @@ type ItemFields struct {
 	Purpose            string
 	Notes              string
 	ProductURL         string
+	NeededBy           *string
 }
 
 // ValidateItemFields checks required fields and formats (purpose is checked by the caller: only team admins may leave it empty), returning field → message.
@@ -135,6 +138,11 @@ func ValidateItemFields(f ItemFields, supportedCurrencies []string, cur Currenci
 			errs["estimatedUnitPrice"] = "unsupported currency " + f.EstimatedUnitPrice.Currency
 		} else if n := cur.Digits(f.EstimatedUnitPrice.Currency); !FitsDigits(f.EstimatedUnitPrice.Amount.Decimal, n) {
 			errs["estimatedUnitPrice"] = fmt.Sprintf("at most %d fractional digits for %s", n, f.EstimatedUnitPrice.Currency)
+		}
+	}
+	if f.NeededBy != nil {
+		if _, err := time.Parse(time.DateOnly, *f.NeededBy); err != nil {
+			errs["neededBy"] = "must be a date (YYYY-MM-DD)"
 		}
 	}
 	if f.ProductURL != "" {

@@ -30,6 +30,7 @@ func TestValidateItemFields(t *testing.T) {
 		{"fraction on JPY", func(f *ItemFields) { f.EstimatedUnitPrice = Money{Amount: mustDec("1.5"), Currency: "JPY"} }, "estimatedUnitPrice"},
 		{"fraction on base currency with 0 decimals", func(f *ItemFields) { f.EstimatedUnitPrice = Money{Amount: mustDec("1.5"), Currency: "TWD"} }, "estimatedUnitPrice"},
 		{"javascript url", func(f *ItemFields) { f.ProductURL = "javascript:alert(1)" }, "productUrl"},
+		{"bad needed-by date", func(f *ItemFields) { d := "2026-2-30"; f.NeededBy = &d }, "neededBy"},
 		{"ftp url", func(f *ItemFields) { f.ProductURL = "ftp://x.example/a" }, "productUrl"},
 		{"url without host", func(f *ItemFields) { f.ProductURL = "https://" }, "productUrl"},
 	}

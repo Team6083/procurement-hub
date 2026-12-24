@@ -228,6 +228,7 @@
       "batch_auto_transition": "Status changed automatically",
       "item_created": "Item added",
       "item_updated": "Item edited",
+      "item_needed_by_changed": "Needed-by date changed",
       "item_withdrawn": "Item withdrawn",
       "item_deleted": "Item deleted",
       "item_resubmitted": "Item resubmitted",
