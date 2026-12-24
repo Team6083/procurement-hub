@@ -1744,6 +1744,35 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /reports/costs:
+    get:
+      operationId: getCostReport
+      summary: "Cost report: one row per line of the placed vendor orders"
+      description: |
+        `from` and `to` bound the date an order was placed (UTC, both inclusive). Purchasers, receivers and system admins may query every team;
+        everyone else must give a `teamId` (400 without) of a team they are a member of (403 otherwise; 404 when they cannot see the team).
+        The amounts are the order's own allocation: over all teams the rows of an order add up to its `netBase`. An amount that is not known yet
+        is null (empty in CSV) and `notes` says why. Rows are ordered by placing time, order and line. Not paginated.
+      parameters:
+        - { name: teamId, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: format, in: query, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200":
+          description: "The report; `format=csv` downloads it as a file (UTF-8 with BOM, RFC 4180, fixed decimals per currency)."
+          headers:
+            Content-Disposition: { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CostReport" }
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /purchasing/queue:
     get:
       operationId: getPurchasingQueue
@@ -3960,6 +3989,47 @@ components:
       properties:
         batch: { $ref: "#/components/schemas/Batch" }
         items: { type: array, items: { $ref: "#/components/schemas/Item" } }
+    CostReport:
+      type: object
+      required: [baseCurrency, items, totalBase, incompleteRows]
+      properties:
+        baseCurrency: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/CostReportRow" } }
+        totalBase: { type: string, description: "Decimal string; sum of the rows that have a totalBase." }
+        incompleteRows: { type: integer, description: "Rows without a totalBase, which totalBase leaves out." }
+    CostReportRow:
+      type: object
+      required: [teamId, teamName, vendorId, vendorName, vendorOrderId, vendorOrderNumber, externalOrderNo, placedAt, lineNo, name, sku, quantity, currency, unitPrice, costBase, sharedBase, separateBase, totalBase, provisional, batchId, batchNumber, batchTitle, itemSeqNo, notes]
+      properties:
+        teamId: { type: string }
+        teamName: { type: string }
+        vendorId: { type: string }
+        vendorName: { type: string }
+        vendorOrderId: { type: string }
+        vendorOrderNumber: { type: integer, description: "Displayed as VO-<number>." }
+        externalOrderNo: { type: string }
+        placedAt: { type: [string, "null"], format: date-time }
+        lineNo: { type: integer }
+        name: { type: string }
+        sku: { type: string }
+        quantity: { type: integer }
+        currency: { type: string, description: "The order currency; `unitPrice` is in it." }
+        unitPrice: { type: [string, "null"] }
+        costBase: { type: [string, "null"], description: "Decimal string, base currency, like the other amounts; the line itself." }
+        sharedBase: { type: [string, "null"], description: "Allocated with_checkout costs (shipping, fees, discounts)." }
+        separateBase: { type: [string, "null"], description: Allocated separate payments and refunds. }
+        totalBase: { type: [string, "null"] }
+        provisional: { type: boolean, description: An amount uses a reference rate. }
+        batchId: { type: [string, "null"] }
+        batchNumber: { type: [integer, "null"] }
+        batchTitle: { type: string }
+        itemSeqNo: { type: [integer, "null"] }
+        notes:
+          type: array
+          description: |
+            Why totalBase is null: the line has no price, the order currency has no conversion, or something else on the order is missing
+            (it does not say what, because that may concern another team).
+          items: { type: string, enum: [line_missing_price, no_conversion, order_incomplete] }
     ImportResult:
       type: object
       required: [rows, created, unmatchedVendors]
