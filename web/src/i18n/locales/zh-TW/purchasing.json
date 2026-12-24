@@ -24,7 +24,8 @@
     "no_conversion": "請填實際扣款，或設定 {{currency}} 的參考匯率。",
     "original_total_zero": "原幣合計為 0，無法分攤實際扣款。",
     "entry_no_conversion": "請填第 {{entry}} 筆費用（{{currency}}）的實際台幣金額，或設定 {{currency}} 的參考匯率。",
-    "allocation_invalid": "第 {{entry}} 筆費用的分配對不到這張訂單的任何明細。"
+    "allocation_invalid": "第 {{entry}} 筆費用的分配對不到這張訂單的任何明細。",
+    "not_visible": "訂單中你看不到的部分，有金額尚未確定。"
   },
   "timeline": {
     "title": "時間軸",
