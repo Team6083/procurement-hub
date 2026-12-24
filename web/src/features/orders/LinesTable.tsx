@@ -13,7 +13,6 @@ import { ErrorAlert } from '../../components/ErrorAlert';
 import { safeHttpUrl } from '../batches/itemForm';
 import { RouteAnchor } from '../../components/RouteLinks';
 import { paths } from '../../paths';
-import { add, parseDecSafe, toFixed, ZERO } from '../batches/decimal';
 import { LineStatusBadge, ProvisionalTip } from './StatusBadges';
 import { StatusBadge } from '../../components/StatusBadge';
 
@@ -159,21 +158,12 @@ export function LinesTable({ order, baseCurrency, teamName, canWrite, onEdit, on
     }
     return out;
   };
-  // The totals row: the goods total in the order currency, the with-checkout sum of the lines shown, separate payments and the net total from the order's totals.
+  // The totals row: the goods total in the order currency, with-checkout costs, separate payments and the net total, all from the order's totals.
   const showTotals = !order.restricted && order.lines.length > 0;
-  const sum = (pick: (l: VendorOrderLine) => string | null) => {
-    let acc = ZERO;
-    for (const l of order.lines) {
-      const v = pick(l);
-      if (v === null) return null;
-      acc = add(acc, parseDecSafe(v));
-    }
-    return toFixed(acc, acc.s);
-  };
   const totalsCell: Record<string, ReactNode> = {
     name: <b>{t('line.totals')}</b>,
     goods: orderMoney(order.totals.linesC),
-    checkout: money(sum((l) => l.sharedBase), order.totals.factorProvisional),
+    checkout: money(order.totals.sharedBase, order.totals.factorProvisional),
     separate: money(order.totals.separateBase, order.lines.some((l) => l.separateProvisional)),
     total: <HStack gap="2" justify="flex-end">{order.totals.provisional && <ProvisionalTip />}<b>{money(order.totals.netBase, order.totals.provisional)}</b></HStack>,
   };

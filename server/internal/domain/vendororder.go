@@ -29,12 +29,14 @@ type OrderTotals struct {
 	OriginalC *Decimal `bson:"originalC" json:"originalC"`
 	Factor    *Decimal `bson:"factor" json:"factor"`
 	// FactorProvisional is true when the factor came from a reference rate.
-	FactorProvisional bool         `bson:"factorProvisional" json:"factorProvisional"`
-	TargetBase        *Decimal     `bson:"targetBase" json:"targetBase"`
-	SeparateBase      *Decimal     `bson:"separateBase" json:"separateBase"`
-	NetBase           *Decimal     `bson:"netBase" json:"netBase"`
-	Provisional       bool         `bson:"provisional" json:"provisional"`
-	Incomplete        []Incomplete `bson:"incomplete" json:"incomplete"`
+	FactorProvisional bool     `bson:"factorProvisional" json:"factorProvisional"`
+	TargetBase        *Decimal `bson:"targetBase" json:"targetBase"`
+	// SharedBase sums the lines' sharedBase; computed when the order is read, not stored.
+	SharedBase   *Decimal     `bson:"-" json:"sharedBase"`
+	SeparateBase *Decimal     `bson:"separateBase" json:"separateBase"`
+	NetBase      *Decimal     `bson:"netBase" json:"netBase"`
+	Provisional  bool         `bson:"provisional" json:"provisional"`
+	Incomplete   []Incomplete `bson:"incomplete" json:"incomplete"`
 }
 
 // VendorOrder is a purchase at one vendor.

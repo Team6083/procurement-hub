@@ -3546,10 +3546,10 @@ components:
       type: object
       description: |
         Every value is null on its own when one of its inputs is missing. `linesC`, `checkoutC` and `originalC` need every line priced;
-        `factor` and `targetBase` need those and a conversion (the charged amount, or the order currency's reference rate); `separateBase` and
-        `netBase` additionally need the base amount of every non-voided separate entry. `incomplete` lists every missing input.
+        `factor` and `targetBase` need those and a conversion (the charged amount, or the order currency's reference rate); `sharedBase`
+        also needs every with_checkout allocation to match a line; `separateBase` and `netBase` additionally need the base amount of every non-voided separate entry. `incomplete` lists every missing input.
         A cancelled order keeps `linesC`, `checkoutC` and `originalC`; everything else is null or false and `incomplete` is empty.
-      required: [linesC, checkoutC, originalC, factor, factorProvisional, targetBase, separateBase, netBase, provisional, incomplete]
+      required: [linesC, checkoutC, originalC, factor, factorProvisional, targetBase, sharedBase, separateBase, netBase, provisional, incomplete]
       properties:
         linesC: { type: [string, "null"], description: "Decimal string, order currency; sum of the lines' lineC. Null when a line has no unit price." }
         checkoutC: { type: [string, "null"], description: "Decimal string; sum of the with_checkout cost entries (order currency). Null when a line has no unit price." }
@@ -3557,9 +3557,10 @@ components:
         factor: { type: [string, "null"], description: "Decimal string; the conversion factor to the base currency. Null when originalC or the conversion is missing." }
         factorProvisional: { type: boolean, description: "True when the factor came from a reference rate." }
         targetBase: { type: [string, "null"], description: "Decimal string; null when factor is null." }
+        sharedBase: { type: [string, "null"], description: "Decimal string; base-currency sum of the lines' sharedBase; null when one of them is." }
         separateBase: { type: [string, "null"], description: "Decimal string; base-currency sum of the separate cost entries; null when an entry's amountBase or allocation is missing, or the base amounts are." }
         netBase: { type: [string, "null"], description: "Decimal string; null when separateBase or targetBase is." }
-        provisional: { type: boolean, description: "True when any provisional flag is true: factorProvisional, or a cost entry's provisional." }
+        provisional: { type: boolean, description: "True when targetBase or netBase uses a reference rate, for the factor or for a separate entry; false while those amounts are null." }
         incomplete: { type: array, items: { $ref: "#/components/schemas/Incomplete" } }
     LineStatus:
       type: string
@@ -3626,8 +3627,8 @@ components:
         sharedBase: { type: [string, "null"], description: "Decimal string; the with_checkout cost entries allocated to this line, in the base currency; null whenever costBase is." }
         separateBase: { type: [string, "null"], description: "Decimal string; the separate payments and refunds allocated to this line; null unless every separate entry has an amountBase." }
         totalBase: { type: [string, "null"], description: "Decimal string; costBase + sharedBase + separateBase; null when any of them is." }
-        costProvisional: { type: boolean, description: "True when costBase and sharedBase use a conversion factor from a reference rate (the order's factorProvisional)." }
-        separateProvisional: { type: boolean, description: "True when a non-voided separate entry allocated to this line has a provisional amountBase." }
+        costProvisional: { type: boolean, description: "True when costBase and sharedBase use a conversion factor from a reference rate (the order's factorProvisional); false while they are null." }
+        separateProvisional: { type: boolean, description: "True when separateBase contains an entry with a provisional amountBase; false while it is null." }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         vendorOrderVersion: { type: integer, format: int64, description: The vendor order version to send in If-Match. }
