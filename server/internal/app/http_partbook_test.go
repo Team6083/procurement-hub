@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/team6083/procurement-hub/server/internal/partbook"
+	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
 func TestHTTPPartbook(t *testing.T) {
@@ -259,4 +262,73 @@ func TestHTTPPartbookNameConflicts(t *testing.T) {
 
 	off := setup(t)
 	off.do(t, call{token: off.root, method: "GET", path: "/api/v1/partbook/name-conflicts"}).expect(503, "partbook_disabled")
+}
+
+// A sync requested while one is running does not touch the running job and leads to exactly one more run (#120).
+func TestHTTPPartbookSyncDuringRun(t *testing.T) {
+	w := setupWith(t, map[string]string{
+		"PARTBOOK_URL": "https://partbook.example.org", "PARTBOOK_CLIENT_ID": "hub", "PARTBOOK_CLIENT_SECRET": "s",
+	})
+	ctx := context.Background()
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	request := func() {
+		t.Helper()
+		w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendors/sync-partbook"}).expect(202)
+	}
+	const owner = "replica-a"
+	claim := func() *store.Job {
+		t.Helper()
+		j, err := w.st.ClaimDueJob(ctx, owner, time.Now().UTC(), time.Minute)
+		if err != nil {
+			t.Fatalf("no sync is due: %v", err)
+		}
+		return j
+	}
+	nothingDue := func() {
+		t.Helper()
+		if j, err := w.st.ClaimDueJob(ctx, "replica-b", time.Now().UTC(), time.Minute); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("a sync is due: %+v, %v", j, err)
+		}
+	}
+	// finish ends a run as the job runner does.
+	finish := func(j *store.Job, interval time.Duration) {
+		t.Helper()
+		if err := w.app.Vendors.RunSyncJob(ctx, j, interval); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.st.CompleteJob(ctx, j.ID, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, interval := range []time.Duration{0, 6 * time.Hour} {
+		request() // the job is absent (first round), then pending for later
+		j := claim()
+		request()
+		request()
+		nothingDue()
+		if ok, err := w.st.RenewLease(ctx, j.ID, owner, time.Now().UTC().Add(time.Minute)); err != nil || !ok {
+			t.Fatalf("interval %v: the running sync lost its lease: %v", interval, err)
+		}
+		finish(j, interval)
+		finish(claim(), interval)
+		nothingDue()
+	}
+	// The periodic run is scheduled for later; a request moves it to now.
+	request()
+	j := claim()
+
+	// A failed run with a request during it is retried without the backoff, once.
+	request()
+	if err := w.st.ReleaseJob(ctx, j.ID, owner, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	j = claim()
+	if j.Attempts != 2 {
+		t.Errorf("attempts = %d, want 2", j.Attempts)
+	}
+	if err := w.st.ReleaseJob(ctx, j.ID, owner, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	nothingDue()
 }
