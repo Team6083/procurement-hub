@@ -14,6 +14,7 @@ import (
 	"github.com/team6083/procurement-hub/server/internal/authz"
 	"github.com/team6083/procurement-hub/server/internal/domain"
 	"github.com/team6083/procurement-hub/server/internal/partbook"
+	"github.com/team6083/procurement-hub/server/internal/store"
 )
 
 // JobVendorsSyncPartbook updates the linked vendors from partbook. There is
@@ -242,7 +243,8 @@ func (s *Vendors) insertFromCompany(ctx context.Context, c *partbook.Company, au
 	return v, err
 }
 
-// ScheduleSyncPartbook asks for a sync run as soon as the job runner can take it.
+// ScheduleSyncPartbook asks for a sync run as soon as the job runner can take it; while a sync is
+// running, one more run follows it.
 func (s *Vendors) ScheduleSyncPartbook(ctx context.Context, actor authz.Actor) error {
 	if !canWriteVendors(actor) {
 		return ErrForbidden
@@ -250,7 +252,7 @@ func (s *Vendors) ScheduleSyncPartbook(ctx context.Context, actor authz.Actor) e
 	if s.pb == nil {
 		return ErrPartbookDisabled
 	}
-	return s.st.UpsertJob(ctx, JobVendorsSyncPartbookKey, JobVendorsSyncPartbook, bsonNow(), bson.M{})
+	return s.st.RequestJob(ctx, JobVendorsSyncPartbookKey, JobVendorsSyncPartbook)
 }
 
 // EnsureSyncJob creates the periodic job on startup when it does not exist.
@@ -259,9 +261,10 @@ func (s *Vendors) EnsureSyncJob(ctx context.Context) error {
 }
 
 // RunSyncJob is the job handler: it syncs, then schedules the next run after
-// interval (0: no periodic run; only manual triggers). When the sync fails
-// the runner retries the job with backoff, so nothing is rescheduled.
-func (s *Vendors) RunSyncJob(ctx context.Context, interval time.Duration) error {
+// interval (0: no periodic run; only manual triggers), or at once when a sync
+// was requested during the run. When the sync fails the runner retries the job
+// with backoff, so nothing is rescheduled.
+func (s *Vendors) RunSyncJob(ctx context.Context, j *store.Job, interval time.Duration) error {
 	if s.pb == nil {
 		return nil
 	}
@@ -271,7 +274,7 @@ func (s *Vendors) RunSyncJob(ctx context.Context, interval time.Duration) error 
 	if interval <= 0 {
 		return nil
 	}
-	return s.st.UpsertJob(ctx, JobVendorsSyncPartbookKey, JobVendorsSyncPartbook, bsonNow().Add(interval), bson.M{})
+	return s.st.RescheduleJob(ctx, j.ID, j.LeaseOwner, bsonNow().Add(interval))
 }
 
 // SyncPartbook mirrors partbook's supplier companies. It lists all of them

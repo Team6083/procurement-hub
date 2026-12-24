@@ -257,6 +257,7 @@ paths:
       summary: Run the partbook vendor sync now (purchasers and system admins)
       description: |
         Schedules the `vendors.sync_partbook` background job to run immediately and returns 202 without waiting for it.
+        While a sync is running it is not interrupted: one more run follows it, however many requests arrive meanwhile.
         The job mirrors partbook's supplier companies: it lists all of them (an upstream failure aborts the run and the job
         is retried), creates an active vendor for each company that has no linked vendor (audit `vendor.partbook_created`;
         skipped and logged when its name or an alias collides with any vendor's name or alias, so local vendors are never auto-linked),
