@@ -34,6 +34,7 @@ func (a *BatchesAPI) Mount(r chi.Router) {
 	r.Get("/batches/{id}/items", a.listItems)
 	r.Post("/batches/{id}/items", a.addItem)
 	r.Post("/batches/{id}/reviews", a.review)
+	r.Post("/batches/{id}/match-vendors", a.matchVendors)
 	r.Put("/items/{id}", a.putItem)
 	r.Post("/items/{id}/withdraw", a.withdrawItem)
 	r.Delete("/items/{id}", a.deleteItem)
@@ -646,4 +647,23 @@ func (a *BatchesAPI) teamAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, newPage(pg.Events, pg.NextCursor))
+}
+
+func (a *BatchesAPI) matchVendors(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "id")
+	if !ok {
+		return
+	}
+	ver, e := ifMatch(r)
+	if e != nil {
+		WriteError(w, e)
+		return
+	}
+	res, err := a.Items.MatchVendors(r.Context(), a.actor(r).Actor, id, ver)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	setETag(w, res.Batch.Version)
+	WriteJSON(w, http.StatusOK, res)
 }

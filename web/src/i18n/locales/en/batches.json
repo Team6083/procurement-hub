@@ -181,6 +181,17 @@
     "externalUndo": "Undo handled outside the system",
     "externalUndoHelp": "Remove the handled-outside mark from {{name}}? A reason is required."
   },
+  "matchVendors": {
+    "button": "Match vendors",
+    "hint": "Link items whose typed vendor name is now in the vendor list",
+    "linked_one": "{{count}} item linked to a vendor",
+    "linked_other": "{{count}} items linked to vendors",
+    "none": "No item could be linked",
+    "vendor": "{{name}} ({{count}})",
+    "unmatched_one": "{{count}} item still has no matching vendor.",
+    "unmatched_other": "{{count}} items still have no matching vendor.",
+    "failed": "Vendors could not be matched"
+  },
   "totals": {
     "none": "No amounts.",
     "inCurrency": "Items in {{currency}}",
@@ -237,7 +248,8 @@
       "item_force_rejected": "Item force-rejected",
       "item_unpurchasable": "Item marked unpurchasable",
       "item_external": "Item marked as handled outside the system",
-      "item_external_undone": "Handled-outside mark removed"
+      "item_external_undone": "Handled-outside mark removed",
+      "item_vendor_matched": "Item linked to a vendor"
     }
   },
   "tasks": {

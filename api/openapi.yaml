@@ -1122,6 +1122,38 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/match-vendors:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      operationId: matchBatchVendors
+      summary: Match the items' typed vendor names to the vendor list again (team admins and purchasers)
+      description: |
+        For vendors and aliases added after the items were written. Every item without a vendor (`vendorId` null) whose `vendorName`
+        equals an active vendor's name or alias (case-insensitive) is linked to that vendor. Items that already have a vendor, are
+        `withdrawn` or `rejected`, or have draft or placed vendor order lines are left alone. Item statuses and reviews do not change, and a
+        `returned` item does not count as edited. Each linked item is audited as `item.vendor_matched`.
+
+        Allowed in every status except completed, cancelled and proposal_rejected (422 `batch_closed`); archived teams get 422
+        `team_archived`. `If-Match` is the batch version, which goes up only when an item was linked. Takes no body.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: The batch and what was linked
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MatchVendorsResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /items/{id}:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -1579,7 +1611,7 @@ paths:
       description: |
         Items of review-confirmed batches (not purchased outside) with `toPurchaseQuantity > 0`, grouped by vendor (`vendorId` null is the
         "other" group, last, its items sorted by `vendorName`). An item belongs to a vendor only through its `vendorId` (a typed vendor name that matches a vendor is resolved
-        when the item is written, never here); a deactivated vendor still forms its own group, marked `inactive`. Each item carries the quantity already in draft lines (`draftQuantity`) and the placed quantity (`orderedQuantity`).
+        when the item's vendor is written or by `matchBatchVendors`, never here); a deactivated vendor still forms its own group, marked `inactive`. Each item carries the quantity already in draft lines (`draftQuantity`) and the placed quantity (`orderedQuantity`).
         Purchasers only (403 otherwise). Not paginated.
       parameters:
         - { name: vendorId, in: query, schema: { type: string } }
@@ -3223,7 +3255,7 @@ components:
         subgroupId: { type: string }
         name: { type: string, maxLength: 300 }
         vendorId: { type: [string, "null"], description: "A vendor from the list (the name is then taken from it); 400 when unknown." }
-        vendorName: { type: string, description: "Free-text vendor when vendorId is null. Without a vendorId, a name that matches an active vendor's name or alias (case-insensitive) is resolved to that vendor when the item is saved (`vendorId` and the vendor's name are then stored); otherwise the text stays here with no vendor." }
+        vendorName: { type: string, description: "Free-text vendor when vendorId is null. Without a vendorId, a name that matches an active vendor's name or alias (case-insensitive) is resolved to that vendor when the item is created or its vendor is edited (`vendorId` and the vendor's name are then stored); otherwise the text stays here with no vendor. An edit that leaves the typed name unchanged does not match it again; `matchBatchVendors` does." }
         sku: { type: string }
         quantity: { type: integer, minimum: 1 }
         estimatedUnitPrice: { $ref: "#/components/schemas/Money" }
@@ -3258,6 +3290,22 @@ components:
       properties:
         batch: { $ref: "#/components/schemas/Batch" }
         items: { type: array, items: { $ref: "#/components/schemas/Item" } }
+    MatchVendorsResult:
+      type: object
+      required: [batch, linked, unmatchedCount]
+      properties:
+        batch: { $ref: "#/components/schemas/Batch" }
+        linked:
+          type: array
+          description: The vendors items were linked to; empty when nothing matched.
+          items:
+            type: object
+            required: [vendorId, vendorName, count]
+            properties:
+              vendorId: { type: string }
+              vendorName: { type: string }
+              count: { type: integer, description: Items linked to this vendor. }
+        unmatchedCount: { type: integer, description: "Items, not withdrawn or rejected, with a typed vendor name that matches no active vendor." }
     ResubmitRequest:
       type: object
       additionalProperties: false

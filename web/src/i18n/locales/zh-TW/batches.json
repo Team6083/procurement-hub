@@ -181,6 +181,15 @@
     "externalUndo": "撤銷系統外處理",
     "externalUndoHelp": "要移除 {{name}} 的系統外處理標記嗎？必須填寫原因。"
   },
+  "matchVendors": {
+    "button": "重新對應供應商",
+    "hint": "把自行輸入、但現在已在供應商清單中的名稱連結到該供應商",
+    "linked": "已將 {{count}} 個品項連結到供應商",
+    "none": "沒有可連結的品項",
+    "vendor": "{{name}}（{{count}}）",
+    "unmatched": "還有 {{count}} 個品項找不到對應的供應商。",
+    "failed": "無法對應供應商"
+  },
   "totals": {
     "none": "沒有金額。",
     "inCurrency": "{{currency}} 品項",
@@ -236,7 +245,8 @@
       "item_force_rejected": "品項已強制駁回",
       "item_unpurchasable": "品項已標記為無法購買",
       "item_external": "品項已標記為系統外處理",
-      "item_external_undone": "已撤銷系統外處理標記"
+      "item_external_undone": "已撤銷系統外處理標記",
+      "item_vendor_matched": "品項已對應供應商"
     }
   },
   "tasks": {

@@ -1,12 +1,12 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from './context';
-import { deleteBatch, submitBatchProposal } from './generated/endpoints';
+import { deleteBatch, matchBatchVendors, submitBatchProposal } from './generated/endpoints';
 import { AUDIT_PAGE_SIZE, keys } from './keys';
 import type {
-  AssignmentsRequest, AuditEvent, Batch, BatchAction, Item, ItemRequest, ItemWithLines, MyTasks, Page, PatchBatchRequest, ReviewRequest, ReviewResult,
+  AssignmentsRequest, AuditEvent, Batch, BatchAction, Item, ItemRequest, ItemWithLines, MatchVendorsResult, MyTasks, Page, PatchBatchRequest, ReviewRequest, ReviewResult,
 } from './types';
 import { useGuardedMutation } from './useGuardedMutation';
-import { ifMatch, ifMatchHeader, useVersionedMutation } from './versioned';
+import { ifMatch, ifMatchHeader, serial, useVersionedMutation } from './versioned';
 
 export interface BatchFilters {
   teamId?: string;
@@ -137,3 +137,16 @@ export function useItemAction() {
 export const useReview = (batchId: string) =>
   useVersionedMutation<ReviewRequest, Batch>(keys.batch(batchId), async (api, body) => (await api.post<ReviewResult>(`/batches/${batchId}/reviews`, body)).batch);
 
+/** POST /batches/{id}/match-vendors: links items to vendors added after they were written; the result says what was linked. */
+export function useMatchVendors(batchId: string) {
+  const qc = useQueryClient();
+  const key = keys.batch(batchId);
+  return useGuardedMutation<void, MatchVendorsResult>({
+    mutationFn: () =>
+      serial(JSON.stringify(key), async () => {
+        const r = await matchBatchVendors(batchId, ifMatch(qc.getQueryData<Batch>(key)?.version ?? 0));
+        qc.setQueryData(key, r.batch);
+        return r;
+      }),
+  });
+}

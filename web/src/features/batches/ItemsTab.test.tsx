@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { useItems } from '../../api/batches';
+import { keys } from '../../api/keys';
 import i18n from '../../i18n';
 import { apiError, batch, item, renderWithApi, team } from '../../test/fakeApi';
 import { chooseMenuItem, closeMenu, filterOptions, openRowMenu, rowWith, selectionBar } from '../../test/dataTable';
@@ -293,5 +294,27 @@ describe('ItemsTab grouping', () => {
     expect(screen.getByText('Bolt', { selector: 'p' })).toBeTruthy();
     expect(screen.getAllByText('1 item')).toHaveLength(2);
     window.localStorage.clear();
+  });
+});
+
+describe('ItemsTab match vendors', () => {
+  const button = () => screen.queryByRole('button', { name: /Match vendors/ });
+  const showItems = (items: ReturnType<typeof item>[], c = caller(), routes = {}) =>
+    renderWithApi(<ItemsTab batch={ordering} team={team()} caller={c} items={items} nameOf={() => 'Alice'} defaultSubgroupId="g1" />, routes);
+
+  it('posts with the batch version', async () => {
+    const { calls, qc } = showItems([item(1, { status: 'approved', vendorName: 'Zed' })], caller(), {
+      'POST /batches/b1/match-vendors': { batch: ordering, linked: [{ vendorId: 'v1', vendorName: 'Alpha', count: 1 }], unmatchedCount: 0 },
+    });
+    qc.setQueryData(keys.batch('b1'), ordering);
+    await act(async () => { fireEvent.click(button()!); });
+    await waitFor(() => expect(calls.find((c) => c.path === '/batches/b1/match-vendors')?.headers).toMatchObject({ 'If-Match': '"2"' }));
+  });
+  it('is hidden without a typed vendor name left to match, and from other members', () => {
+    showItems([item(1, { status: 'approved', vendorId: 'v1' }), item(2, { status: 'withdrawn' })]);
+    expect(button()).toBeNull();
+    cleanup();
+    showItems([item(1, { status: 'approved' })], caller('member', 'someone'));
+    expect(button()).toBeNull();
   });
 });

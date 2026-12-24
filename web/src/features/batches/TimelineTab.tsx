@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBan, LuCheck, LuCircleCheck, LuEye, LuFilePlus, LuPencil, LuPlay, LuRotateCcw, LuSend, LuShoppingCart, LuTrash2, LuUsers, LuUndo2, LuX } from 'react-icons/lu';
+import { LuBan, LuCheck, LuCircleCheck, LuEye, LuFilePlus, LuLink, LuPencil, LuPlay, LuRotateCcw, LuSend, LuShoppingCart, LuTrash2, LuUsers, LuUndo2, LuX } from 'react-icons/lu';
 import { useBatchAudit } from '../../api/batches';
 import type { AuditEvent } from '../../api/types';
 import { AuditTimeline, auditActionKey, isSystemActor } from '../../components/AuditTimeline';
@@ -11,7 +11,7 @@ const actionIcons: Record<string, ReactNode> = {
   'batch.cancel': <LuBan />, 'batch.reject_proposal': <LuX />, 'batch.withdraw_proposal': <LuUndo2 />, 'batch.auto_transition': <LuPlay />,
   'item.created': <LuFilePlus />, 'item.updated': <LuPencil />, 'item.withdrawn': <LuUndo2 />, 'item.deleted': <LuTrash2 />, 'item.resubmitted': <LuSend />,
   'item.approved': <LuCheck />, 'item.returned': <LuRotateCcw />, 'item.rejected': <LuX />, 'item.force_rejected': <LuBan />,
-  'item.unpurchasable': <LuShoppingCart />, 'item.external': <LuShoppingCart />, 'item.external_undone': <LuUndo2 />,
+  'item.unpurchasable': <LuShoppingCart />, 'item.external': <LuShoppingCart />, 'item.external_undone': <LuUndo2 />, 'item.vendor_matched': <LuLink />,
 };
 
 /** `#seqNo name` of the item an `item.deleted` event removed, from its stored snapshot. */
@@ -29,6 +29,7 @@ export function TimelineTab({ batchId, nameOf }: { batchId: string; nameOf: (id:
   const audit = useBatchAudit(batchId);
   const statusChange = (ev: AuditEvent) => {
     if (ev.action === 'item.deleted') return deletedItemLabel(ev);
+    if (ev.action === 'item.vendor_matched') return ev.changes?.[0] ? `${String(ev.changes[0].from)} → ${String(ev.changes[0].to)}` : null;
     const c = ev.changes?.find((x) => x.field === 'status');
     if (!c || typeof c.to !== 'string' || !c.to) return null;
     const label = (s: unknown) => (typeof s === 'string' && s ? t(`${ev.objectType === 'item' ? 'itemStatus' : 'status'}.${s}`, { defaultValue: s }) : '');
