@@ -1087,6 +1087,51 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/move:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      operationId: moveBatchItems
+      summary: Move undecided items to another batch of the team or to a new one, all or nothing
+      description: |
+        1 to 1000 items of this batch, no duplicates, and either `targetBatchId` or `newBatch`.
+
+        Only `pending` and `returned` items move (422 `item_not_movable`). Requesters move their own items while they could edit or withdraw them;
+        team admins move any item while the batch is `draft`, `proposed`, `collecting` or `reviewing`.
+
+        The target must be another batch of the same team (400 otherwise) that is `collecting`, a `draft` (team admins) or the caller's own
+        `proposal_draft` or `proposed` batch; any other status is 422 `batch_not_collecting`. `newBatch` follows the rules of `createBatch`: a `draft` for a
+        team admin, a `proposal_draft` for everyone else or with `propose=true`. The batch is only created when the items move.
+        Only the caller's own items can go to a `proposal_draft`, because nobody else sees it (422 `item_not_movable`).
+
+        A moved item keeps its id and requester, gets the next `seqNo` of the target and is `pending` there: an earlier review and reply note
+        are cleared (the audit log keeps them). `relatedItemId` is cleared unless that item moves too. Both batches' timelines show the move
+        (`item.moved_out`, `item.moved_in`).
+
+        This endpoint does not use `If-Match`; each item carries its `version` instead (428 `if_match_required` without). When any version is stale nothing moves and
+        the response is 412 `version_conflict` with `details.items`, in request order. `ETag` is the target batch's version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveItemsRequest" }
+      responses:
+        "200":
+          description: The target batch and the moved items, by their former number
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoveItemsResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /batches/{id}/items/import:
     parameters:
       - $ref: "#/components/parameters/BatchId"
@@ -2778,7 +2823,7 @@ components:
         Business-rule violation. Codes: `team_slug_taken`, `team_archived`,
         `member_no_role_source`, `member_managed_by_sso`, `role_mapping_managed`, `batch_not_collecting`,
         `batch_not_reviewing`, `batch_closed`, `assignments_incomplete`, `deadline_required`, `deadline_not_in_future`,
-        `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch), `import_invalid` (`details.errors`),
+        `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch), `import_invalid` (`details.errors`), `item_not_movable`,
         `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
         `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
         `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`, `partbook_invalid_company`.
@@ -3891,6 +3936,30 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
         nextCursor: { type: [string, "null"] }
+    MoveItemsRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemId, version]
+            properties:
+              itemId: { type: string }
+              version: { type: integer, format: int64 }
+        targetBatchId: { type: string }
+        newBatch: { $ref: "#/components/schemas/CreateBatchRequest" }
+    MoveItemsResult:
+      type: object
+      required: [batch, items]
+      properties:
+        batch: { $ref: "#/components/schemas/Batch" }
+        items: { type: array, items: { $ref: "#/components/schemas/Item" } }
     ImportResult:
       type: object
       required: [rows, created, unmatchedVendors]
@@ -3920,7 +3989,7 @@ components:
               type: object
               description: |
                 Extra data. `fields` (400 `invalid_request`): `FieldError` list. `blockers` (409 `blocked_by_dependency`):
-                `Blocker` list, grouped by object type. `items` (412 `version_conflict` on `reviewItems`): `ItemVersionResult` list. Other codes add their own keys (`value`, `remaining`, `entries`).
+                `Blocker` list, grouped by object type. `items` (412 `version_conflict` on `reviewItems` and `moveBatchItems`): `ItemVersionResult` list. Other codes add their own keys (`value`, `remaining`, `entries`).
               additionalProperties: true
               properties:
                 fields: { type: array, items: { $ref: "#/components/schemas/FieldError" } }
@@ -3995,6 +4064,7 @@ components:
         - batch_closed
         - batch_item_limit
         - import_invalid
+        - item_not_movable
         - assignments_incomplete
         - deadline_required
         - deadline_not_in_future

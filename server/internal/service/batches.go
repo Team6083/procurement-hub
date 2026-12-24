@@ -140,6 +140,19 @@ type CreateBatchInput struct {
 
 // Create makes a draft batch (team admin, propose=false) or a proposal draft (any member).
 func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, in CreateBatchInput) (*domain.Batch, error) {
+	var b *domain.Batch
+	err := s.st.WithTx(ctx, func(ctx context.Context) (err error) {
+		b, err = s.create(ctx, actor, teamID, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// create is Create in the caller's transaction.
+func (s *Batches) create(ctx context.Context, actor authz.Actor, teamID bson.ObjectID, in CreateBatchInput) (*domain.Batch, error) {
 	t, err := visibleTeam(ctx, s.st, actor, teamID)
 	if err != nil {
 		return nil, err
@@ -160,20 +173,17 @@ func (s *Batches) Create(ctx context.Context, actor authz.Actor, teamID bson.Obj
 	default:
 		return nil, ErrForbidden
 	}
-	err = s.st.WithTx(ctx, func(ctx context.Context) error {
-		if b.Status != domain.BatchProposalDraft { // a draft is numbered when it is submitted
-			n, err := s.st.NextBatchNumber(ctx, teamID)
-			if err != nil {
-				return mapStore(err)
-			}
-			b.Number = &n
+	if b.Status != domain.BatchProposalDraft { // a draft is numbered when it is submitted
+		n, err := s.st.NextBatchNumber(ctx, teamID)
+		if err != nil {
+			return nil, mapStore(err)
 		}
-		if err := s.st.InsertBatch(ctx, b); err != nil {
-			return err
-		}
-		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, "batch.created", domain.AuditChange{Field: "status", From: "", To: string(b.Status)}))
-	})
-	if err != nil {
+		b.Number = &n
+	}
+	if err := s.st.InsertBatch(ctx, b); err != nil {
+		return nil, err
+	}
+	if err := s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, "batch.created", domain.AuditChange{Field: "status", From: "", To: string(b.Status)})); err != nil {
 		return nil, err
 	}
 	return b, nil
