@@ -110,7 +110,8 @@ func (s *Timeline) ForBatch(ctx context.Context, actor authz.Actor, batchID, aft
 	return s.nameItems(ctx, s.visible(ctx, actor, pg))
 }
 
-// ForItem returns a page of an item's timeline.
+// ForItem returns a page of an item's timeline. Events from a batch the item was
+// moved out of are left out when the caller cannot read that batch.
 func (s *Timeline) ForItem(ctx context.Context, actor authz.Actor, itemID, after bson.ObjectID, limit int, newestFirst bool) (*audit.Page, error) {
 	if _, _, _, err := s.items.loadItem(ctx, actor, itemID); err != nil {
 		return nil, err
@@ -119,6 +120,23 @@ func (s *Timeline) ForItem(ctx context.Context, actor authz.Actor, itemID, after
 	if err != nil {
 		return nil, err
 	}
+	readable := map[bson.ObjectID]bool{}
+	out := make([]domain.AuditEvent, 0, len(pg.Events))
+	for _, ev := range pg.Events {
+		ok, known := readable[ev.BatchID]
+		if !known {
+			_, _, err := s.batches.load(ctx, actor, ev.BatchID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
+			ok = err == nil
+			readable[ev.BatchID] = ok
+		}
+		if ok {
+			out = append(out, ev)
+		}
+	}
+	pg.Events = out
 	return s.nameItems(ctx, pg)
 }
 

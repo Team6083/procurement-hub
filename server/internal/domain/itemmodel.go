@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -59,8 +60,10 @@ type Item struct {
 	Purpose            string         `bson:"purpose" json:"purpose"`
 	Notes              string         `bson:"notes,omitempty" json:"notes"`
 	ProductURL         string         `bson:"productUrl,omitempty" json:"productUrl"`
-	Status             ItemStatus     `bson:"status" json:"status"`
-	Review             *Review        `bson:"review" json:"review"`
+	// NeededBy is the latest date (YYYY-MM-DD) the requester needs the item; nil for none.
+	NeededBy *string    `bson:"neededBy,omitempty" json:"neededBy"`
+	Status   ItemStatus `bson:"status" json:"status"`
+	Review   *Review    `bson:"review" json:"review"`
 	// FirstReviewedAt is the time of the first review decision. It is never
 	// cleared, not even by undoing the decision; it decides whether
 	// the item can still be deleted.
@@ -101,6 +104,7 @@ type ItemFields struct {
 	Purpose            string
 	Notes              string
 	ProductURL         string
+	NeededBy           *string
 }
 
 // ValidateItemFields checks required fields and formats (purpose is checked by the caller: only team admins may leave it empty), returning field → message.
@@ -137,6 +141,11 @@ func ValidateItemFields(f ItemFields, supportedCurrencies []string, cur Currenci
 			errs["estimatedUnitPrice"] = fmt.Sprintf("at most %d fractional digits for %s", n, f.EstimatedUnitPrice.Currency)
 		}
 	}
+	if f.NeededBy != nil {
+		if _, err := time.Parse(time.DateOnly, *f.NeededBy); err != nil {
+			errs["neededBy"] = "must be a date (YYYY-MM-DD)"
+		}
+	}
 	if f.ProductURL != "" {
 		u, err := url.Parse(f.ProductURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -144,4 +153,15 @@ func ValidateItemFields(f ItemFields, supportedCurrencies []string, cur Currenci
 		}
 	}
 	return errs
+}
+
+// DefaultPriority is the priority a new item starts with: 3, or the closest one
+// the team uses; the less urgent of two equally close ones.
+func DefaultPriority(enabled []int) int {
+	for _, p := range []int{3, 2, 4, 1, 5} {
+		if slices.Contains(enabled, p) {
+			return p
+		}
+	}
+	return 3
 }

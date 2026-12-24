@@ -10,6 +10,7 @@ export function toForm(team: Team): GeneralForm {
     visibility: team.visibility,
     locale: team.locale,
     priority: { '1': p['1'] ?? '', '2': p['2'] ?? '', '3': p['3'] ?? '', '4': p['4'] ?? '', '5': p['5'] ?? '' },
+    enabledPriorities: team.enabledPriorities,
   };
 }
 
@@ -23,5 +24,6 @@ export function diffGeneral(team: Team, v: GeneralForm): PatchTeamRequest {
   const next = cleanPriorityLabels(v.priority);
   const prev = cleanPriorityLabels(toForm(team).priority);
   if (JSON.stringify(next) !== JSON.stringify(prev)) body.priorityLabels = next;
+  if (v.enabledPriorities.join() !== team.enabledPriorities.join()) body.enabledPriorities = v.enabledPriorities;
   return body;
 }

@@ -67,6 +67,9 @@ const (
 	// IncompleteAllocation: an entry's allocation matches no line, or its
 	// manual amounts do not add up (EntryNo says which).
 	IncompleteAllocation = "allocation_invalid"
+	// IncompleteNotVisible stands in a restricted view for every reason about
+	// something the viewer cannot see (see RestrictIncomplete); it is never stored.
+	IncompleteNotVisible = "not_visible"
 )
 
 // Incomplete names one reason; LineNo is set for line_missing_price, EntryNo
@@ -76,6 +79,25 @@ type Incomplete struct {
 	LineNo   int    `bson:"lineNo" json:"lineNo,omitempty"`
 	EntryNo  int    `bson:"entryNo" json:"entryNo,omitempty"`
 	Currency string `bson:"currency" json:"currency,omitempty"`
+}
+
+// RestrictIncomplete reduces the reasons to what a viewer of only the given
+// lines may know: the missing prices of those lines and a missing conversion of
+// the order currency. All others together become one IncompleteNotVisible.
+func RestrictIncomplete(reasons []Incomplete, visibleLines map[int]bool) []Incomplete {
+	out := []Incomplete{}
+	hidden := false
+	for _, r := range reasons {
+		if r.Code == IncompleteNoConversion || (r.Code == IncompleteMissingPrice && visibleLines[r.LineNo]) {
+			out = append(out, r)
+		} else {
+			hidden = true
+		}
+	}
+	if hidden {
+		out = append(out, Incomplete{Code: IncompleteNotVisible})
+	}
+	return out
 }
 
 // LineCost is one line's computed amounts. Each value is nil when one of its

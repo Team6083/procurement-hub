@@ -257,6 +257,7 @@ paths:
       summary: Run the partbook vendor sync now (purchasers and system admins)
       description: |
         Schedules the `vendors.sync_partbook` background job to run immediately and returns 202 without waiting for it.
+        While a sync is running it is not interrupted: one more run follows it, however many requests arrive meanwhile.
         The job mirrors partbook's supplier companies: it lists all of them (an upstream failure aborts the run and the job
         is retried), creates an active vendor for each company that has no linked vendor (audit `vendor.partbook_created`;
         skipped and logged when its name or an alias collides with any vendor's name or alias, so local vendors are never auto-linked),
@@ -470,10 +471,11 @@ paths:
       operationId: patchTeam
       summary: Update team settings, or archive/unarchive (system admin)
       description: |
-        Team admins (and system admins) may change `name`, `description`, `visibility`, `locale` and
-        `priorityLabels`. `archived` is system-admin only and must not be combined with other fields
+        Team admins (and system admins) may change `name`, `description`, `visibility`, `locale`,
+        `priorityLabels` and `enabledPriorities`. `archived` is system-admin only and must not be combined with other fields
         (400 `invalid_request`). Archived teams reject other edits with 422 `team_archived`.
         `priorityLabels` keys must be "1" to "5"; labels are at most 200 characters; the map replaces the stored one.
+        `enabledPriorities` is any non-empty selection of 1 to 5 and replaces the stored one; levels keep their number, and existing items keep theirs.
         A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -1061,7 +1063,7 @@ paths:
         none; no channel message). `relatedItemId` (optional, create only) must be an item of the same batch (400 `invalid_request`).
         Other batch statuses fail with 422 `batch_not_collecting`; non-members get 403; archived teams 422 `team_archived`.
         If `subgroupId` is empty the caller's effective default subgroup (`effectiveSubgroupId` of their membership) is used. Field errors are 400 `invalid_request`
-        (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required unless the caller is a team admin, who may leave it empty),
+        (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5, one of the team's `enabledPriorities`), purpose (required unless the caller is a team admin, who may leave it empty),
         estimatedUnitPrice (non-negative, supported currency, and at most the currency's minor-unit fractional digits:
         ISO 4217, or the server's BASE_CURRENCY_DECIMALS for the base currency if set), productUrl (http/https), subgroupId (active subgroup).
         `autoFilledFields` and `lookupProvider` record product-lookup provenance and are only honoured on create.
@@ -1085,6 +1087,136 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/move:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      operationId: moveBatchItems
+      summary: Move undecided items to another batch of the team or to a new one, all or nothing
+      description: |
+        1 to 1000 items of this batch, no duplicates, and either `targetBatchId` or `newBatch`.
+
+        Only `pending` and `returned` items move (422 `item_not_movable`). Requesters move their own items while they could edit or withdraw them;
+        team admins move any item while the batch is `draft`, `proposed`, `collecting` or `reviewing`.
+
+        The target must be another batch of the same team (400 otherwise) that is `collecting`, a `draft` (team admins) or the caller's own
+        `proposal_draft` or `proposed` batch; any other status is 422 `batch_not_collecting`. `newBatch` follows the rules of `createBatch`: a `draft` for a
+        team admin, a `proposal_draft` for everyone else or with `propose=true`. The batch is only created when the items move.
+        Only the caller's own items can go to a `proposal_draft`, because nobody else sees it (422 `item_not_movable`).
+
+        A moved item keeps its id and requester, gets the next `seqNo` of the target and is `pending` there: an earlier review and reply note
+        are cleared (the audit log keeps them). `relatedItemId` is cleared unless that item moves too. Both batches' timelines show the move
+        (`item.moved_out`, `item.moved_in`).
+
+        This endpoint does not use `If-Match`; each item carries its `version` instead (428 `if_match_required` without). When any version is stale nothing moves and
+        the response is 412 `version_conflict` with `details.items`, in request order. `ETag` is the target batch's version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveItemsRequest" }
+      responses:
+        "200":
+          description: The target batch and the moved items, by their former number
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoveItemsResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/import:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      operationId: importBatchItems
+      summary: Create items from a CSV file, all or nothing (whoever may add items, see `addBatchItem`)
+      description: |
+        The file is UTF-8 (a BOM is optional), comma-separated, with a header row; at most 5 MB and 1000 items (413 `payload_too_large`).
+        Columns, in any order: `name`, `quantity`, `unit_price` (required), `subgroup`, `vendor`, `sku`, `currency`, `priority`, `purpose`,
+        `notes`, `product_url`, `needed_by`. Field rules are those of `addBatchItem`.
+        `subgroup` and `vendor` match a name or alias, ignoring case. An unknown subgroup is an error; a vendor that matches none is kept as text and
+        listed in `unmatchedVendors`. Empty cells: `subgroup` uses the caller's default subgroup, `currency` the base currency, `priority` (1 to 5, or `P1` to
+        `P5`) the team's enabled level closest to 3 (the lower of two). Blank rows are skipped. A leading `'` before `=`, `+`, `-` or `@` is removed.
+
+        When anything is invalid nothing is created and the answer is 422 `import_invalid` with `details.errors`, a list of `ImportError`.
+        `dryRun=true` runs the same checks and answers 200 without creating anything.
+      parameters:
+        - { name: dryRun, in: query, schema: { type: string, enum: ["true", "false"] } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Dry run without errors
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "201":
+          description: Items created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/import-template:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    get:
+      operationId: getItemImportTemplate
+      summary: An empty CSV file with the import columns (anyone who can read the batch)
+      responses:
+        "200":
+          description: CSV file (UTF-8 with BOM, RFC 4180)
+          headers:
+            Content-Disposition: { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/export:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    get:
+      operationId: exportBatchItems
+      summary: All items of the batch as CSV (anyone who can read the whole batch)
+      description: |
+        One row per item, withdrawn ones included: the item fields, review state, purchasing progress, ordered and received quantity, estimated amount
+        and actual cost (base currency; empty until it is known). Amounts have the fixed number of decimals of their currency. Text that starts with `=`, `+`, `-`,
+        `@`, a tab or a carriage return gets a leading `'`. Purchasers and receivers who only get the reduced view of the batch get 404.
+      responses:
+        "200":
+          description: CSV file (UTF-8 with BOM, RFC 4180)
+          headers:
+            Content-Disposition: { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /batches/{id}/reviews:
     parameters:
@@ -1273,6 +1405,47 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /items/{id}/needed-by:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: setItemNeededBy
+      summary: Change the needed-by date of an approved item (team admins and system admins)
+      description: |
+        For an `approved` item of a review-confirmed batch that is still being purchased: 409 `invalid_transition` otherwise, or when its
+        fulfillment is finished (`received`, `closed`, `unpurchasable` or `external`). The item is not reviewed again. Before the approval
+        the date is part of the item (`putItem`).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NeededByRequest" }
+      responses:
+        "200":
+          description: Updated item
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`invalid_transition`."
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "428": { $ref: "#/components/responses/IfMatchRequired" }
@@ -1484,7 +1657,7 @@ paths:
       summary: Copy a withdrawn item into a new pending item of the same batch
       parameters:
         - $ref: "#/components/parameters/IfMatch"
-      description: Allowed to the requester and team admins while the batch accepts items (422 `batch_not_collecting` otherwise). Takes no body; `If-Match` carries the withdrawn item's version (428 `if_match_required`, 412 `version_conflict`).
+      description: Allowed to the requester and team admins while the batch accepts items (422 `batch_not_collecting` otherwise). Takes no body; `If-Match` carries the withdrawn item's version (428 `if_match_required`, 412 `version_conflict`). An empty purpose and a priority the team has turned off are copied as they are, also for members.
       responses:
         "201":
           description: Item
@@ -1567,6 +1740,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditEventPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /reports/costs:
+    get:
+      operationId: getCostReport
+      summary: "Cost report: one row per line of the placed vendor orders"
+      description: |
+        `from` and `to` bound the date an order was placed (UTC, both inclusive). Purchasers, receivers and system admins may query every team;
+        everyone else must give a `teamId` (400 without) of a team they are a member of (403 otherwise; 404 when they cannot see the team).
+        The amounts are the order's own allocation: over all teams the rows of an order add up to its `netBase`. An amount that is not known yet
+        is null (empty in CSV) and `notes` says why. Rows are ordered by placing time, order and line. Not paginated.
+      parameters:
+        - { name: teamId, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: format, in: query, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200":
+          description: "The report; `format=csv` downloads it as a file (UTF-8 with BOM, RFC 4180, fixed decimals per currency)."
+          headers:
+            Content-Disposition: { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CostReport" }
+            text/csv:
+              schema: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2496,6 +2698,9 @@ components:
       scheme: bearer
       bearerFormat: JWT
   headers:
+    ContentDisposition:
+      description: "`attachment` with the file name, encoded per RFC 5987."
+      schema: { type: string }
     XRequestID:
       description: |
         Request id for log correlation: the client's `X-Request-ID` when valid, otherwise one generated by the
@@ -2648,7 +2853,7 @@ components:
         Business-rule violation. Codes: `team_slug_taken`, `team_archived`,
         `member_no_role_source`, `member_managed_by_sso`, `role_mapping_managed`, `batch_not_collecting`,
         `batch_not_reviewing`, `batch_closed`, `assignments_incomplete`, `deadline_required`, `deadline_not_in_future`,
-        `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
+        `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch), `import_invalid` (`details.errors`), `item_not_movable`,
         `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
         `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
         `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`, `partbook_invalid_company`.
@@ -2853,7 +3058,7 @@ components:
     Team:
       description: Full team, returned to members and system admins.
       type: object
-      required: [id, slug, name, description, visibility, locale, priorityLabels, subgroups, archived, createdAt, updatedAt, version]
+      required: [id, slug, name, description, visibility, locale, priorityLabels, enabledPriorities, subgroups, archived, createdAt, updatedAt, version]
       properties:
         id: { type: string }
         slug: { type: string }
@@ -2865,6 +3070,10 @@ components:
           type: [object, "null"]
           description: Keys "1" to "5". Null or missing keys mean the built-in default label applies.
           additionalProperties: { type: string }
+        enabledPriorities:
+          type: array
+          description: The priorities (1 to 5, 5 is the most urgent) the team offers for its items, ascending. Items keep a priority that was turned off later.
+          items: { type: integer, minimum: 1, maximum: 5 }
         subgroups:
           type: array
           items: { $ref: "#/components/schemas/Subgroup" }
@@ -2893,6 +3102,11 @@ components:
           type: object
           propertyNames: { enum: ["1", "2", "3", "4", "5"] }
           additionalProperties: { type: string, maxLength: 200 }
+        enabledPriorities:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: integer, minimum: 1, maximum: 5 }
         archived:
           type: boolean
           description: System admin only; cannot be combined with other fields.
@@ -3161,7 +3375,7 @@ components:
         autoFilledFields: { type: array, items: { type: string } }
     Item:
       type: object
-      required: [id, teamId, batchId, seqNo, requesterId, subgroupId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, notes, productUrl, status, review, firstReviewedAt, relatedItemId, resubmitNote, lookup, unpurchasable, external, fulfillment, plannedQuantity, toPurchaseQuantity, orderedQuantity, receivedQuantity, costBase, customFields, createdAt, updatedAt, version]
+      required: [id, teamId, batchId, seqNo, requesterId, subgroupId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, notes, productUrl, neededBy, status, review, firstReviewedAt, relatedItemId, resubmitNote, lookup, unpurchasable, external, fulfillment, plannedQuantity, toPurchaseQuantity, orderedQuantity, receivedQuantity, costBase, customFields, createdAt, updatedAt, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -3179,6 +3393,7 @@ components:
         purpose: { type: string }
         notes: { type: string }
         productUrl: { type: string }
+        neededBy: { type: [string, "null"], format: date, description: The latest date the requester needs the item. }
         status: { $ref: "#/components/schemas/ItemStatus" }
         review: { oneOf: [{ $ref: "#/components/schemas/Review" }, { type: "null" }] }
         firstReviewedAt:
@@ -3227,13 +3442,20 @@ components:
         sku: { type: string }
         quantity: { type: integer, minimum: 1 }
         estimatedUnitPrice: { $ref: "#/components/schemas/Money" }
-        priority: { type: integer, minimum: 1, maximum: 5 }
-        purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string." }
+        priority: { type: integer, minimum: 1, maximum: 5, description: "One of the team's `enabledPriorities`; when editing, the item's current priority is accepted too." }
+        purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string. Anyone who may edit an item whose stored purpose is already empty may leave it empty." }
         notes: { type: string }
         productUrl: { type: string, description: http or https URL. }
+        neededBy: { type: [string, "null"], format: date, description: "The latest date the requester needs the item (`YYYY-MM-DD`), past dates included; null or absent for none." }
         autoFilledFields: { type: array, items: { type: string } }
         lookupProvider: { type: string }
         relatedItemId: { type: [string, "null"], description: "Create only: an item of the same batch this one relates to." }
+    NeededByRequest:
+      type: object
+      additionalProperties: false
+      required: [neededBy]
+      properties:
+        neededBy: { type: [string, "null"], format: date, description: "`YYYY-MM-DD`, or null to clear it." }
     ReviewRequest:
       type: object
       additionalProperties: false
@@ -3311,9 +3533,12 @@ components:
         deliveriesToMatch: { $ref: "#/components/schemas/CountTask" }
     Incomplete:
       type: object
+      description: |
+        Why an amount is missing. A restricted viewer (`restricted: true`) gets `line_missing_price` only for lines they can see, and
+        `no_conversion`; every other reason is merged into one `not_visible`, which carries no line, entry or currency.
       required: [code]
       properties:
-        code: { type: string, enum: [no_lines, line_missing_price, no_conversion, original_total_zero, entry_no_conversion, allocation_invalid] }
+        code: { type: string, enum: [no_lines, line_missing_price, no_conversion, original_total_zero, entry_no_conversion, allocation_invalid, not_visible] }
         lineNo: { type: integer, description: Set for line_missing_price. }
         entryNo: { type: integer, description: "1-based position among the non-voided cost entries; set for entry_no_conversion and allocation_invalid." }
         currency: { type: string, description: Set for entry_no_conversion. }
@@ -3374,7 +3599,7 @@ components:
         isPurchaser: { type: boolean, description: "From users.roleSnapshot; false for an owner who lost the purchaser role." }
     VendorOrderLine:
       type: object
-      required: [requester, id, vendorOrderId, lineNo, teamId, itemId, batchId, name, sku, productUrl, quantity, unitPrice, returnedQuantity, expectedQuantity, receivedQuantity, openProblemQuantity, closure, status, lineC, costBase, sharedBase, separateBase, totalBase, costProvisional, separateProvisional, createdAt, updatedAt, vendorOrderVersion, vendorOrderNumber, problems]
+      required: [requester, id, vendorOrderId, lineNo, teamId, itemId, batchId, name, sku, productUrl, neededBy, quantity, unitPrice, returnedQuantity, expectedQuantity, receivedQuantity, openProblemQuantity, closure, status, lineC, costBase, sharedBase, separateBase, totalBase, costProvisional, separateProvisional, createdAt, updatedAt, vendorOrderVersion, vendorOrderNumber, problems]
       properties:
         id: { type: string }
         vendorOrderId: { type: string }
@@ -3386,6 +3611,7 @@ components:
         name: { type: string }
         sku: { type: string }
         productUrl: { type: string, description: "The linked item's current product URL (http/https), read when the order is fetched; empty when the line has no item or the item has no URL. Read-only." }
+        neededBy: { type: [string, "null"], format: date, description: "The linked item's current needed-by date; null when the line has no item or the item has none. Read-only." }
         estimatedUnitPrice: { anyOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "The linked item's current estimated unit price; null when the line has no item. Read-only." }
         quantity: { type: integer }
         unitPrice: { type: [string, "null"], description: Decimal string in the order currency. }
@@ -3712,8 +3938,9 @@ components:
       allOf:
         - $ref: "#/components/schemas/Item"
         - type: object
-          required: [lines]
+          required: [lines, approver]
           properties:
+            approver: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }], description: "Who approved the item; null unless it is `approved`." }
             lines: { type: array, items: { $ref: "#/components/schemas/LinkedLine" }, description: Linked vendor order lines. }
     ItemList:
       type: object
@@ -3728,7 +3955,7 @@ components:
     PurchaserItem:
       type: object
       description: The purchasing fields of an approved item.
-      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, status, version]
+      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, neededBy, approver, status, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -3744,6 +3971,8 @@ components:
         priority: { type: integer }
         purpose: { type: string }
         productUrl: { type: string }
+        neededBy: { type: [string, "null"], format: date }
+        approver: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }], description: Who approved the item. }
         status: { type: string }
         version: { type: integer, format: int64 }
     AuditEventPage:
@@ -3752,6 +3981,86 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
         nextCursor: { type: [string, "null"] }
+    MoveItemsRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemId, version]
+            properties:
+              itemId: { type: string }
+              version: { type: integer, format: int64 }
+        targetBatchId: { type: string }
+        newBatch: { $ref: "#/components/schemas/CreateBatchRequest" }
+    MoveItemsResult:
+      type: object
+      required: [batch, items]
+      properties:
+        batch: { $ref: "#/components/schemas/Batch" }
+        items: { type: array, items: { $ref: "#/components/schemas/Item" } }
+    CostReport:
+      type: object
+      required: [baseCurrency, items, totalBase, incompleteRows]
+      properties:
+        baseCurrency: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/CostReportRow" } }
+        totalBase: { type: string, description: "Decimal string; sum of the rows that have a totalBase." }
+        incompleteRows: { type: integer, description: "Rows without a totalBase, which totalBase leaves out." }
+    CostReportRow:
+      type: object
+      required: [teamId, teamName, vendorId, vendorName, vendorOrderId, vendorOrderNumber, externalOrderNo, placedAt, lineNo, name, sku, quantity, currency, unitPrice, costBase, sharedBase, separateBase, totalBase, provisional, batchId, batchNumber, batchTitle, itemSeqNo, notes]
+      properties:
+        teamId: { type: string }
+        teamName: { type: string }
+        vendorId: { type: string }
+        vendorName: { type: string }
+        vendorOrderId: { type: string }
+        vendorOrderNumber: { type: integer, description: "Displayed as VO-<number>." }
+        externalOrderNo: { type: string }
+        placedAt: { type: [string, "null"], format: date-time }
+        lineNo: { type: integer }
+        name: { type: string }
+        sku: { type: string }
+        quantity: { type: integer }
+        currency: { type: string, description: "The order currency; `unitPrice` is in it." }
+        unitPrice: { type: [string, "null"] }
+        costBase: { type: [string, "null"], description: "Decimal string, base currency, like the other amounts; the line itself." }
+        sharedBase: { type: [string, "null"], description: "Allocated with_checkout costs (shipping, fees, discounts)." }
+        separateBase: { type: [string, "null"], description: Allocated separate payments and refunds. }
+        totalBase: { type: [string, "null"] }
+        provisional: { type: boolean, description: An amount uses a reference rate. }
+        batchId: { type: [string, "null"] }
+        batchNumber: { type: [integer, "null"] }
+        batchTitle: { type: string }
+        itemSeqNo: { type: [integer, "null"] }
+        notes:
+          type: array
+          description: |
+            Why totalBase is null: the line has no price, the order currency has no conversion, or something else on the order is missing
+            (it does not say what, because that may concern another team).
+          items: { type: string, enum: [line_missing_price, no_conversion, order_incomplete] }
+    ImportResult:
+      type: object
+      required: [rows, created, unmatchedVendors]
+      properties:
+        rows: { type: integer, description: Items in the file. }
+        created: { type: integer, description: 0 on a dry run. }
+        unmatchedVendors: { type: array, items: { type: string }, description: Vendors in the file that match no vendor of the list. }
+    ImportError:
+      type: object
+      required: [row, column, code, message]
+      properties:
+        row: { type: integer, description: Row in the spreadsheet; the header is row 1. }
+        column: { type: string, description: Column name; empty when the whole row or file is meant. }
+        code: { type: string, description: "A `FieldError` code." }
+        message: { type: string, description: English fallback text. }
     Error:
       type: object
       required: [error]
@@ -3766,12 +4075,13 @@ components:
               type: object
               description: |
                 Extra data. `fields` (400 `invalid_request`): `FieldError` list. `blockers` (409 `blocked_by_dependency`):
-                `Blocker` list, grouped by object type. `items` (412 `version_conflict` on `reviewItems`): `ItemVersionResult` list. Other codes add their own keys (`value`, `remaining`, `entries`).
+                `Blocker` list, grouped by object type. `items` (412 `version_conflict` on `reviewItems` and `moveBatchItems`): `ItemVersionResult` list. Other codes add their own keys (`value`, `remaining`, `entries`).
               additionalProperties: true
               properties:
                 fields: { type: array, items: { $ref: "#/components/schemas/FieldError" } }
                 blockers: { type: array, items: { $ref: "#/components/schemas/Blocker" } }
                 items: { type: array, items: { $ref: "#/components/schemas/ItemVersionResult" } }
+                errors: { type: array, items: { $ref: "#/components/schemas/ImportError" }, description: "On 422 `import_invalid`." }
     ItemVersionResult:
       type: object
       description: One decision of a `reviewItems` request that failed with 412 `version_conflict`; `stale` is true when the item changed after the decision's `version`.
@@ -3839,6 +4149,8 @@ components:
         - batch_not_reviewing
         - batch_closed
         - batch_item_limit
+        - import_invalid
+        - item_not_movable
         - assignments_incomplete
         - deadline_required
         - deadline_not_in_future

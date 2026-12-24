@@ -43,6 +43,24 @@ describe('GeneralSettings priority labels', () => {
     expect(Array.isArray((patch.body as { priorityLabels: unknown }).priorityLabels)).toBe(false);
   });
 
+  it('turns levels off and refuses to turn off the last one', async () => {
+    const { calls } = setup(team({ enabledPriorities: [2, 3] }));
+    const level = (n: number) => screen.getByRole('checkbox', { name: `Use priority ${n}` }) as HTMLInputElement;
+    const save = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    // The switch reports a change just after the click, so let each one settle.
+    const toggle = (n: number) => act(async () => void fireEvent.click(level(n)));
+    expect([1, 2, 3, 4, 5].filter((n) => level(n).checked)).toEqual([2, 3]);
+    await toggle(2);
+    await toggle(3);
+    await save();
+    expect(await screen.findByText('Keep at least one priority turned on.')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    await toggle(5);
+    await toggle(1);
+    await save();
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ enabledPriorities: [1, 5] }));
+  });
+
   it('shows a validation error on the right level', async () => {
     const { calls } = setup(team());
     fireEvent.change(field(2), { target: { value: 'x'.repeat(201) } });

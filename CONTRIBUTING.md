@@ -123,7 +123,7 @@ In addition to the [API contract rules](#api-contract-rules):
 ### Money
 
 - All calculations are pure functions in `server/internal/domain` with table-driven tests. The invariant "the order's `netBase` equals the sum of its lines' `totalBase`" is a test (`TestOrderCostInvariant`).
-- A computed value is null only when the data **it** needs is missing, never the whole order at once; `totals.incomplete` names what is missing.
+- A computed value is null only when the data **it** needs is missing, never the whole order at once; `totals.incomplete` names what is missing. A restricted viewer gets one generic reason (`not_visible`) for anything they cannot see.
 - **The API returns only values with a meaning in the domain**, computed by the server: line amounts, order totals, each separately paid entry's base amount, each line's `costBase`, `sharedBase`, `separateBase`, `totalBase` and the provisional flags. It does not return intermediate allocations (an entry's share of one line). Clients never recompute the cost split; only the estimates on request and review screens are computed in the client from the public reference rates.
 
 ### Web UI

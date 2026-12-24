@@ -17,6 +17,7 @@ type VendorOrdersAPI struct{ Orders *service.VendorOrders }
 
 func (a *VendorOrdersAPI) Mount(r chi.Router) {
 	r.Get("/purchasing/queue", a.queue)
+	r.Get("/reports/costs", a.costReport)
 	r.Get("/vendor-orders", a.list)
 	r.Post("/vendor-orders", a.create)
 	r.Get("/vendor-orders/{id}", a.get)
@@ -79,6 +80,31 @@ func queryID(r *http.Request, name string) (bson.ObjectID, error) {
 		return id, service.Invalid(name, "must be an id")
 	}
 	return id, nil
+}
+
+func (a *VendorOrdersAPI) costReport(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	team, err := queryID(r, "teamId")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	format := q.Get("format")
+	if format != "" && format != "json" && format != "csv" {
+		fail(w, r, service.Invalid("format", "must be json or csv"))
+		return
+	}
+	in := service.CostReportInput{TeamID: team, From: q.Get("from"), To: q.Get("to")}
+	rep, err := a.Orders.CostReport(r.Context(), CallerFrom(r.Context()).Actor, in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if format == "csv" {
+		serveCSV(w, r, a.Orders.CostReportCSV(rep, in), nil)
+		return
+	}
+	WriteJSON(w, http.StatusOK, rep)
 }
 
 func (a *VendorOrdersAPI) queue(w http.ResponseWriter, r *http.Request) {

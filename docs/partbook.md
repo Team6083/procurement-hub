@@ -40,6 +40,8 @@ The background job `vendors.sync_partbook` runs at startup and then every `PARTB
 - **A linked vendor whose company is listed** gets the company's name, aliases, default currency and website. A name or alias that clashes with another vendor is skipped and logged. When the vendor is inactive because an earlier sync deactivated it, it is reactivated. A vendor a purchaser deactivated is never reactivated; changing `active` by hand clears the sync's mark.
 - **A linked vendor whose company is not listed** is checked with partbook: if the company was deleted or is no longer a supplier, the vendor is set to `active = false` and marked as deactivated by the sync (the link stays). This happens on every run while the vendor is active: a vendor a purchaser reactivated is deactivated again by the next sync as long as its company is still not a supplier. Unlink it to keep it active. If partbook says it is still a supplier, the vendor is left alone.
 
+**Sync with partbook** (`POST /api/v1/vendors/sync-partbook`) runs the job right away. When a sync is already running, it finishes first and one more run follows immediately, so a change made in partbook during the run is not missed; several requests during one run still cause only one more.
+
 ### Skipped companies
 
 `GET /api/v1/partbook/name-conflicts` (purchasers and system admins; errors as for `/partbook/suppliers`) lists the supplier companies the sync skipped: those that are not linked and whose name or one of whose aliases equals a local vendor's name or alias, using the same check as the sync. It reads all of partbook's suppliers, is not paged (`{items}`) and is sorted by name. Each item has the company's `id`, `name` and `website` and the clashing vendor's `vendorId` and `vendorName`.

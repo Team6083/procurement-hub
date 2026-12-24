@@ -17,6 +17,18 @@ func TestHTTPItemUndoOperations(t *testing.T) {
 	if cp.String("id") == a.String("id") || cp.String("name") != "a" {
 		t.Fatalf("copy = %s", cp.Body)
 	}
+	// A member's copy keeps a purpose that a team admin had emptied (#74).
+	np := itemBody("no purpose")
+	np["purpose"] = ""
+	n := w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody("no purpose")}).expect(201)
+	nip := w.path("/items/{}", n.String("id"))
+	n = w.do(t, call{token: w.adm, method: "PUT", path: nip, ifMatch: n.ETag(), body: np}).expect(200)
+	n = w.do(t, call{token: w.mem, method: "POST", path: nip + "/withdraw", ifMatch: n.ETag()}).expect(200)
+	ncp := w.do(t, call{token: w.mem, method: "POST", path: nip + "/copy", ifMatch: n.ETag()}).expect(201)
+	if ncp.String("purpose") != "" {
+		t.Errorf("copied purpose = %q", ncp.String("purpose"))
+	}
+	w.do(t, call{token: w.mem, method: "POST", path: w.path("/items/{}", ncp.String("id")) + "/withdraw", ifMatch: ncp.ETag()}).expect(200)
 
 	// Undo a review decision while the batch is still reviewing.
 	b := w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200)

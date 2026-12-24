@@ -12,7 +12,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 |---|---|
 | Sign-in with OIDC (Keycloak), access-token validation, `ADMIN_ROLES`, `PURCHASER_ROLES`, `RECEIVER_ROLES`, `ALLOWED_ROLES` | Works |
 | Teams, members, subgroups, role-mapping rules (from `ROLE_MAPPINGS_FILE` or the API) that sync team membership from token claims | Works (API and web UI) |
-| Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy); a member's new batch starts as a private proposal draft that its proposer fills with items and then submits as a proposal or deletes | Works (API and web UI) |
+| Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy), items with an optional needed-by date and the name of who approved them (both API only, not shown in the web UI yet), moving undecided items to another or a new batch (API only); a member's new batch starts as a private proposal draft that its proposer fills with items and then submits as a proposal or deletes | Works (API and web UI) |
 | Vendors and reference exchange rates | Works (API and web UI) |
 | Purchasing queue: approved items waiting to be ordered, marking items unpurchasable | Works (API and web UI) |
 | Vendor orders: draft, place, cancel, lines that can mix items of several teams, cost entries (shipping, fees, discounts, refunds) allocated per team or line, cost calculation in the base currency with exact rounding | Works (API and web UI) |
@@ -20,8 +20,8 @@ Licensed under the [Apache License 2.0](LICENSE).
 | Undo of review decisions, order placement, deliveries, matches, problem resolutions and closed lines, each with a reason | Works (API and web UI) |
 | Audit log; timelines of batches and vendor orders | Works (API and web UI) |
 | Notifications (in-app, email, Slack, Discord) | Not yet |
-| CSV import and export | Not yet |
-| Cost report | Not yet |
+| CSV import and export of a batch's items | Works (API only, not in the web UI yet) |
+| Cost report per vendor order line, as JSON or CSV | Works (API only, not in the web UI yet) |
 | Product lookup (part-finder): fills an item's name, vendor, SKU, price and URL from a SKU or product URL | Works (API and web UI) |
 
 Not planned for now: budgets and budget control, photo attachments, team-defined item fields, Slack or Discord direct messages, multi-level approval, importing historical data, and compatibility between different SPA and API versions (the SPA blocks writes after an API update until it is reloaded). Designs kept for later are GitHub issues with the `future` label.
@@ -207,6 +207,7 @@ server/                   Go module github.com/team6083/procurement-hub/server
   internal/service/       use cases coordinating domain, store and audit
   internal/httpapi/       hand-written chi handlers and middleware
   internal/ops/           /healthz, /readyz, /metrics, access log, request id
+  internal/csvio/         CSV files exchanged with spreadsheets
   internal/jobs/          lease-based background jobs
   internal/audit/         audit records
   Dockerfile, .env.example, .golangci.yml
@@ -216,7 +217,7 @@ docs/                     configuration.md, keycloak.md, partbook.md, product-lo
 .github/                  CI, release and Dependabot configuration
 ```
 
-Notification, CSV and outbound-HTTP packages will be added with those features (#41, #42).
+Notification and outbound-HTTP packages will be added with those features (#41).
 
 ## 12-factor self-check
 

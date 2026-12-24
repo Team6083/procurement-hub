@@ -97,6 +97,11 @@ func TestHTTPBatchLifecycle(t *testing.T) {
 	if got.String("purpose") != "" {
 		t.Errorf("purpose = %q", got.String("purpose"))
 	}
+	// Once it is empty, the member's other edits leave it empty (#74); after it is filled in, clearing it is refused again.
+	np["quantity"] = 7
+	got = w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: got.ETag(), body: np}).expect(200)
+	got = w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: got.ETag(), body: edit}).expect(200)
+	w.do(t, call{token: w.mem, method: "PUT", path: ip, ifMatch: got.ETag(), body: np}).expect(400, "invalid_request")
 
 	// Close collection -> reviewing; adding is no longer possible (except related items).
 	batch := w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: w.do(t, call{token: w.adm, method: "GET", path: bp}).ETag(), body: map[string]any{"action": "close"}}).expect(200)

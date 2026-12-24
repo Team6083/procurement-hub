@@ -278,3 +278,59 @@ func TestHTTPVendorOrderProgress(t *testing.T) {
 		t.Fatalf("refund without rate: %s %s %v", r, a, c)
 	}
 }
+
+// A member who sees only some lines of an order is told that amounts are missing elsewhere, but not which
+// lines or currencies they are about (#61).
+func TestHTTPRestrictedIncompleteReasons(t *testing.T) {
+	w := setup(t)
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	vendor := w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendors", body: map[string]any{"name": "WCP", "aliases": []string{}, "defaultCurrency": "USD"}}).expect(201)
+	other := w.do(t, call{token: w.root, method: "POST", path: "/api/v1/teams", body: map[string]any{"slug": "other", "name": "Other", "firstAdminUserId": w.admID}}).expect(201)
+	o := w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendor-orders", body: map[string]any{"vendorId": vendor.String("id")}}).expect(201)
+	op := w.path("/vendor-orders/{}", o.String("id"))
+	for _, team := range []string{other.String("id"), w.teamID} { // lines 1 and 2, neither priced
+		o = w.do(t, call{token: buyer, method: "POST", path: op + "/lines", ifMatch: o.ETag(), body: map[string]any{"teamId": team, "name": "part", "quantity": 1}}).expect(201)
+	}
+	w.do(t, call{token: buyer, method: "POST", path: op + "/cost-entries", ifMatch: o.ETag(), body: costBody("fee", "separate", "JPY", "100", "", nil)}).expect(201)
+
+	check := func(what string, reasons any) {
+		t.Helper()
+		var own, generic int
+		for _, r := range reasons.([]any) {
+			m := r.(map[string]any)
+			switch m["code"] {
+			case "line_missing_price":
+				own++
+				if m["lineNo"] != float64(2) {
+					t.Errorf("%s names a hidden line: %v", what, m)
+				}
+			case "not_visible":
+				generic++
+				if len(m) != 1 {
+					t.Errorf("%s: the generic reason carries details: %v", what, m)
+				}
+			case "no_conversion":
+			default:
+				t.Errorf("%s: unexpected reason %v", what, m)
+			}
+		}
+		if own != 1 || generic != 1 {
+			t.Errorf("%s: incomplete = %v", what, reasons)
+		}
+	}
+	check("detail", w.do(t, call{token: w.mem, method: "GET", path: op}).expect(200).JSON()["totals"].(map[string]any)["incomplete"])
+	rows := w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/vendor-orders"}).expect(200).Items()
+	if len(rows) != 1 {
+		t.Fatalf("orders = %v", rows)
+	}
+	check("list", rows[0].(map[string]any)["incomplete"])
+
+	// A purchaser still gets every reason.
+	codes := map[string]int{}
+	for _, r := range w.do(t, call{token: buyer, method: "GET", path: op}).expect(200).JSON()["totals"].(map[string]any)["incomplete"].([]any) {
+		codes[r.(map[string]any)["code"].(string)]++
+	}
+	if codes["line_missing_price"] != 2 || codes["entry_no_conversion"] != 1 || codes["not_visible"] != 0 {
+		t.Errorf("purchaser reasons = %v", codes)
+	}
+}

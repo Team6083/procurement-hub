@@ -74,6 +74,8 @@ type LineView struct {
 	domain.VendorOrderLine
 	// ProductURL is the item's current product URL, read at request time; empty without an item or URL.
 	ProductURL string `json:"productUrl"`
+	// NeededBy is the item's current needed-by date; null without an item or date.
+	NeededBy *string `json:"neededBy"`
 	// EstimatedUnitPrice is the item's current estimate; null without an item.
 	EstimatedUnitPrice *domain.Money    `json:"estimatedUnitPrice"`
 	VendorOrderVersion int64            `json:"vendorOrderVersion"`
@@ -133,6 +135,7 @@ func requesterRef(it itemInfo, users map[bson.ObjectID]domain.User) *PersonRef {
 
 // itemInfo is what a line view shows of its item.
 type itemInfo struct {
+	neededBy    *string
 	url         string
 	estimate    *domain.Money
 	requesterID *bson.ObjectID
@@ -166,7 +169,7 @@ func (s *VendorOrders) productURLs(ctx context.Context, lines []domain.VendorOrd
 	for _, it := range items {
 		est := it.EstimatedUnitPrice
 		rid := it.RequesterID
-		out[it.ID] = itemInfo{url: it.ProductURL, estimate: &est, requesterID: &rid}
+		out[it.ID] = itemInfo{url: it.ProductURL, neededBy: it.NeededBy, estimate: &est, requesterID: &rid}
 	}
 	return out
 }
@@ -295,7 +298,7 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 		} else {
 			visTotal = visTotal.Add(l.TotalBase.Decimal)
 		}
-		lv := LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)}
+		lv := LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, NeededBy: urls.of(&l).neededBy, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)}
 		for _, p := range problems {
 			if p.VendorOrderLineID != l.ID {
 				continue
@@ -325,7 +328,11 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 		// Order-level money is limited to what is allocated to visible lines.
 		d.ChargedAmountBase = nil
 		d.PaymentNote = ""
-		d.Totals = domain.OrderTotals{Provisional: o.Totals.Provisional, Incomplete: o.Totals.Incomplete}
+		lineNos := map[int]bool{}
+		for _, lv := range d.Lines {
+			lineNos[lv.LineNo] = true
+		}
+		d.Totals = domain.OrderTotals{Provisional: o.Totals.Provisional, Incomplete: domain.RestrictIncomplete(o.Totals.Incomplete, lineNos)}
 		d.TeamIDs, d.BatchIDs = []bson.ObjectID{}, []bson.ObjectID{}
 		seenT, seenB := map[bson.ObjectID]bool{}, map[bson.ObjectID]bool{}
 		for _, lv := range d.Lines {
@@ -408,9 +415,11 @@ func (s *VendorOrders) summary(ctx context.Context, actor authz.Actor, acc *line
 	}
 	visible := 0
 	teams := map[bson.ObjectID]bool{}
+	lineNos := map[int]bool{}
 	for i := range lines {
 		if acc.sees(&lines[i]) {
 			visible++
+			lineNos[lines[i].LineNo] = true
 			teams[lines[i].TeamID] = true
 		}
 	}
@@ -434,6 +443,8 @@ func (s *VendorOrders) summary(ctx context.Context, actor authz.Actor, acc *line
 	}
 	if priv {
 		sm.NetBase = o.Totals.NetBase
+	} else {
+		sm.Incomplete = domain.RestrictIncomplete(o.Totals.Incomplete, lineNos)
 	}
 	return sm, nil
 }
@@ -546,6 +557,10 @@ func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilt
 	if err != nil {
 		return nil, err
 	}
+	users, err := approvers(ctx, s.st, items)
+	if err != nil {
+		return nil, err
+	}
 	teams, batches := map[bson.ObjectID]string{}, map[bson.ObjectID]*domain.Batch{}
 	var rows []QueueItem
 	for _, it := range items {
@@ -575,7 +590,7 @@ func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilt
 			}
 			teams[it.TeamID] = tn
 		}
-		rows = append(rows, QueueItem{PurchaserItem: purchaserItem(&it), PlannedQuantity: it.PlannedQuantity,
+		rows = append(rows, QueueItem{PurchaserItem: purchaserItem(&it, users), PlannedQuantity: it.PlannedQuantity,
 			ToPurchaseQuantity: it.ToPurchaseQuantity, OrderedQuantity: it.OrderedQuantity, ReceivedQuantity: it.ReceivedQuantity, TeamName: tn, BatchNumber: batchNumber(b), BatchTitle: b.Title,
 			DraftQuantity: it.PlannedQuantity - it.OrderedQuantity})
 	}
@@ -626,7 +641,7 @@ func (s *VendorOrders) LinesToClose(ctx context.Context, actor authz.Actor) ([]L
 			}
 			orders[l.VendorOrderID] = o
 		}
-		out = append(out, LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)})
+		out = append(out, LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, NeededBy: urls.of(&l).neededBy, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)})
 	}
 	return out, nil
 }
