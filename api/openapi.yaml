@@ -2353,13 +2353,14 @@ paths:
     get:
       operationId: listDeliveries
       summary: "List deliveries (purchasers, receivers, system admins; 404 for others)"
-      description: Cursor-paginated, newest first. `q` matches `DL-<n>`, the source or the note; `from`/`to` bound `receivedAt`.
+      description: Cursor-paginated, newest first. `q` matches `DL-<n>`, the source or the note; `from`/`to` bound `receivedAt`; `vendorOrderId` keeps the deliveries that order was chosen for.
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
         - { name: voided, in: query, schema: { type: string, enum: ["true", "false"] } }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: vendorOrderId, in: query, schema: { type: string } }
         - { name: q, in: query, schema: { type: string } }
       responses:
         "200":
@@ -2379,6 +2380,9 @@ paths:
         Free-form lines (name or SKU, good quantity, problem quantity with type). A line may carry `matches` to placed, unclosed vendor order lines;
         every match with a problem quantity creates an open problem. Matching is all or nothing (422 `line_quantity_exceeded` with `details.remaining`).
         Emits `delivery.needs_matching` when lines stay pending.
+
+        `vendorOrderIds` says which placed vendor orders the box belongs to (422 `order_not_placed` for any other status). It only ranks the
+        suggestions: a line may still match an order that was not chosen.
 
         The request takes no conditional header, so it never returns 412. When a concurrent change to a matched line
         cannot be retried by the server the answer is 409 `version_conflict`; repeat the request.
@@ -2420,6 +2424,40 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /deliveries/{id}/vendor-orders:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    put:
+      operationId: setDeliveryVendorOrders
+      summary: "Replace the vendor orders chosen for a delivery (purchasers, receivers)"
+      description: |
+        Newly chosen orders must be placed (422 `order_not_placed`); orders chosen before may stay whatever their status is. Existing matches do not change.
+        409 `invalid_transition` when the delivery is voided. `If-Match` is the delivery version.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeliveryVendorOrdersRequest" }
+      responses:
+        "200":
+          description: Updated delivery
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Delivery" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /deliveries/{id}/void:
     parameters:
@@ -2591,10 +2629,14 @@ paths:
     get:
       operationId: getMatchCandidates
       summary: "Candidate vendor order lines for a box line that is not saved yet"
-      description: Same rules as the suggestions of a saved line, without a suggested split. `sku` or `name` is required (400 otherwise). Purchasers and receivers.
+      description: |
+        Same rules as the suggestions of a saved line, without a suggested split. With `sku` or `name`, lines of the orders in `vendorOrderIds` come
+        first within the SKU matches and within the name matches. With `vendorOrderIds` alone, every line of those orders that can still take units is
+        returned (`matchedBy` is `order`), oldest order first. 400 when all three are missing. Purchasers and receivers.
       parameters:
         - { name: sku, in: query, schema: { type: string } }
         - { name: name, in: query, schema: { type: string } }
+        - { name: vendorOrderIds, in: query, schema: { type: string }, description: "Comma-separated vendor order ids, at most 50." }
       responses:
         "200":
           description: OK
@@ -4240,8 +4282,9 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/DeliveryLine" } }
     Delivery:
       type: object
-      required: [id, number, receivedAt, source, note, voided, createdBy, createdAt, updatedAt, version, lines]
+      required: [id, number, receivedAt, source, note, vendorOrders, voided, createdBy, createdAt, updatedAt, version, lines]
       properties:
+        vendorOrders: { type: array, items: { $ref: "#/components/schemas/DeliveryVendorOrder" }, description: "The vendor orders chosen for this box, by number." }
         id: { type: string }
         number: { type: integer, description: "Displayed as DL-<number>." }
         receivedAt: { type: string, format: date }
@@ -4256,6 +4299,19 @@ components:
         updatedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
         lines: { type: array, items: { $ref: "#/components/schemas/DeliveryLine" } }
+    DeliveryVendorOrder:
+      type: object
+      required: [id, number, vendorName]
+      properties:
+        id: { type: string }
+        number: { type: integer, description: "Displayed as VO-<number>." }
+        vendorName: { type: string }
+    DeliveryVendorOrdersRequest:
+      type: object
+      additionalProperties: false
+      required: [vendorOrderIds]
+      properties:
+        vendorOrderIds: { type: array, maxItems: 50, items: { type: string }, description: Empty clears the choice. }
     DeliverySummary:
       type: object
       required: [id, number, receivedAt, source, note, voided, createdBy, createdAt, updatedAt, version, lineCount, pendingLineCount]
@@ -4315,6 +4371,7 @@ components:
         receivedAt: { type: string, format: date, description: Defaults to today (UTC). }
         source: { type: string }
         note: { type: string }
+        vendorOrderIds: { type: array, maxItems: 50, items: { type: string }, description: The placed vendor orders the box belongs to. }
         lines: { type: array, minItems: 1, items: { $ref: "#/components/schemas/DeliveryLineRequest" } }
     Candidate:
       type: object
@@ -4331,7 +4388,7 @@ components:
         quantity: { type: integer }
         receivedQuantity: { type: integer }
         capacity: { type: integer, description: How many more units the line can take. }
-        matchedBy: { type: string, enum: [sku, name] }
+        matchedBy: { type: string, enum: [sku, name, order], description: "`order` only when candidates are listed by `vendorOrderIds` alone." }
         score: { type: number }
         suggestedGoodQuantity: { type: integer }
         suggestedProblemQuantity: { type: integer }
