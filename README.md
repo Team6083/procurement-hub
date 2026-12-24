@@ -21,7 +21,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 | Audit log; timelines of batches and vendor orders | Works (API and web UI) |
 | Notifications (in-app, email, Slack, Discord) | Not yet |
 | CSV import and export of a batch's items | Works (API only, not in the web UI yet) |
-| Cost report | Not yet |
+| Cost report per vendor order line, as JSON or CSV | Works (API only, not in the web UI yet) |
 | Product lookup (part-finder): fills an item's name, vendor, SKU, price and URL from a SKU or product URL | Works (API and web UI) |
 
 Not planned for now: budgets and budget control, photo attachments, team-defined item fields, Slack or Discord direct messages, multi-level approval, importing historical data, and compatibility between different SPA and API versions (the SPA blocks writes after an API update until it is reloaded). Designs kept for later are GitHub issues with the `future` label.
