@@ -200,3 +200,9 @@ export function canUndoReview(it: Pick<Item, 'status' | 'review'>, b: Pick<Batch
 export function canCopyItem(b: Batch, c: Caller, items: Pick<Item, 'requesterId' | 'status'>[]): boolean {
   return canAddItemNow(b, c, items);
 }
+
+/** Mirrors backend MatchVendors: team admins and purchasers, while the batch is not closed and some item's typed vendor name could still be linked. */
+export function canMatchVendors(b: Batch, c: Caller, items: Pick<Item, 'status' | 'vendorId' | 'vendorName' | 'plannedQuantity'>[]): boolean {
+  if (c.archived || isClosed(b) || !(canAdmin(c) || c.isPurchaser) || (isProposalDraft(b) && !isProposer(b, c))) return false;
+  return items.some((i) => !i.vendorId && !!i.vendorName && i.status !== 'withdrawn' && i.status !== 'rejected' && i.plannedQuantity === 0);
+}

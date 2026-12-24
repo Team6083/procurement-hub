@@ -36,6 +36,7 @@ export type BatchAction = components['schemas']['BatchAction'];
 export type Item = components['schemas']['Item'];
 export type ItemStatus = components['schemas']['ItemStatus'];
 export type ItemRequest = components['schemas']['ItemRequest'];
+export type MatchVendorsResult = components['schemas']['MatchVendorsResult'];
 export type AuditEvent = components['schemas']['AuditEvent'];
 export type MyTasks = components['schemas']['MyTasks'];
 export type PatchBatchRequest = components['schemas']['PatchBatchRequest'];

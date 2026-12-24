@@ -243,3 +243,72 @@ func TestHTTPVendorOrderPartialAmounts(t *testing.T) {
 		t.Fatalf("cancelled: %s", o.Body)
 	}
 }
+
+// A typed vendor name is matched again only when the vendor is edited or on request for the whole batch.
+func TestHTTPMatchBatchVendors(t *testing.T) {
+	w := setup(t)
+	buyer := w.userWithRoles(t, "buyer", false, []string{"purchaser"})
+	alpha := w.do(t, call{token: buyer, method: "POST", path: "/api/v1/vendors", body: map[string]any{"name": "Alpha", "aliases": []string{}, "defaultCurrency": "USD"}}).expect(201)
+	alias := func(aliases ...string) {
+		alpha = w.do(t, call{token: buyer, method: "PUT", path: w.path("/vendors/{}", alpha.String("id")), ifMatch: alpha.ETag(),
+			body: map[string]any{"name": "Alpha", "aliases": aliases, "defaultCurrency": "USD", "active": true}}).expect(200)
+	}
+	id, _ := w.openBatch(t, "Late vendors")
+	bp := w.path("/batches/{}", id)
+	add := func(name, vendor string) *result {
+		return w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: withVendor(name, map[string]any{"vendorName": vendor})}).expect(201)
+	}
+	zed, shop, none := add("z", "Zed"), add("s", "Local shop"), add("n", "")
+	zid, sid := zed.String("id"), shop.String("id")
+	alias("zed")
+
+	// An edit that leaves the vendor alone does not match the name again.
+	edited := w.do(t, call{token: w.mem, method: "PUT", path: w.path("/items/{}", zid), ifMatch: zed.ETag(), body: withVendor("z", map[string]any{"vendorName": " Zed ", "quantity": 9})}).expect(200)
+	if edited.JSON()["vendorId"] != nil || edited.String("vendorName") != "Zed" || edited.JSON()["quantity"] != float64(9) {
+		t.Fatalf("quantity edit moved the item to a vendor: %s", edited.Body)
+	}
+
+	batch := func() *result { return w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200) }
+	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: batch().ETag(), body: map[string]any{"action": "close"}}).expect(200)
+	decide := func(decision string, ids ...string) {
+		var ds []map[string]any
+		for _, iid := range ids {
+			ds = append(ds, map[string]any{"itemId": iid, "decision": decision, "comment": "ok", "version": w.itemVersion(t, id, iid)})
+		}
+		w.do(t, call{token: w.appr, method: "POST", path: bp + "/reviews", body: map[string]any{"decisions": ds}}).expect(200)
+	}
+	decide("return", zid)
+
+	stale := batch().ETag()
+	w.do(t, call{token: w.mem, method: "POST", path: bp + "/match-vendors", ifMatch: stale}).expect(403)
+	res := w.do(t, call{token: w.adm, method: "POST", path: bp + "/match-vendors", ifMatch: stale}).expect(200)
+	linked := res.JSON()["linked"].([]any)
+	if len(linked) != 1 || linked[0].(map[string]any)["vendorId"] != alpha.String("id") || linked[0].(map[string]any)["count"] != float64(1) || res.JSON()["unmatchedCount"] != float64(1) {
+		t.Fatalf("match result = %s", res.Body)
+	}
+	if it := w.item(t, id, zid); it["vendorId"] != alpha.String("id") || it["vendorName"] != "Alpha" || it["status"] != "returned" {
+		t.Errorf("linked item = %v", it)
+	}
+	// The link is not an edit by the requester: resubmitting still needs a note.
+	resubmit := func(body map[string]any) *result {
+		return w.do(t, call{token: w.mem, method: "POST", path: w.path("/items/{}", zid) + "/resubmit", ifMatch: `"` + itoa(w.itemVersion(t, id, zid)) + `"`, body: body})
+	}
+	resubmit(map[string]any{}).expect(422, "item_not_edited")
+
+	// A stale version fails; a second run links nothing and leaves the batch as it is.
+	w.do(t, call{token: w.adm, method: "POST", path: bp + "/match-vendors", ifMatch: stale}).expect(412, "version_conflict")
+	again := w.do(t, call{token: w.adm, method: "POST", path: bp + "/match-vendors", ifMatch: res.ETag()}).expect(200)
+	if len(again.JSON()["linked"].([]any)) != 0 || again.ETag() != res.ETag() {
+		t.Errorf("second run = %s", again.Body)
+	}
+
+	// A purchaser can do it for approved items after the review; the items stay approved.
+	resubmit(map[string]any{"resubmitNote": "as is"}).expect(200)
+	decide("approve", zid, sid, none.String("id"))
+	w.do(t, call{token: w.appr, method: "POST", path: bp + "/transitions", ifMatch: batch().ETag(), body: map[string]any{"action": "confirm_review"}}).expect(200)
+	alias("zed", "local shop")
+	w.do(t, call{token: buyer, method: "POST", path: bp + "/match-vendors", ifMatch: batch().ETag()}).expect(200)
+	if it := w.item(t, id, sid); it["vendorId"] != alpha.String("id") || it["status"] != "approved" {
+		t.Errorf("approved item = %v", it)
+	}
+}

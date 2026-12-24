@@ -68,8 +68,8 @@ func containsKey(keys []string, key string) bool {
 }
 
 // matchVendor returns the active vendor whose name or alias a typed vendor name matches
-// (case-insensitive), or nil. It is used only when an item is written (create, edit, CSV
-// import) and by product lookup; reading and grouping never match names.
+// (case-insensitive), or nil. It is used only when an item's vendor is written (create, edit, CSV
+// import), by Items.MatchVendors and by product lookup; reading and grouping never match names.
 func matchVendor(vendors []domain.Vendor, name string) *domain.Vendor {
 	key := domain.NameKey(name)
 	if key == "" {

@@ -72,8 +72,8 @@ func sameID(a, b *bson.ObjectID) bool {
 // resolveVendor sets the item's vendor from the list when an id is given
 // (name copied from the vendor). Without an id, a typed name that matches an
 // active vendor's name or alias (case-insensitive) picks that vendor; any other
-// text stays in vendorName with no vendor ("Other"). This is the only place a
-// name is matched to a vendor: reading and grouping go by vendorId alone.
+// text stays in vendorName with no vendor ("Other"). Names are matched only here
+// and in MatchVendors: reading and grouping go by vendorId alone.
 func (s *Items) resolveVendor(ctx context.Context, in *ItemInput) error {
 	if in.VendorID == nil {
 		in.VendorName = strings.TrimSpace(in.VendorName)
@@ -478,7 +478,11 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 	if err := s.validate(in, t, actor, it); err != nil {
 		return nil, err
 	}
-	if err := s.resolveVendor(ctx, &in); err != nil {
+	// An unchanged typed name is not matched again: a vendor or alias added later must not move the item
+	// because of an unrelated edit (MatchVendors does that on request).
+	if name := strings.TrimSpace(in.VendorName); in.VendorID == nil && it.VendorID == nil && name == it.VendorName {
+		in.VendorName = name
+	} else if err := s.resolveVendor(ctx, &in); err != nil {
 		return nil, err
 	}
 	set := bson.D{
@@ -1173,6 +1177,112 @@ func (s *Items) setExternal(ctx context.Context, actor authz.Actor, b *domain.Ba
 			domain.AuditChange{Field: "external", From: it.External != nil, To: mark}))
 	})
 	return out, err
+}
+
+// MatchedVendor is one vendor that MatchVendors linked items to.
+type MatchedVendor struct {
+	VendorID   bson.ObjectID `json:"vendorId"`
+	VendorName string        `json:"vendorName"`
+	Count      int           `json:"count"`
+}
+
+// MatchVendorsResult is the outcome of MatchVendors.
+type MatchVendorsResult struct {
+	Batch          *domain.Batch   `json:"batch"`
+	Linked         []MatchedVendor `json:"linked"`
+	UnmatchedCount int             `json:"unmatchedCount"`
+}
+
+// MatchVendors matches the typed vendor names of a batch's items to the vendor list again, for vendors
+// and aliases added after the items were written. Items that already have a vendor, are withdrawn or rejected,
+// or are on a vendor order stay as they are. Team admins and purchasers.
+func (s *Items) MatchVendors(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, version int64) (*MatchVendorsResult, error) {
+	b, t, _, err := s.batches.loadRestrictable(ctx, actor, batchID)
+	if err != nil {
+		return nil, err
+	}
+	if (!actor.IsPurchaser && !actor.CanAdminTeam(t.ID)) || proposalDraftReadOnly(actor, b) {
+		return nil, ErrForbidden
+	}
+	if t.Archived {
+		return nil, Rule("team_archived", "Archived teams are read-only.")
+	}
+	var res *MatchVendorsResult
+	err = s.st.WithTx(ctx, func(ctx context.Context) error {
+		res = &MatchVendorsResult{Linked: []MatchedVendor{}}
+		cur, err := s.st.GetBatch(ctx, b.ID)
+		if err != nil {
+			return mapStore(err)
+		}
+		if cur.Version != version {
+			return ErrVersionConflict
+		}
+		switch cur.Status {
+		case domain.BatchCompleted, domain.BatchCancelled, domain.BatchProposalRejected:
+			return Rule("batch_closed", "Closed batches cannot be changed.")
+		}
+		res.Batch = cur
+		vendors, err := s.st.ListVendors(ctx, false)
+		if err != nil {
+			return err
+		}
+		items, err := s.st.ListItems(ctx, b.ID)
+		if err != nil {
+			return err
+		}
+		var evs []domain.AuditEvent
+		at := map[bson.ObjectID]int{} // vendor id to its index in res.Linked
+		for i := range items {
+			it := &items[i]
+			if it.VendorID != nil || it.VendorName == "" || it.Status == domain.ItemWithdrawn || it.Status == domain.ItemRejected {
+				continue
+			}
+			v := matchVendor(vendors, it.VendorName)
+			if v == nil {
+				res.UnmatchedCount++
+				continue
+			}
+			lines, err := s.batches.linesOf(ctx, it.ID)
+			if err != nil {
+				return err
+			}
+			if len(lines) > 0 {
+				continue
+			}
+			set := bson.D{{Key: "vendorId", Value: v.ID}, {Key: "vendorName", Value: v.Name}}
+			// This is not an edit by the requester: a returned item not edited since must still count as not edited.
+			if it.Review != nil && it.Version <= it.Review.AtVersion {
+				set = append(set, bson.E{Key: "review.atVersion", Value: it.Version + 1})
+			}
+			ni, err := s.st.UpdateItem(ctx, it.ID, it.Version, set)
+			if err != nil {
+				return mapStore(err)
+			}
+			evs = append(evs, s.event(actor.UserID.Hex(), b, ni, "item.vendor_matched", "",
+				domain.AuditChange{Field: "vendor", From: it.VendorName, To: v.Name}))
+			n, ok := at[v.ID]
+			if !ok {
+				n = len(res.Linked)
+				at[v.ID] = n
+				res.Linked = append(res.Linked, MatchedVendor{VendorID: v.ID, VendorName: v.Name})
+			}
+			res.Linked[n].Count++
+		}
+		if len(evs) == 0 {
+			return nil
+		}
+		if res.Batch, err = s.st.UpdateBatch(ctx, b.ID, version, bson.D{}); err != nil {
+			return mapStore(err)
+		}
+		return s.audit.Record(ctx, evs...)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.batches.hydrateCost(ctx, res.Batch); err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 func authzAssignments(a domain.Assignments) authz.Assignments {

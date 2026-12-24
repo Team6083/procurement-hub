@@ -15,11 +15,12 @@ import { EstimateSummary, formatEstimate, useEstimateText } from './EstimateSumm
 import { ResubmitDialog } from './ResubmitDialog';
 import { ItemFormModal } from './ItemFormModal';
 import { ItemsTable } from './ItemsTable';
+import { MatchVendorsButton } from './MatchVendorsButton';
 import { groupKey } from './grouping';
 import { countsTowardEstimate } from './filters';
 import { itemRowActions, type ItemDialog, type ItemForm } from './itemRowActions';
 import { ReviewBar } from './ReviewBar';
-import { canAdmin, canAddItem, canModifyItem, canReview, inPurchasing, isMember, showResubmit, type Caller } from './rules';
+import { canAdmin, canAddItem, canMatchVendors, canModifyItem, canReview, inPurchasing, isMember, showResubmit, type Caller } from './rules';
 import { distinct, useItemFilters, withChosen } from './useItemFilters';
 import { useItemGrouping } from './useItemGrouping';
 import { useQuantitySave } from './useQuantitySave';
@@ -37,6 +38,7 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
   const { t } = useTranslation('batches');
   const internal = isMember(caller) || caller.isSystemAdmin;
   const purchasing = inPurchasing(batch);
+  const matchable = canMatchVendors(batch, caller, items);
 
   // Which items are shown, and how.
   const { search, setSearch, others, setOther, status, setStatus, statusOptions, activeCount, clearFilters, visible } = useItemFilters(batch, caller, items);
@@ -91,11 +93,16 @@ export function ItemsTab({ batch, team, caller, items, nameOf, defaultSubgroupId
         grouping={{ value: groupBy, onChange: chooseGroup, options: groupByOptions }}
         activeCount={activeCount}
         onClear={clearFilters}
-        actions={canAddItem(batch, caller) && (
-          <Button size="sm" onClick={() => setForm({})}>
-            <LuPlus />
-            {t('item.add')}
-          </Button>
+        actions={(matchable || canAddItem(batch, caller)) && (
+          <HStack gap="2">
+            {matchable && <MatchVendorsButton batchId={batch.id} />}
+            {canAddItem(batch, caller) && (
+              <Button size="sm" onClick={() => setForm({})}>
+                <LuPlus />
+                {t('item.add')}
+              </Button>
+            )}
+          </HStack>
         )}
       >
         <FilterMultiSelect label={t('item.status')} placeholder={t('filters.all')} value={status} onChange={setStatus} options={statusOptions} />
