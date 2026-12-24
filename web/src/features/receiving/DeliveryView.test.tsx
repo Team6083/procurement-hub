@@ -16,7 +16,7 @@ const line = (over: Partial<DeliveryLine> = {}): DeliveryLine => ({
   matchedGoodQuantity: 0, matchedProblemQuantity: 0, ...over,
 });
 const delivery = (over: Partial<Delivery> = {}): Delivery => ({
-  id: 'd1', number: 4, receivedAt: '2026-01-01', source: 'WCP', note: '', voided: null, createdBy: 'u1', createdAt: at, updatedAt: at, version: 5, lines: [line()], ...over,
+  id: 'd1', number: 4, receivedAt: '2026-01-01', source: 'WCP', note: '', vendorOrders: [], voided: null, createdBy: 'u1', createdAt: at, updatedAt: at, version: 5, lines: [line()], ...over,
 });
 const candidate: Candidate = {
   vendorOrderLineId: 'vol1', vendorOrderId: 'vo1', vendorOrderNumber: 12, vendorName: 'WCP', placedAt: at, lineNo: 1, name: 'Motor', sku: 'M-1',

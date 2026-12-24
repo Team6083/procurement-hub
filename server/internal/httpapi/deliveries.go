@@ -19,6 +19,7 @@ func (a *DeliveriesAPI) Mount(r chi.Router) {
 	r.Get("/deliveries", a.list)
 	r.Post("/deliveries", a.create)
 	r.Get("/deliveries/{id}", a.get)
+	r.Put("/deliveries/{id}/vendor-orders", a.setVendorOrders)
 	r.Post("/deliveries/{id}/void", a.void)
 	r.Get("/delivery-lines", a.lines)
 	r.Get("/delivery-lines/{id}/suggestions", a.suggestions)
@@ -61,7 +62,12 @@ func (a *DeliveriesAPI) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	in := service.ListDeliveriesInput{From: q.Get("from"), To: q.Get("to"), Query: q.Get("q"), Cursor: cursor, Limit: limit}
+	order, err := queryID(r, "vendorOrderId")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	in := service.ListDeliveriesInput{From: q.Get("from"), To: q.Get("to"), OrderID: order, Query: q.Get("q"), Cursor: cursor, Limit: limit}
 	switch q.Get("voided") {
 	case "":
 	case "true", "false":
@@ -77,6 +83,49 @@ func (a *DeliveriesAPI) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, newPage(p.Items, p.NextCursor))
+}
+
+// orderIDs parses the ids of the vendor orders chosen for a delivery.
+func orderIDs(ids []string) ([]bson.ObjectID, error) {
+	out := make([]bson.ObjectID, 0, len(ids))
+	for _, v := range ids {
+		id, err := bson.ObjectIDFromHex(strings.TrimSpace(v))
+		if err != nil {
+			return nil, service.Invalid("vendorOrderIds", "must be ids")
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func (a *DeliveriesAPI) setVendorOrders(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r, "id")
+	if !ok {
+		return
+	}
+	ver, e := ifMatch(r)
+	if e != nil {
+		WriteError(w, e)
+		return
+	}
+	var req struct {
+		VendorOrderIDs *[]string `json:"vendorOrderIds"`
+	}
+	if e := decode(r, &req); e != nil {
+		WriteError(w, e)
+		return
+	}
+	if req.VendorOrderIDs == nil {
+		fail(w, r, service.Invalid("vendorOrderIds", "is required"))
+		return
+	}
+	ids, err := orderIDs(*req.VendorOrderIDs)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	d, err := a.Deliveries.SetVendorOrders(r.Context(), CallerFrom(r.Context()).Actor, id, ver, ids)
+	respondDelivery(w, r, http.StatusOK, d, err)
 }
 
 type matchReq struct {
@@ -99,10 +148,11 @@ func toMatches(reqs []matchReq) ([]service.MatchInput, error) {
 
 func (a *DeliveriesAPI) create(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ReceivedAt string `json:"receivedAt"`
-		Source     string `json:"source"`
-		Note       string `json:"note"`
-		Lines      []struct {
+		ReceivedAt     string   `json:"receivedAt"`
+		Source         string   `json:"source"`
+		Note           string   `json:"note"`
+		VendorOrderIDs []string `json:"vendorOrderIds"`
+		Lines          []struct {
 			Name            string     `json:"name"`
 			SKU             string     `json:"sku"`
 			GoodQuantity    int        `json:"goodQuantity"`
@@ -116,7 +166,12 @@ func (a *DeliveriesAPI) create(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, e)
 		return
 	}
-	in := service.CreateDeliveryInput{ReceivedAt: req.ReceivedAt, Source: req.Source, Note: req.Note}
+	orders, err := orderIDs(req.VendorOrderIDs)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	in := service.CreateDeliveryInput{ReceivedAt: req.ReceivedAt, Source: req.Source, Note: req.Note, VendorOrderIDs: orders}
 	for _, l := range req.Lines {
 		ms, err := toMatches(l.Matches)
 		if err != nil {
@@ -211,7 +266,15 @@ func (a *DeliveriesAPI) suggestions(w http.ResponseWriter, r *http.Request) {
 
 func (a *DeliveriesAPI) matchCandidates(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	cs, err := a.Deliveries.MatchCandidates(r.Context(), CallerFrom(r.Context()).Actor, q.Get("sku"), q.Get("name"))
+	var orders []bson.ObjectID
+	if v := q.Get("vendorOrderIds"); v != "" {
+		var err error
+		if orders, err = orderIDs(strings.Split(v, ",")); err != nil {
+			fail(w, r, err)
+			return
+		}
+	}
+	cs, err := a.Deliveries.MatchCandidates(r.Context(), CallerFrom(r.Context()).Actor, q.Get("sku"), q.Get("name"), orders)
 	if err != nil {
 		fail(w, r, err)
 		return
