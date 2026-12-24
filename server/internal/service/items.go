@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -91,12 +92,16 @@ func (s *Items) resolveVendor(ctx context.Context, in *ItemInput) error {
 	return nil
 }
 
-// validate checks an item's fields. blankPurposeOK allows an empty purpose for callers who are not team
-// admins: the stored purpose is already empty and stays as it is.
-func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor, blankPurposeOK bool) error {
+// validate checks an item's fields. stored is the item being edited or copied (nil for a new one): what it
+// already has and the input leaves as it is stays allowed, namely an empty purpose for callers who are not
+// team admins and a priority the team has turned off.
+func (s *Items) validate(in ItemInput, t *domain.Team, actor authz.Actor, stored *domain.Item) error {
 	errs := domain.ValidateItemFields(in.fields(), s.batches.supported, s.batches.cur)
-	if in.Purpose == "" && !blankPurposeOK && !actor.CanAdminTeam(t.ID) {
+	if in.Purpose == "" && !actor.CanAdminTeam(t.ID) && (stored == nil || stored.Purpose != "") {
 		errs["purpose"] = "required"
+	}
+	if errs["priority"] == "" && !slices.Contains(t.EnabledPriorities, in.Priority) && (stored == nil || stored.Priority != in.Priority) {
+		errs["priority"] = "the team does not use this priority"
 	}
 	if len(errs) > 0 {
 		return validationFromMap(errs)
@@ -198,11 +203,11 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 // only) or `collecting`; while it is `reviewing`, requesters who currently have
 // a returned item in it and team admins.
 func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput) (*domain.Item, error) {
-	return s.add(ctx, actor, batchID, in, false)
+	return s.add(ctx, actor, batchID, in, nil)
 }
 
-// add is Add; blankPurposeOK is for copies, see validate.
-func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput, blankPurposeOK bool) (*domain.Item, error) {
+// add is Add; copied is the item a copy is made from, see validate.
+func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput, copied *domain.Item) (*domain.Item, error) {
 	b, t, err := s.batches.load(ctx, actor, batchID)
 	if err != nil {
 		return nil, err
@@ -255,7 +260,7 @@ func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 			in.SubgroupID = domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
 		}
 	}
-	if err := s.validate(in, t, actor, blankPurposeOK); err != nil {
+	if err := s.validate(in, t, actor, copied); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
@@ -405,7 +410,7 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		return nil, ErrForbidden
 	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
-	if err := s.validate(in, t, actor, it.Purpose == ""); err != nil {
+	if err := s.validate(in, t, actor, it); err != nil {
 		return nil, err
 	}
 	if err := s.resolveVendor(ctx, &in); err != nil {
@@ -847,7 +852,7 @@ func (s *Items) Copy(ctx context.Context, actor authz.Actor, id bson.ObjectID, v
 	return s.add(ctx, actor, it.BatchID, ItemInput{
 		SubgroupID: it.SubgroupID, Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
 		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, Notes: it.Notes, ProductURL: it.ProductURL,
-	}, it.Purpose == "")
+	}, it)
 }
 
 // purchasingGate loads an item for a purchaser action: the item must be
