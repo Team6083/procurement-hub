@@ -1278,6 +1278,47 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "428": { $ref: "#/components/responses/IfMatchRequired" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /items/{id}/needed-by:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: setItemNeededBy
+      summary: Change the needed-by date of an approved item (team admins and system admins)
+      description: |
+        For an `approved` item of a review-confirmed batch that is still being purchased: 409 `invalid_transition` otherwise, or when its
+        fulfillment is finished (`received`, `closed`, `unpurchasable` or `external`). The item is not reviewed again. Before the approval
+        the date is part of the item (`putItem`).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NeededByRequest" }
+      responses:
+        "200":
+          description: Updated item
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`invalid_transition`."
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/XRequestID" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "428": { $ref: "#/components/responses/IfMatchRequired" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /items/{id}/unpurchasable:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -3171,7 +3212,7 @@ components:
         autoFilledFields: { type: array, items: { type: string } }
     Item:
       type: object
-      required: [id, teamId, batchId, seqNo, requesterId, subgroupId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, notes, productUrl, status, review, firstReviewedAt, relatedItemId, resubmitNote, lookup, unpurchasable, external, fulfillment, plannedQuantity, toPurchaseQuantity, orderedQuantity, receivedQuantity, costBase, customFields, createdAt, updatedAt, version]
+      required: [id, teamId, batchId, seqNo, requesterId, subgroupId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, notes, productUrl, neededBy, status, review, firstReviewedAt, relatedItemId, resubmitNote, lookup, unpurchasable, external, fulfillment, plannedQuantity, toPurchaseQuantity, orderedQuantity, receivedQuantity, costBase, customFields, createdAt, updatedAt, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -3189,6 +3230,7 @@ components:
         purpose: { type: string }
         notes: { type: string }
         productUrl: { type: string }
+        neededBy: { type: [string, "null"], format: date, description: The latest date the requester needs the item. }
         status: { $ref: "#/components/schemas/ItemStatus" }
         review: { oneOf: [{ $ref: "#/components/schemas/Review" }, { type: "null" }] }
         firstReviewedAt:
@@ -3241,9 +3283,16 @@ components:
         purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string. Anyone who may edit an item whose stored purpose is already empty may leave it empty." }
         notes: { type: string }
         productUrl: { type: string, description: http or https URL. }
+        neededBy: { type: [string, "null"], format: date, description: "The latest date the requester needs the item (`YYYY-MM-DD`), past dates included; null or absent for none." }
         autoFilledFields: { type: array, items: { type: string } }
         lookupProvider: { type: string }
         relatedItemId: { type: [string, "null"], description: "Create only: an item of the same batch this one relates to." }
+    NeededByRequest:
+      type: object
+      additionalProperties: false
+      required: [neededBy]
+      properties:
+        neededBy: { type: [string, "null"], format: date, description: "`YYYY-MM-DD`, or null to clear it." }
     ReviewRequest:
       type: object
       additionalProperties: false
@@ -3384,7 +3433,7 @@ components:
         isPurchaser: { type: boolean, description: "From users.roleSnapshot; false for an owner who lost the purchaser role." }
     VendorOrderLine:
       type: object
-      required: [requester, id, vendorOrderId, lineNo, teamId, itemId, batchId, name, sku, productUrl, quantity, unitPrice, returnedQuantity, expectedQuantity, receivedQuantity, openProblemQuantity, closure, status, lineC, costBase, sharedBase, separateBase, totalBase, costProvisional, separateProvisional, createdAt, updatedAt, vendorOrderVersion, vendorOrderNumber, problems]
+      required: [requester, id, vendorOrderId, lineNo, teamId, itemId, batchId, name, sku, productUrl, neededBy, quantity, unitPrice, returnedQuantity, expectedQuantity, receivedQuantity, openProblemQuantity, closure, status, lineC, costBase, sharedBase, separateBase, totalBase, costProvisional, separateProvisional, createdAt, updatedAt, vendorOrderVersion, vendorOrderNumber, problems]
       properties:
         id: { type: string }
         vendorOrderId: { type: string }
@@ -3396,6 +3445,7 @@ components:
         name: { type: string }
         sku: { type: string }
         productUrl: { type: string, description: "The linked item's current product URL (http/https), read when the order is fetched; empty when the line has no item or the item has no URL. Read-only." }
+        neededBy: { type: [string, "null"], format: date, description: "The linked item's current needed-by date; null when the line has no item or the item has none. Read-only." }
         estimatedUnitPrice: { anyOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "The linked item's current estimated unit price; null when the line has no item. Read-only." }
         quantity: { type: integer }
         unitPrice: { type: [string, "null"], description: Decimal string in the order currency. }
@@ -3726,7 +3776,7 @@ components:
     PurchaserItem:
       type: object
       description: The purchasing fields of an approved item.
-      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, status, version]
+      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, neededBy, status, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -3742,6 +3792,7 @@ components:
         priority: { type: integer }
         purpose: { type: string }
         productUrl: { type: string }
+        neededBy: { type: [string, "null"], format: date }
         status: { type: string }
         version: { type: integer, format: int64 }
     AuditEventPage:

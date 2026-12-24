@@ -196,6 +196,7 @@ describe('filters, urls, forms, audit helpers', () => {
     expect(itemFormSchema.safeParse({ ...ok, unitPrice: '-1' }).success).toBe(false);
     expect(itemFormSchema.safeParse({ ...ok, productUrl: 'javascript:alert(1)' }).success).toBe(false);
     expect(itemFormSchema.safeParse({ ...ok, productUrl: '' }).success).toBe(true);
+    expect(toItemRequest({ ...ok, neededBy: '2026-03-01' }).neededBy).toBe('2026-03-01');
     expect(toItemRequest(ok)).toMatchObject({ quantity: 3, priority: 3, estimatedUnitPrice: { amount: '12.5', currency: 'TWD' } });
   });
   it('derives audit keys', () => {

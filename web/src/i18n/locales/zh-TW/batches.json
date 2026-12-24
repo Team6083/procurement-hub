@@ -227,6 +227,7 @@
       "batch_auto_transition": "狀態自動變更",
       "item_created": "已新增品項",
       "item_updated": "品項已編輯",
+      "item_needed_by_changed": "已變更需要日期",
       "item_withdrawn": "品項已撤回",
       "item_deleted": "品項已刪除",
       "item_resubmitted": "品項已重新送審",

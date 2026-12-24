@@ -74,6 +74,8 @@ type LineView struct {
 	domain.VendorOrderLine
 	// ProductURL is the item's current product URL, read at request time; empty without an item or URL.
 	ProductURL string `json:"productUrl"`
+	// NeededBy is the item's current needed-by date; null without an item or date.
+	NeededBy *string `json:"neededBy"`
 	// EstimatedUnitPrice is the item's current estimate; null without an item.
 	EstimatedUnitPrice *domain.Money    `json:"estimatedUnitPrice"`
 	VendorOrderVersion int64            `json:"vendorOrderVersion"`
@@ -133,6 +135,7 @@ func requesterRef(it itemInfo, users map[bson.ObjectID]domain.User) *PersonRef {
 
 // itemInfo is what a line view shows of its item.
 type itemInfo struct {
+	neededBy    *string
 	url         string
 	estimate    *domain.Money
 	requesterID *bson.ObjectID
@@ -166,7 +169,7 @@ func (s *VendorOrders) productURLs(ctx context.Context, lines []domain.VendorOrd
 	for _, it := range items {
 		est := it.EstimatedUnitPrice
 		rid := it.RequesterID
-		out[it.ID] = itemInfo{url: it.ProductURL, estimate: &est, requesterID: &rid}
+		out[it.ID] = itemInfo{url: it.ProductURL, neededBy: it.NeededBy, estimate: &est, requesterID: &rid}
 	}
 	return out
 }
@@ -295,7 +298,7 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 		} else {
 			visTotal = visTotal.Add(l.TotalBase.Decimal)
 		}
-		lv := LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)}
+		lv := LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, NeededBy: urls.of(&l).neededBy, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)}
 		for _, p := range problems {
 			if p.VendorOrderLineID != l.ID {
 				continue
@@ -626,7 +629,7 @@ func (s *VendorOrders) LinesToClose(ctx context.Context, actor authz.Actor) ([]L
 			}
 			orders[l.VendorOrderID] = o
 		}
-		out = append(out, LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)})
+		out = append(out, LineView{VendorOrderLine: l, ProductURL: urls.of(&l).url, NeededBy: urls.of(&l).neededBy, EstimatedUnitPrice: urls.of(&l).estimate, VendorOrderVersion: o.Version, VendorOrderNumber: o.Number, Problems: []ProblemSummary{}, Requester: requesterRef(urls.of(&l), users)})
 	}
 	return out, nil
 }

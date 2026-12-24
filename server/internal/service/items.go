@@ -40,6 +40,7 @@ type ItemInput struct {
 	Purpose            string
 	Notes              string
 	ProductURL         string
+	NeededBy           *string // YYYY-MM-DD
 	AutoFilledFields   []string
 	LookupProvider     string
 	RelatedItemID      *bson.ObjectID // create only: an item of the same batch
@@ -49,8 +50,16 @@ func (in ItemInput) fields() domain.ItemFields {
 	return domain.ItemFields{
 		SubgroupID: in.SubgroupID, Name: in.Name, VendorName: in.VendorName, SKU: in.SKU, Quantity: in.Quantity,
 		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose,
-		Notes: in.Notes, ProductURL: in.ProductURL,
+		Notes: in.Notes, ProductURL: in.ProductURL, NeededBy: in.NeededBy,
 	}
+}
+
+// dateText is an optional date for the audit log: empty when unset.
+func dateText(d *string) string {
+	if d == nil {
+		return ""
+	}
+	return *d
 }
 
 func sameID(a, b *bson.ObjectID) bool {
@@ -126,7 +135,7 @@ func (s *Items) event(actor string, b *domain.Batch, it *domain.Item, action str
 
 // PurchaserItem is the item projection purchasers and receivers get: name, SKU,
 // vendor, quantity, estimated unit price, purpose, priority,
-// product link, requester, team and batch. No notes, review or lookup data.
+// product link, needed-by date, requester, team and batch. No notes, review or lookup data.
 type PurchaserItem struct {
 	ID                 bson.ObjectID     `json:"id"`
 	TeamID             bson.ObjectID     `json:"teamId"`
@@ -142,6 +151,7 @@ type PurchaserItem struct {
 	Priority           int               `json:"priority"`
 	Purpose            string            `json:"purpose"`
 	ProductURL         string            `json:"productUrl"`
+	NeededBy           *string           `json:"neededBy"`
 	Status             domain.ItemStatus `json:"status"`
 	Version            int64             `json:"version"`
 }
@@ -149,7 +159,7 @@ type PurchaserItem struct {
 func purchaserItem(it *domain.Item) PurchaserItem {
 	return PurchaserItem{ID: it.ID, TeamID: it.TeamID, BatchID: it.BatchID, SeqNo: it.SeqNo, RequesterID: it.RequesterID,
 		Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
-		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, ProductURL: it.ProductURL,
+		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, ProductURL: it.ProductURL, NeededBy: it.NeededBy,
 		Status: it.Status, Version: it.Version}
 }
 
@@ -269,7 +279,7 @@ func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 	it := &domain.Item{
 		TeamID: t.ID, BatchID: b.ID, RequesterID: actor.UserID, Status: domain.ItemPending,
 		SubgroupID: in.SubgroupID, Name: in.Name, VendorID: in.VendorID, VendorName: in.VendorName, SKU: in.SKU, Quantity: in.Quantity,
-		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose, Notes: in.Notes, ProductURL: in.ProductURL,
+		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose, Notes: in.Notes, ProductURL: in.ProductURL, NeededBy: in.NeededBy,
 		RelatedItemID: in.RelatedItemID,
 	}
 	if len(in.AutoFilledFields) > 0 {
@@ -420,7 +430,7 @@ func (s *Items) Update(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		{Key: "subgroupId", Value: in.SubgroupID}, {Key: "name", Value: in.Name}, {Key: "vendorId", Value: in.VendorID}, {Key: "vendorName", Value: in.VendorName},
 		{Key: "sku", Value: in.SKU}, {Key: "quantity", Value: in.Quantity},
 		{Key: "estimatedUnitPrice", Value: in.EstimatedUnitPrice}, {Key: "priority", Value: in.Priority},
-		{Key: "purpose", Value: in.Purpose}, {Key: "notes", Value: in.Notes}, {Key: "productUrl", Value: in.ProductURL},
+		{Key: "purpose", Value: in.Purpose}, {Key: "notes", Value: in.Notes}, {Key: "productUrl", Value: in.ProductURL}, {Key: "neededBy", Value: in.NeededBy},
 	}
 	changes := diffItem(it, in)
 	if len(changes) == 0 {
@@ -474,6 +484,9 @@ func diffItem(it *domain.Item, in ItemInput) []domain.AuditChange {
 	}
 	if it.ProductURL != in.ProductURL {
 		add("productUrl", it.ProductURL, in.ProductURL)
+	}
+	if dateText(it.NeededBy) != dateText(in.NeededBy) {
+		add("neededBy", dateText(it.NeededBy), dateText(in.NeededBy))
 	}
 	return ch
 }
@@ -851,8 +864,58 @@ func (s *Items) Copy(ctx context.Context, actor authz.Actor, id bson.ObjectID, v
 	}
 	return s.add(ctx, actor, it.BatchID, ItemInput{
 		SubgroupID: it.SubgroupID, Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
-		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, Notes: it.Notes, ProductURL: it.ProductURL,
+		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, Notes: it.Notes, ProductURL: it.ProductURL, NeededBy: it.NeededBy,
 	}, it)
+}
+
+// SetNeededBy changes the needed-by date of an approved item that is still being purchased, without a new
+// review: team admins and system admins.
+func (s *Items) SetNeededBy(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, date *string) (*domain.Item, error) {
+	it, b, t, err := s.loadItem(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if !actor.CanAdminTeam(t.ID) {
+		return nil, ErrForbidden
+	}
+	if t.Archived {
+		return nil, Rule("team_archived", "Archived teams are read-only.")
+	}
+	if date != nil {
+		if err := validDate("neededBy", *date); err != nil {
+			return nil, err
+		}
+	}
+	if it.Version != version {
+		return nil, ErrVersionConflict
+	}
+	if it.Status != domain.ItemApproved || b.ReviewConfirmation == nil || b.ReviewConfirmation.PurchaseOutside ||
+		(it.Fulfillment != nil && it.Fulfillment.Finished()) {
+		return nil, Rule("invalid_transition", "Only approved items that are still being purchased can get another needed-by date.")
+	}
+	if dateText(it.NeededBy) == dateText(date) {
+		return it, nil
+	}
+	var out *domain.Item
+	err = s.st.WithTx(ctx, func(ctx context.Context) error {
+		// Checked again here: the batch may have left purchasing since it was loaded.
+		cur, err := s.st.GetBatch(ctx, b.ID)
+		if err != nil {
+			return mapStore(err)
+		}
+		if cur.ReviewConfirmation == nil {
+			return Rule("invalid_transition", "The review of this batch is no longer confirmed.")
+		}
+		if out, err = s.st.UpdateItem(ctx, it.ID, version, bson.D{{Key: "neededBy", Value: date}}); err != nil {
+			return mapStore(err)
+		}
+		if err := s.st.BumpBatch(ctx, b.ID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, out, "item.needed_by_changed", "",
+			domain.AuditChange{Field: "neededBy", From: dateText(it.NeededBy), To: dateText(date)}))
+	})
+	return out, err
 }
 
 // purchasingGate loads an item for a purchaser action: the item must be

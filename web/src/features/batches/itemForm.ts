@@ -28,6 +28,8 @@ export const makeItemFormSchema = (purposeOptional: boolean) => z.object({
   subgroupId: z.string(),
   purpose: purposeOptional ? z.string() : z.string().trim().min(1, 'common:validation.required'),
   notes: z.string(),
+  /** Not shown in the form; kept so that saving the item, which replaces every field, does not clear it. */
+  neededBy: z.string().nullable(),
   productUrl: z
     .string()
     .trim()
@@ -43,14 +45,14 @@ export const itemFormSchema = makeItemFormSchema(false);
 export type ItemForm = z.infer<typeof itemFormSchema>;
 
 export function emptyItemForm(currency: string, subgroupId: string): ItemForm {
-  return { name: '', vendorId: '', vendorName: '', sku: '', quantity: '1', unitPrice: '', currency, priority: '3', subgroupId, purpose: '', notes: '', productUrl: '' };
+  return { name: '', vendorId: '', vendorName: '', sku: '', quantity: '1', unitPrice: '', currency, priority: '3', subgroupId, purpose: '', notes: '', neededBy: null, productUrl: '' };
 }
 
 export function itemToForm(i: Item): ItemForm {
   return {
     name: i.name, vendorId: i.vendorId ?? (i.vendorName ? 'other' : ''), vendorName: i.vendorId ? '' : i.vendorName, sku: i.sku, quantity: String(i.quantity), unitPrice: i.estimatedUnitPrice.amount,
     currency: i.estimatedUnitPrice.currency, priority: String(i.priority) as ItemForm['priority'], subgroupId: i.subgroupId,
-    purpose: i.purpose, notes: i.notes, productUrl: i.productUrl,
+    purpose: i.purpose, notes: i.notes, neededBy: i.neededBy, productUrl: i.productUrl,
   };
 }
 
@@ -60,6 +62,6 @@ export function toItemRequest(f: ItemForm) {
     name: f.name.trim(), vendorId: f.vendorId && f.vendorId !== 'other' ? f.vendorId : null,
     vendorName: f.vendorId === 'other' ? f.vendorName.trim() : '', sku: f.sku.trim(), quantity: Number(f.quantity),
     estimatedUnitPrice: { amount: f.unitPrice.trim(), currency: f.currency }, priority: Number(f.priority),
-    subgroupId: f.subgroupId, purpose: f.purpose.trim(), notes: f.notes, productUrl: f.productUrl.trim(),
+    subgroupId: f.subgroupId, purpose: f.purpose.trim(), notes: f.notes, neededBy: f.neededBy, productUrl: f.productUrl.trim(),
   };
 }
