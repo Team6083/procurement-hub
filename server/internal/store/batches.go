@@ -119,13 +119,13 @@ func (s *Store) UpdateBatch(ctx context.Context, id bson.ObjectID, version int64
 
 // ---- items ----
 
-// NextItemSeq atomically allocates the per-batch item sequence number.
-func (s *Store) NextItemSeq(ctx context.Context, batchID bson.ObjectID) (int, error) {
+// NextItemSeqs atomically allocates n consecutive per-batch item sequence numbers and returns the last one.
+func (s *Store) NextItemSeqs(ctx context.Context, batchID bson.ObjectID, n int) (int, error) {
 	var b struct {
 		Counter int `bson:"itemCounter"`
 	}
 	err := s.c("batches").FindOneAndUpdate(ctx, bson.D{{Key: "_id", Value: batchID}},
-		bson.D{{Key: "$inc", Value: bson.D{{Key: "itemCounter", Value: 1}}}},
+		bson.D{{Key: "$inc", Value: bson.D{{Key: "itemCounter", Value: n}}}},
 		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&b)
 	if err != nil {
 		return 0, mapErr(err)

@@ -71,7 +71,7 @@ func TestHTTPCommonHeadersOnPreflight(t *testing.T) {
 	h := rec.Header()
 	if rec.Code != 204 || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("X-Request-ID") == "" ||
 		!strings.Contains(h.Get("Access-Control-Allow-Headers"), "X-Request-ID") ||
-		h.Get("Access-Control-Expose-Headers") != "X-App-Version, X-App-Commit, X-Request-ID, ETag" {
+		h.Get("Access-Control-Expose-Headers") != "X-App-Version, X-App-Commit, X-Request-ID, ETag, Content-Disposition" {
 		t.Fatalf("preflight: %d %v", rec.Code, h)
 	}
 }

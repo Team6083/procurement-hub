@@ -243,45 +243,9 @@ func (s *Items) Add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 
 // add is Add; copied is the item a copy is made from, see validate.
 func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectID, in ItemInput, copied *domain.Item) (*domain.Item, error) {
-	b, t, err := s.batches.load(ctx, actor, batchID)
+	b, t, err := s.addable(ctx, actor, batchID)
 	if err != nil {
 		return nil, err
-	}
-	duringReview := b.Status == domain.BatchReviewing
-	if !duringReview && !actor.IsMember(t.ID) {
-		return nil, ErrForbidden
-	}
-	if t.Archived {
-		return nil, Rule("team_archived", "Archived teams are read-only.")
-	}
-	switch b.Status {
-	case domain.BatchProposalDraft, domain.BatchProposed:
-		if b.CreatedBy != actor.UserID {
-			return nil, ErrForbidden
-		}
-	case domain.BatchCollecting:
-	case domain.BatchReviewing:
-		if !actor.CanAdminTeam(t.ID) {
-			if !actor.IsMember(t.ID) {
-				return nil, ErrForbidden
-			}
-			existing, err := s.st.ListItems(ctx, b.ID)
-			if err != nil {
-				return nil, err
-			}
-			hasReturned := false
-			for i := range existing {
-				if existing[i].RequesterID == actor.UserID && existing[i].Status == domain.ItemReturned {
-					hasReturned = true
-					break
-				}
-			}
-			if !hasReturned {
-				return nil, ErrForbidden
-			}
-		}
-	default:
-		return nil, Rule("batch_not_collecting", "Batch is not accepting items.")
 	}
 	if in.RelatedItemID != nil {
 		rel, err := s.st.GetItem(ctx, *in.RelatedItemID)
@@ -291,9 +255,7 @@ func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
 	if in.SubgroupID == "" {
-		if m, err := s.st.GetMembership(ctx, t.ID, actor.UserID); err == nil {
-			in.SubgroupID = domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
-		}
+		in.SubgroupID = s.defaultSubgroup(ctx, actor, t)
 	}
 	if err := s.validate(in, t, actor, copied); err != nil {
 		return nil, err
@@ -301,59 +263,127 @@ func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 	if err := s.resolveVendor(ctx, &in); err != nil {
 		return nil, err
 	}
-	it := &domain.Item{
-		TeamID: t.ID, BatchID: b.ID, RequesterID: actor.UserID, Status: domain.ItemPending,
+	it := newItem(b, actor, in)
+	if len(in.AutoFilledFields) > 0 {
+		it.Lookup = &domain.LookupInfo{Provider: in.LookupProvider, FetchedAt: s.batches.now(), AutoFilledFields: in.AutoFilledFields}
+	}
+	if err := s.insert(ctx, actor, b, t, []*domain.Item{it}); err != nil {
+		return nil, err
+	}
+	return it, nil
+}
+
+// addable loads a batch the actor may add items to now.
+func (s *Items) addable(ctx context.Context, actor authz.Actor, batchID bson.ObjectID) (*domain.Batch, *domain.Team, error) {
+	b, t, err := s.batches.load(ctx, actor, batchID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if b.Status != domain.BatchReviewing && !actor.IsMember(t.ID) {
+		return nil, nil, ErrForbidden
+	}
+	if t.Archived {
+		return nil, nil, Rule("team_archived", "Archived teams are read-only.")
+	}
+	switch b.Status {
+	case domain.BatchProposalDraft, domain.BatchProposed:
+		if b.CreatedBy != actor.UserID {
+			return nil, nil, ErrForbidden
+		}
+	case domain.BatchCollecting:
+	case domain.BatchReviewing:
+		if actor.CanAdminTeam(t.ID) {
+			break
+		}
+		if !actor.IsMember(t.ID) {
+			return nil, nil, ErrForbidden
+		}
+		existing, err := s.st.ListItems(ctx, b.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !slices.ContainsFunc(existing, func(it domain.Item) bool {
+			return it.RequesterID == actor.UserID && it.Status == domain.ItemReturned
+		}) {
+			return nil, nil, ErrForbidden
+		}
+	default:
+		return nil, nil, Rule("batch_not_collecting", "Batch is not accepting items.")
+	}
+	return b, t, nil
+}
+
+// defaultSubgroup is the subgroup of a new item without one: the actor's own.
+func (s *Items) defaultSubgroup(ctx context.Context, actor authz.Actor, t *domain.Team) string {
+	m, err := s.st.GetMembership(ctx, t.ID, actor.UserID)
+	if err != nil {
+		return ""
+	}
+	return domain.EffectiveSubgroup(t.Subgroups, m.DefaultSubgroupID, m.SSOSubgroupID)
+}
+
+func newItem(b *domain.Batch, actor authz.Actor, in ItemInput) *domain.Item {
+	return &domain.Item{
+		TeamID: b.TeamID, BatchID: b.ID, RequesterID: actor.UserID, Status: domain.ItemPending,
 		SubgroupID: in.SubgroupID, Name: in.Name, VendorID: in.VendorID, VendorName: in.VendorName, SKU: in.SKU, Quantity: in.Quantity,
 		EstimatedUnitPrice: in.EstimatedUnitPrice, Priority: in.Priority, Purpose: in.Purpose, Notes: in.Notes, ProductURL: in.ProductURL, NeededBy: in.NeededBy,
 		RelatedItemID: in.RelatedItemID,
 	}
-	if len(in.AutoFilledFields) > 0 {
-		it.Lookup = &domain.LookupInfo{Provider: in.LookupProvider, FetchedAt: s.batches.now(), AutoFilledFields: in.AutoFilledFields}
+}
+
+// checkItemLimit refuses n more items when the batch cannot hold them.
+func (s *Items) checkItemLimit(ctx context.Context, batchID bson.ObjectID, n int) error {
+	counts, err := s.st.ItemCounts(ctx, batchID) // non-withdrawn items
+	if err != nil {
+		return err
 	}
-	err = s.st.WithTx(ctx, func(ctx context.Context) error {
-		counts, err := s.st.ItemCounts(ctx, b.ID) // non-withdrawn items
-		if err != nil {
+	for _, c := range counts {
+		n += c
+	}
+	if n > MaxItemsPerBatch {
+		return Rule("batch_item_limit", "A batch holds at most %d items.", MaxItemsPerBatch)
+	}
+	return nil
+}
+
+// insert stores new items of a batch checked by addable, in one transaction.
+func (s *Items) insert(ctx context.Context, actor authz.Actor, b *domain.Batch, t *domain.Team, items []*domain.Item) error {
+	duringReview := b.Status == domain.BatchReviewing
+	return s.st.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.checkItemLimit(ctx, b.ID, len(items)); err != nil {
 			return err
 		}
-		total := 0
-		for _, n := range counts {
-			total += n
-		}
-		if total >= MaxItemsPerBatch {
-			return Rule("batch_item_limit", "A batch holds at most %d items.", MaxItemsPerBatch)
-		}
-		seq, err := s.st.NextItemSeq(ctx, b.ID)
+		last, err := s.st.NextItemSeqs(ctx, b.ID, len(items))
 		if err != nil {
 			return mapStore(err)
 		}
-		it.SeqNo = seq
-		if err := s.st.InsertItem(ctx, it); err != nil {
-			return err
-		}
-		if b.Status == domain.BatchProposalDraft {
-			// Excludes a concurrent delete or submit of the draft.
-			if err := s.st.BumpBatch(ctx, b.ID); err != nil {
-				return mapStore(err)
+		evs := make([]domain.AuditEvent, 0, len(items))
+		for i, it := range items {
+			it.SeqNo = last - len(items) + 1 + i
+			if err := s.st.InsertItem(ctx, it); err != nil {
+				return err
 			}
+			if duringReview {
+				if err := s.notifyAddedDuringReview(ctx, actor, b, t, it); err != nil {
+					return err
+				}
+			}
+			evs = append(evs, s.event(actor.UserID.Hex(), b, it, "item.created", "",
+				domain.AuditChange{Field: "status", From: "", To: string(it.Status)}))
 		}
 		if duringReview {
 			if err := s.requireReviewing(ctx, b.ID); err != nil {
 				return err
 			}
-			if err := s.notifyAddedDuringReview(ctx, actor, b, t, it); err != nil {
-				return err
-			}
+		}
+		if duringReview || b.Status == domain.BatchProposalDraft {
+			// For a draft: excludes a concurrent delete or submit.
 			if err := s.st.BumpBatch(ctx, b.ID); err != nil {
-				return err
+				return mapStore(err)
 			}
 		}
-		return s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, it, "item.created", "",
-			domain.AuditChange{Field: "status", From: "", To: string(it.Status)}))
+		return s.audit.Record(ctx, evs...)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return it, nil
 }
 
 // notifyAddedDuringReview emits item.added_during_review to the batch's

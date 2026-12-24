@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -152,4 +153,15 @@ func ValidateItemFields(f ItemFields, supportedCurrencies []string, cur Currenci
 		}
 	}
 	return errs
+}
+
+// DefaultPriority is the priority a new item starts with: 3, or the closest one
+// the team uses; the less urgent of two equally close ones.
+func DefaultPriority(enabled []int) int {
+	for _, p := range []int{3, 2, 4, 1, 5} {
+		if slices.Contains(enabled, p) {
+			return p
+		}
+	}
+	return 3
 }

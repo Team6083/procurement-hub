@@ -1087,6 +1087,91 @@ paths:
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/import:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      operationId: importBatchItems
+      summary: Create items from a CSV file, all or nothing (whoever may add items, see `addBatchItem`)
+      description: |
+        The file is UTF-8 (a BOM is optional), comma-separated, with a header row; at most 5 MB and 1000 items (413 `payload_too_large`).
+        Columns, in any order: `name`, `quantity`, `unit_price` (required), `subgroup`, `vendor`, `sku`, `currency`, `priority`, `purpose`,
+        `notes`, `product_url`, `needed_by`. Field rules are those of `addBatchItem`.
+        `subgroup` and `vendor` match a name or alias, ignoring case. An unknown subgroup is an error; a vendor that matches none is kept as text and
+        listed in `unmatchedVendors`. Empty cells: `subgroup` uses the caller's default subgroup, `currency` the base currency, `priority` (1 to 5, or `P1` to
+        `P5`) the team's enabled level closest to 3 (the lower of two). Blank rows are skipped. A leading `'` before `=`, `+`, `-` or `@` is removed.
+
+        When anything is invalid nothing is created and the answer is 422 `import_invalid` with `details.errors`, a list of `ImportError`.
+        `dryRun=true` runs the same checks and answers 200 without creating anything.
+      parameters:
+        - { name: dryRun, in: query, schema: { type: string, enum: ["true", "false"] } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Dry run without errors
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "201":
+          description: Items created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/import-template:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    get:
+      operationId: getItemImportTemplate
+      summary: An empty CSV file with the import columns (anyone who can read the batch)
+      responses:
+        "200":
+          description: CSV file (UTF-8 with BOM, RFC 4180)
+          headers:
+            Content-Disposition: { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /batches/{id}/items/export:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    get:
+      operationId: exportBatchItems
+      summary: All items of the batch as CSV (anyone who can read the whole batch)
+      description: |
+        One row per item, withdrawn ones included: the item fields, review state, purchasing progress, ordered and received quantity, estimated amount
+        and actual cost (base currency; empty until it is known). Amounts have the fixed number of decimals of their currency. Text that starts with `=`, `+`, `-`,
+        `@`, a tab or a carriage return gets a leading `'`. Purchasers and receivers who only get the reduced view of the batch get 404.
+      responses:
+        "200":
+          description: CSV file (UTF-8 with BOM, RFC 4180)
+          headers:
+            Content-Disposition: { $ref: "#/components/headers/ContentDisposition" }
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /batches/{id}/reviews:
     parameters:
       - $ref: "#/components/parameters/BatchId"
@@ -2538,6 +2623,9 @@ components:
       scheme: bearer
       bearerFormat: JWT
   headers:
+    ContentDisposition:
+      description: "`attachment` with the file name, encoded per RFC 5987."
+      schema: { type: string }
     XRequestID:
       description: |
         Request id for log correlation: the client's `X-Request-ID` when valid, otherwise one generated by the
@@ -2690,7 +2778,7 @@ components:
         Business-rule violation. Codes: `team_slug_taken`, `team_archived`,
         `member_no_role_source`, `member_managed_by_sso`, `role_mapping_managed`, `batch_not_collecting`,
         `batch_not_reviewing`, `batch_closed`, `assignments_incomplete`, `deadline_required`, `deadline_not_in_future`,
-        `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch),
+        `no_pending_items`, `reason_required`, `item_not_editable`, `item_not_deletable`, `item_not_edited`, `item_not_reviewable`, `batch_item_limit` (more than 5000 non-withdrawn items in a batch), `import_invalid` (`details.errors`),
         `vendor_name_taken`, `items_undecided` (confirm_review with pending/returned items), `line_quantity_exceeded`, `shared_cost_allocation_invalid`,
         `item_not_purchasable`, `item_has_order_lines`, `item_marked_unpurchasable`, `item_already_external`, `item_not_external`, `item_already_on_order`, `order_not_draft`, `order_locked`, `line_locked`, `unit_price_required`, `order_has_no_lines`,
         `line_missing_price`, `order_not_placed`, `cost_entry_voided`, `line_not_closable`, `line_not_matchable`, `partbook_company_not_found`, `partbook_not_supplier`, `partbook_company_linked`, `partbook_invalid_company`.
@@ -3803,6 +3891,21 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
         nextCursor: { type: [string, "null"] }
+    ImportResult:
+      type: object
+      required: [rows, created, unmatchedVendors]
+      properties:
+        rows: { type: integer, description: Items in the file. }
+        created: { type: integer, description: 0 on a dry run. }
+        unmatchedVendors: { type: array, items: { type: string }, description: Vendors in the file that match no vendor of the list. }
+    ImportError:
+      type: object
+      required: [row, column, code, message]
+      properties:
+        row: { type: integer, description: Row in the spreadsheet; the header is row 1. }
+        column: { type: string, description: Column name; empty when the whole row or file is meant. }
+        code: { type: string, description: "A `FieldError` code." }
+        message: { type: string, description: English fallback text. }
     Error:
       type: object
       required: [error]
@@ -3823,6 +3926,7 @@ components:
                 fields: { type: array, items: { $ref: "#/components/schemas/FieldError" } }
                 blockers: { type: array, items: { $ref: "#/components/schemas/Blocker" } }
                 items: { type: array, items: { $ref: "#/components/schemas/ItemVersionResult" } }
+                errors: { type: array, items: { $ref: "#/components/schemas/ImportError" }, description: "On 422 `import_invalid`." }
     ItemVersionResult:
       type: object
       description: One decision of a `reviewItems` request that failed with 412 `version_conflict`; `stale` is true when the item changed after the decision's `version`.
@@ -3890,6 +3994,7 @@ components:
         - batch_not_reviewing
         - batch_closed
         - batch_item_limit
+        - import_invalid
         - assignments_incomplete
         - deadline_required
         - deadline_not_in_future

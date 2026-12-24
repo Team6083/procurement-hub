@@ -315,6 +315,8 @@ type call struct {
 	ifNoneMatch string
 	// rawBody sends the bytes as-is (for deliberately malformed requests).
 	rawBody []byte
+	// contentType of rawBody; JSON when empty.
+	contentType string
 	// skipRequestValidation is for negative tests whose request intentionally
 	// violates the schema; the response is still validated.
 	skipRequestValidation bool
@@ -337,6 +339,9 @@ func (e *env) do(t *testing.T, c call) *result {
 	req := httptest.NewRequest(c.method, c.path, bytes.NewReader(payload))
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
+		if c.contentType != "" {
+			req.Header.Set("Content-Type", c.contentType)
+		}
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

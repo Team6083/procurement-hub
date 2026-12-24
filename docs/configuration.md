@@ -2,7 +2,7 @@
 
 The backend (`server/`) is configured only through environment variables. [`server/.env.example`](../server/.env.example) lists all of them with safe placeholder values.
 
-> **Implementation status.** Notifications (email, Slack, Discord), CSV import/export and the cost report are not implemented yet (see the README). Their variables below are already read and validated at startup, so a bad value stops the service, but they have no other effect yet. The only visible effect today: `GET /api/v1/meta` reports `emailEnabled` from `EMAIL_ENABLED`. The same applies to `FRONTEND_URL` and `WEBHOOK_ENCRYPTION_KEY`, which are required and validated now but used only by the notification and webhook features. Each such section is marked below.
+> **Implementation status.** Notifications (email, Slack, Discord) and the cost report are not implemented yet (see the README). Their variables below are already read and validated at startup, so a bad value stops the service, but they have no other effect yet. The only visible effect today: `GET /api/v1/meta` reports `emailEnabled` from `EMAIL_ENABLED`. The same applies to `FRONTEND_URL` and `WEBHOOK_ENCRYPTION_KEY`, which are required and validated now but used only by the notification and webhook features. Each such section is marked below.
 
 ## Format rules
 
