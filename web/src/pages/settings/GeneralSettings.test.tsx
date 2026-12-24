@@ -47,14 +47,16 @@ describe('GeneralSettings priority labels', () => {
     const { calls } = setup(team({ enabledPriorities: [2, 3] }));
     const level = (n: number) => screen.getByRole('checkbox', { name: `Use priority ${n}` }) as HTMLInputElement;
     const save = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    // The switch reports a change just after the click, so let each one settle.
+    const toggle = (n: number) => act(async () => void fireEvent.click(level(n)));
     expect([1, 2, 3, 4, 5].filter((n) => level(n).checked)).toEqual([2, 3]);
-    fireEvent.click(level(2));
-    fireEvent.click(level(3));
+    await toggle(2);
+    await toggle(3);
     await save();
     expect(await screen.findByText('Keep at least one priority turned on.')).toBeTruthy();
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
-    fireEvent.click(level(5));
-    fireEvent.click(level(1));
+    await toggle(5);
+    await toggle(1);
     await save();
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ enabledPriorities: [1, 5] }));
   });
