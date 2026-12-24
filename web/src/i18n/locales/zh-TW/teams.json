@@ -21,6 +21,7 @@
     "submit": "建立"
   },
   "validation": {
+    "priorities": "至少要開啟一個優先順序。",
     "slug": "請使用小寫字母與數字，並以單一連字號分隔。"
   },
   "role": {
@@ -56,8 +57,8 @@
     "visibility": "可見度",
     "locale": "語系",
     "localeHelp": "此團隊通知的預設語言。",
-    "priorityLabels": "優先順序標籤",
-    "priorityHelp": "留空則使用以預留文字顯示的內建標籤。",
+    "priorityLabels": "優先順序",
+    "priorityHelp": "關閉團隊不需要的等級；已使用該等級的品項會保留。標籤留空則使用以預留文字顯示的內建標籤。",
     "archive": {
       "title": "封存",
       "help": "已封存的團隊僅供檢視。只有系統管理員可以變更。",
@@ -69,6 +70,7 @@
   },
   "priority": {
     "level": "優先順序 {{n}}",
+    "use": "使用優先順序 {{n}}",
     "default": {
       "5": "必買，不買會出事",
       "4": "應該要買，很可能會用到",

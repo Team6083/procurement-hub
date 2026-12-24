@@ -470,10 +470,11 @@ paths:
       operationId: patchTeam
       summary: Update team settings, or archive/unarchive (system admin)
       description: |
-        Team admins (and system admins) may change `name`, `description`, `visibility`, `locale` and
-        `priorityLabels`. `archived` is system-admin only and must not be combined with other fields
+        Team admins (and system admins) may change `name`, `description`, `visibility`, `locale`,
+        `priorityLabels` and `enabledPriorities`. `archived` is system-admin only and must not be combined with other fields
         (400 `invalid_request`). Archived teams reject other edits with 422 `team_archived`.
         `priorityLabels` keys must be "1" to "5"; labels are at most 200 characters; the map replaces the stored one.
+        `enabledPriorities` is any non-empty selection of 1 to 5 and replaces the stored one; levels keep their number, and existing items keep theirs.
         A team with `members` visibility is `404` for callers who cannot see it (as in `getTeam`), checked before permissions.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -1061,7 +1062,7 @@ paths:
         none; no channel message). `relatedItemId` (optional, create only) must be an item of the same batch (400 `invalid_request`).
         Other batch statuses fail with 422 `batch_not_collecting`; non-members get 403; archived teams 422 `team_archived`.
         If `subgroupId` is empty the caller's effective default subgroup (`effectiveSubgroupId` of their membership) is used. Field errors are 400 `invalid_request`
-        (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5), purpose (required unless the caller is a team admin, who may leave it empty),
+        (`details.fields`): name (required, max 300), quantity (>= 1), priority (1-5, one of the team's `enabledPriorities`), purpose (required unless the caller is a team admin, who may leave it empty),
         estimatedUnitPrice (non-negative, supported currency, and at most the currency's minor-unit fractional digits:
         ISO 4217, or the server's BASE_CURRENCY_DECIMALS for the base currency if set), productUrl (http/https), subgroupId (active subgroup).
         `autoFilledFields` and `lookupProvider` record product-lookup provenance and are only honoured on create.
@@ -1484,7 +1485,7 @@ paths:
       summary: Copy a withdrawn item into a new pending item of the same batch
       parameters:
         - $ref: "#/components/parameters/IfMatch"
-      description: Allowed to the requester and team admins while the batch accepts items (422 `batch_not_collecting` otherwise). Takes no body; `If-Match` carries the withdrawn item's version (428 `if_match_required`, 412 `version_conflict`). An empty purpose is copied as it is, also for members.
+      description: Allowed to the requester and team admins while the batch accepts items (422 `batch_not_collecting` otherwise). Takes no body; `If-Match` carries the withdrawn item's version (428 `if_match_required`, 412 `version_conflict`). An empty purpose and a priority the team has turned off are copied as they are, also for members.
       responses:
         "201":
           description: Item
@@ -2853,7 +2854,7 @@ components:
     Team:
       description: Full team, returned to members and system admins.
       type: object
-      required: [id, slug, name, description, visibility, locale, priorityLabels, subgroups, archived, createdAt, updatedAt, version]
+      required: [id, slug, name, description, visibility, locale, priorityLabels, enabledPriorities, subgroups, archived, createdAt, updatedAt, version]
       properties:
         id: { type: string }
         slug: { type: string }
@@ -2865,6 +2866,10 @@ components:
           type: [object, "null"]
           description: Keys "1" to "5". Null or missing keys mean the built-in default label applies.
           additionalProperties: { type: string }
+        enabledPriorities:
+          type: array
+          description: The priorities (1 to 5, 5 is the most urgent) the team offers for its items, ascending. Items keep a priority that was turned off later.
+          items: { type: integer, minimum: 1, maximum: 5 }
         subgroups:
           type: array
           items: { $ref: "#/components/schemas/Subgroup" }
@@ -2893,6 +2898,11 @@ components:
           type: object
           propertyNames: { enum: ["1", "2", "3", "4", "5"] }
           additionalProperties: { type: string, maxLength: 200 }
+        enabledPriorities:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: integer, minimum: 1, maximum: 5 }
         archived:
           type: boolean
           description: System admin only; cannot be combined with other fields.
@@ -3227,7 +3237,7 @@ components:
         sku: { type: string }
         quantity: { type: integer, minimum: 1 }
         estimatedUnitPrice: { $ref: "#/components/schemas/Money" }
-        priority: { type: integer, minimum: 1, maximum: 5 }
+        priority: { type: integer, minimum: 1, maximum: 5, description: "One of the team's `enabledPriorities`; when editing, the item's current priority is accepted too." }
         purpose: { type: string, description: "Required (non-blank) unless the caller is a team admin, who may send an empty string. Anyone who may edit an item whose stored purpose is already empty may leave it empty." }
         notes: { type: string }
         productUrl: { type: string, description: http or https URL. }
