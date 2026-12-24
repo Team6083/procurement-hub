@@ -21,6 +21,7 @@
     "submit": "Create"
   },
   "validation": {
+    "priorities": "Keep at least one priority turned on.",
     "slug": "Use lowercase letters and digits, separated by single hyphens."
   },
   "role": {
@@ -56,8 +57,8 @@
     "visibility": "Visibility",
     "locale": "Locale",
     "localeHelp": "Default language for notifications about this team.",
-    "priorityLabels": "Priority labels",
-    "priorityHelp": "Leave a field empty to use the built-in label shown as placeholder.",
+    "priorityLabels": "Priorities",
+    "priorityHelp": "Turn off the levels the team does not need; items that already have one keep it. Leave a label empty to use the built-in one shown as placeholder.",
     "archive": {
       "title": "Archive",
       "help": "Archived teams are read-only. Only system admins can change this.",
@@ -69,6 +70,7 @@
   },
   "priority": {
     "level": "Priority {{n}}",
+    "use": "Use priority {{n}}",
     "default": {
       "5": "Must buy; we will have a problem without it",
       "4": "Should buy; very likely to be needed",

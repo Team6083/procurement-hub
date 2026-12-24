@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Fieldset, HStack, Input, SimpleGrid, Stack, Text, Textarea } from '@chakra-ui/react';
+import { Alert, Button, Card, Fieldset, HStack, Input, SimpleGrid, Stack, Switch, Text, Textarea } from '@chakra-ui/react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toaster, TitleBar } from '@team6083/ui';
 import { useState } from 'react';
@@ -20,7 +20,7 @@ import { PRIORITIES } from '../../features/teams/priority';
 import { generalSchema } from '../../features/teams/schemas';
 
 /**
- * Name, description, visibility, locale and priority labels. The form follows the team: after a version conflict
+ * Name, description, visibility, locale, and the priorities in use with their labels. The form follows the team: after a version conflict
  * refetches it, untouched fields show the latest values and the user's edits stay (no remount).
  */
 function GeneralSettingsForm({ team }: { team: Team }) {
@@ -72,11 +72,24 @@ function GeneralSettingsForm({ team }: { team: Team }) {
               <TitleBar level={4} title={t('general.priorityLabels')} description={t('general.priorityHelp')} pt="2" />
               <SimpleGrid columns={{ base: 1, sm: 2 }} gap="3">
                 {PRIORITIES.map((k) => (
-                  <FormField key={k} label={t('priority.level', { n: k })} errorText={fieldError(err.priority?.[k])}>
-                    <Input placeholder={t(`priority.default.${k}`)} {...form.register(`priority.${k}`)} />
-                  </FormField>
+                  <HStack key={k} align="end" gap="3">
+                    <Controller control={form.control} name="enabledPriorities" render={({ field }) => (
+                      <Switch.Root
+                        size="sm" h="10" disabled={team.archived} checked={field.value.includes(Number(k))}
+                        onCheckedChange={(e) => field.onChange([...field.value.filter((p) => p !== Number(k)), ...(e.checked ? [Number(k)] : [])].sort())}
+                      >
+                        <Switch.HiddenInput onBlur={field.onBlur} />
+                        <Switch.Control />
+                        <Switch.Label srOnly>{t('priority.use', { n: k })}</Switch.Label>
+                      </Switch.Root>
+                    )} />
+                    <FormField label={t('priority.level', { n: k })} errorText={fieldError(err.priority?.[k])}>
+                      <Input placeholder={t(`priority.default.${k}`)} {...form.register(`priority.${k}`)} />
+                    </FormField>
+                  </HStack>
                 ))}
               </SimpleGrid>
+              {err.enabledPriorities && <Text role="alert" textStyle="sm" color="fg.error">{t('validation.priorities')}</Text>}
               <ErrorAlert error={save.error} onDiscard={discard} />
               <HStack justify="flex-end">
                 <Button size="sm" type="submit" loading={save.isPending}>{t('common:actions.save')}</Button>

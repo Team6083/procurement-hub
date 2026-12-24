@@ -29,6 +29,8 @@ export const generalSchema = z.object({
     '4': z.string().max(200, 'common:validation.tooLong'),
     '5': z.string().max(200, 'common:validation.tooLong'),
   }),
+  /** Ascending, as the server returns it. */
+  enabledPriorities: z.array(z.number()).min(1, 'teams:validation.priorities'),
 });
 export type GeneralForm = z.infer<typeof generalSchema>;
 
