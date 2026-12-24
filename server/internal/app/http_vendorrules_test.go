@@ -222,7 +222,7 @@ func TestHTTPVendorOrderPartialAmounts(t *testing.T) {
 
 	// Replaced by an entry for the first line only, plus shipping: only that line is flagged for separate costs, and the order sums the shipping.
 	o = w.do(t, call{token: buyer, method: "DELETE", path: w.path("/cost-entries/{}", entryIDs(o.JSON())[0]), ifMatch: o.ETag()}).expect(200)
-	o = w.do(t, call{token: buyer, method: "POST", path: op + "/cost-entries", ifMatch: o.ETag(), body: costBody("fee", "separate", "JPY", "500", "",
+	o = w.do(t, call{token: buyer, method: "POST", path: op + "/cost-entries", ifMatch: o.ETag(), body: costBody("fee", "separate", "JPY", "500", "first line only",
 		map[string]any{"allocation": map[string]any{"mode": "lines", "lineIds": []string{ln(0)["id"].(string)}}})}).expect(201)
 	o = w.do(t, call{token: buyer, method: "POST", path: op + "/cost-entries", ifMatch: o.ETag(), body: costBody("shipping", "with_checkout", "TWD", "20", "", nil)}).expect(201)
 	if ln(0)["separateProvisional"] != true || ln(1)["separateProvisional"] != false || ln(1)["costProvisional"] != true || tot()["sharedBase"] != "10" {
