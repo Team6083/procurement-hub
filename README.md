@@ -15,7 +15,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 | Each person's name parts, nickname and name preference (`profile`), so clients can show names the way the person chose | Works (API only; the web UI shows `displayName`) |
 | Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy), items with an optional needed-by date and the name of who approved them (both API only, not shown in the web UI yet), moving undecided items to another or a new batch (API only); a member's new batch starts as a private proposal draft that its proposer fills with items and then submits as a proposal or deletes | Works (API and web UI) |
 | Vendors and reference exchange rates; matching a batch's items to vendors added later | Works (API and web UI) |
-| Purchasing queue: approved items waiting to be ordered, marking items unpurchasable | Works (API and web UI) |
+| Purchasing queue: approved items waiting to be ordered, with the name of who requested them (API only, not shown in the web UI yet), marking items unpurchasable | Works (API and web UI) |
 | Vendor orders: draft, place, cancel, lines that can mix items of several teams, cost entries (shipping, fees, discounts, refunds) allocated per team or line, cost calculation in the base currency with exact rounding | Works (API and web UI) |
 | Receiving: deliveries and boxes, choosing the vendor orders a box belongs to (API only, not in the web UI yet), matching delivery lines to order lines, problems (damaged, wrong or missing goods) and their resolution, automatic batch completion, `GET /me/tasks` | Works (API and web UI) |
 | Undo of review decisions, order placement, deliveries, matches, problem resolutions and closed lines, each with a reason | Works (API and web UI) |

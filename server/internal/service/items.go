@@ -152,6 +152,7 @@ type PurchaserItem struct {
 	Purpose            string            `json:"purpose"`
 	ProductURL         string            `json:"productUrl"`
 	NeededBy           *string           `json:"neededBy"`
+	Requester          *PersonRef        `json:"requester"`
 	Approver           *PersonRef        `json:"approver"`
 	Status             domain.ItemStatus `json:"status"`
 	Version            int64             `json:"version"`
@@ -161,7 +162,7 @@ func purchaserItem(it *domain.Item, users map[bson.ObjectID]domain.User) Purchas
 	return PurchaserItem{ID: it.ID, TeamID: it.TeamID, BatchID: it.BatchID, SeqNo: it.SeqNo, RequesterID: it.RequesterID,
 		Name: it.Name, VendorID: it.VendorID, VendorName: it.VendorName, SKU: it.SKU, Quantity: it.Quantity,
 		EstimatedUnitPrice: it.EstimatedUnitPrice, Priority: it.Priority, Purpose: it.Purpose, ProductURL: it.ProductURL, NeededBy: it.NeededBy,
-		Approver: approverRef(it, users), Status: it.Status, Version: it.Version}
+		Requester: personRef(it.RequesterID, users), Approver: approverRef(it, users), Status: it.Status, Version: it.Version}
 }
 
 // approverRef names who approved the item; nil unless it is approved.
@@ -172,10 +173,11 @@ func approverRef(it *domain.Item, users map[bson.ObjectID]domain.User) *PersonRe
 	return personRef(it.Review.By, users)
 }
 
-// approvers loads the users approverRef needs, in one query.
-func approvers(ctx context.Context, st *store.Store, items []domain.Item) (map[bson.ObjectID]domain.User, error) {
+// itemPeople loads the requesters and approvers of items, in one query.
+func itemPeople(ctx context.Context, st *store.Store, items []domain.Item) (map[bson.ObjectID]domain.User, error) {
 	ids := map[bson.ObjectID]bool{}
 	for i := range items {
+		ids[items[i].RequesterID] = true
 		if items[i].Status == domain.ItemApproved && items[i].Review != nil {
 			ids[items[i].Review.By] = true
 		}
@@ -203,7 +205,7 @@ func (s *Items) List(ctx context.Context, actor authz.Actor, batchID bson.Object
 	if err != nil {
 		return nil, err
 	}
-	users, err := approvers(ctx, s.st, items)
+	users, err := itemPeople(ctx, s.st, items)
 	if err != nil {
 		return nil, err
 	}
