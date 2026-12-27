@@ -1330,7 +1330,8 @@ paths:
         Hard delete, no undo. Allowed only while the batch is `draft`, `proposal_draft`, `proposed` or `collecting`, the item is `pending` and
         `firstReviewedAt` is null (else 422 `item_not_deletable`; withdraw the item instead). The requester may delete their own
         item; team admins and system admins any item. Audit records `item.deleted` with the pre-delete content in `changes`.
-        No request body.
+        Items that relate to the deleted one lose their `relatedItemId` and get a new `version` (`item.relation_cleared`); a `returned` one
+        does not count as edited. No request body.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:

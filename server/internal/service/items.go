@@ -357,8 +357,8 @@ func (s *Items) insert(ctx context.Context, actor authz.Actor, b *domain.Batch, 
 		evs := make([]domain.AuditEvent, 0, len(items))
 		for i, it := range items {
 			it.SeqNo = last - len(items) + 1 + i
-			// Checked here, not before the transaction: a concurrent move of the related item writes the
-			// batch as NextItemSeqs does, so one of the two retries and sees the other.
+			// Checked here, not before the transaction: a concurrent move or delete of the related item
+			// writes the batch as NextItemSeqs does, so one of the two retries and sees the other.
 			if it.RelatedItemID != nil {
 				rel, err := s.st.GetItem(ctx, *it.RelatedItemID)
 				if errors.Is(err, store.ErrNotFound) || (err == nil && rel.BatchID != b.ID) {
@@ -602,7 +602,7 @@ func itemDeletable(it *domain.Item, b *domain.Batch) bool {
 
 // Delete removes an item that was never reviewed (hard delete, no undo). The
 // audit event keeps the full pre-delete content; seqNo is not reused and no
-// notification is sent.
+// notification is sent. Items that relate to it lose their relation.
 func (s *Items) Delete(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) error {
 	it, b, t, err := s.loadItem(ctx, actor, id)
 	if err != nil {
@@ -632,8 +632,13 @@ func (s *Items) Delete(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		if err := s.st.DeleteItem(ctx, it.ID, version); err != nil {
 			return mapStore(err)
 		}
-		if err := s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, it, "item.deleted", "",
-			domain.AuditChange{Field: "item", From: it, To: nil})); err != nil {
+		evs := []domain.AuditEvent{s.event(actor.UserID.Hex(), b, it, "item.deleted", "",
+			domain.AuditChange{Field: "item", From: it, To: nil})}
+		cleared, err := s.clearRelations(ctx, actor, b, map[bson.ObjectID]bool{it.ID: true})
+		if err != nil {
+			return err
+		}
+		if err := s.audit.Record(ctx, append(evs, cleared...)...); err != nil {
 			return err
 		}
 		return s.st.BumpBatch(ctx, b.ID)
