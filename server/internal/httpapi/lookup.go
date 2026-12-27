@@ -66,6 +66,8 @@ type lookupResp struct {
 	UnitPrice  *domain.Money  `json:"unitPrice"`
 	URL        string         `json:"url"`
 	InStock    *bool          `json:"inStock"`
+	FetchedAt  *time.Time     `json:"fetchedAt"`
+	Stale      bool           `json:"stale"`
 }
 
 func (a *LookupAPI) lookup(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +90,7 @@ func (a *LookupAPI) lookup(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		WriteJSON(w, http.StatusOK, lookupResp{
 			Name: res.Name, VendorID: res.VendorID, VendorName: res.VendorName, SKU: res.SKU,
-			UnitPrice: res.UnitPrice, URL: res.URL, InStock: res.InStock,
+			UnitPrice: res.UnitPrice, URL: res.URL, InStock: res.InStock, FetchedAt: res.FetchedAt, Stale: res.Stale,
 		})
 	case errors.Is(err, lookup.ErrNotFound):
 		WriteError(w, NewError(http.StatusNotFound, "lookup_not_found", "No product found."))

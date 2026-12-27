@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -22,6 +23,8 @@ type LookupFound struct {
 	UnitPrice  *domain.Money
 	URL        string
 	InStock    *bool
+	FetchedAt  *time.Time
+	Stale      bool
 }
 
 // Lookups serves product lookups. A nil Provider means lookup is disabled.
@@ -40,7 +43,10 @@ func (s *Lookups) Lookup(ctx context.Context, query string) (*LookupFound, error
 	if err != nil {
 		return nil, err
 	}
-	out := &LookupFound{Name: res.Name, VendorName: res.Vendor, SKU: res.SKU, UnitPrice: res.UnitPrice, URL: res.URL, InStock: res.InStock}
+	out := &LookupFound{
+		Name: res.Name, VendorName: res.Vendor, SKU: res.SKU, UnitPrice: res.UnitPrice, URL: res.URL,
+		InStock: res.InStock, FetchedAt: res.FetchedAt, Stale: res.Stale,
+	}
 	if p := out.UnitPrice; p != nil {
 		// Keep the price within the currency's minor unit so it can be saved on an item as-is.
 		p.Amount = domain.Decimal{Decimal: p.Amount.Round(int32(s.currencies.Digits(p.Currency)))}

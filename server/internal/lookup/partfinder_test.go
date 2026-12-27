@@ -26,27 +26,43 @@ func serve(t *testing.T, status int, body string, delay time.Duration) *Partfind
 func TestPartfinder(t *testing.T) {
 	ctx := context.Background()
 
-	r, err := serve(t, 200, `{"name":"Motor","store":"WCP","sku":"WCP-1","url":"https://x/y","inStock":true,"price":12.5,"extra":1}`, 0).Lookup(ctx, "ABC 1")
-	if err != nil || r.Name != "Motor" || r.Vendor != "WCP" || r.SKU != "WCP-1" || r.URL != "https://x/y" || r.InStock == nil || !*r.InStock {
+	r, err := serve(t, 200, `{"items":[{"query":"ABC 1","status":"ok","name":"Motor","sku":"M-1","price":"12.50","inStock":true,"stockStatus":"in_stock","source":"shopify_storefront","url":"https://www.store.example/products/m-1","fetchedAt":"2026-12-27T01:02:03Z","stale":true,"error":null},{"status":"ok","name":"Other variant"}]}`, 0).Lookup(ctx, "ABC 1")
+	if err != nil || r.Name != "Motor" || r.Vendor != "store.example" || r.SKU != "M-1" || r.URL != "https://www.store.example/products/m-1" || r.InStock == nil || !*r.InStock {
 		t.Fatalf("found: %+v %v", r, err)
 	}
 	if r.UnitPrice.Amount.String() != "12.5" || r.UnitPrice.Currency != "USD" {
-		t.Errorf("price number + default currency: %+v", r.UnitPrice)
+		t.Errorf("price + default currency: %+v", r.UnitPrice)
+	}
+	if !r.Stale || r.FetchedAt == nil || !r.FetchedAt.Equal(time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC)) {
+		t.Errorf("stale answer: stale %v, fetched at %v", r.Stale, r.FetchedAt)
 	}
 
-	r, err = serve(t, 200, `{"name":"M","store":"S","price":"3.20","currency":"twd"}`, 0).Lookup(ctx, "ABC 1")
-	if err != nil || r.UnitPrice.Amount.String() != "3.2" || r.UnitPrice.Currency != "TWD" {
-		t.Errorf("price string + currency: %+v %v", r, err)
+	r, err = serve(t, 200, `{"items":[{"status":"ok","name":"M","price":"","inStock":null,"fetchedAt":null,"stale":false}]}`, 0).Lookup(ctx, "ABC 1")
+	if err != nil || r.UnitPrice != nil || r.InStock != nil || r.FetchedAt != nil || r.Stale {
+		t.Errorf("unknown values: %+v %v", r, err)
+	}
+	if _, err := serve(t, 200, `{"items":[]}`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no items: %v", err)
+	}
+	if _, err := serve(t, 200, `{"results":[]}`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrUpstream) {
+		t.Errorf("unknown shape: %v", err)
 	}
 
-	r, err = serve(t, 200, `[{"status":"ok","name":"AM Mag Encoder","sku":"am-3749","price":"47.00","in_stock":true,"url":"https://www.andymark.com/products/am-mag-encoder","error":""}]`, 0).Lookup(ctx, "ABC 1")
-	if err != nil || r.Name != "AM Mag Encoder" || r.Vendor != "andymark.com" || r.InStock == nil || !*r.InStock || r.UnitPrice.Amount.String() != "47" {
+	// The bare array of older part-finder versions.
+	r, err = serve(t, 200, `[{"status":"ok","name":"Encoder","sku":"E-1","price":"47.00","in_stock":true,"url":"https://www.store.example/products/e-1","error":""}]`, 0).Lookup(ctx, "ABC 1")
+	if err != nil || r.Name != "Encoder" || r.Vendor != "store.example" || r.InStock == nil || !*r.InStock || r.UnitPrice.Amount.String() != "47" {
 		t.Errorf("array response: %+v %v", r, err)
 	}
-	if _, err := serve(t, 200, `[{"status":"not_found","error":"x"}]`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrNotFound) {
+	if _, err := serve(t, 200, `[{"status":"error","error":"not found"}]`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("status not ok: %v", err)
 	}
 
+	if _, err := serve(t, 400, `{"error":{"code":"invalid_request"}}`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("400: %v", err)
+	}
+	if _, err := serve(t, 504, `{"error":{"code":"upstream_timeout"}}`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrTimeout) {
+		t.Errorf("504: %v", err)
+	}
 	if _, err := serve(t, 404, `{}`, 0).Lookup(ctx, "ABC 1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("404: %v", err)
 	}

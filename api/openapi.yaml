@@ -128,7 +128,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "504":
-          description: "`upstream_timeout`: the provider did not answer within `LOOKUP_TIMEOUT`."
+          description: "`upstream_timeout`: the provider did not answer within `LOOKUP_TIMEOUT`, or the store it asked timed out."
           headers:
             X-Request-ID: { $ref: "#/components/headers/XRequestID" }
           content:
@@ -3322,7 +3322,7 @@ components:
         partbookEnabled: { type: boolean, description: "True when the partbook integration is configured (PARTBOOK_URL is set)." }
     LookupResult:
       type: object
-      required: [name, vendorId, vendorName, sku, unitPrice, url, inStock]
+      required: [name, vendorId, vendorName, sku, unitPrice, url, inStock, fetchedAt, stale]
       properties:
         name: { type: string }
         vendorId: { type: [string, "null"] }
@@ -3331,6 +3331,8 @@ components:
         unitPrice: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
         url: { type: string }
         inStock: { type: [boolean, "null"] }
+        fetchedAt: { type: [string, "null"], format: date-time, description: When the provider read price and stock from the store; null when it does not say. }
+        stale: { type: boolean, description: "True when the store could not be reached and price and stock are an older answer; `fetchedAt` says how old." }
     Money:
       type: object
       required: [amount, currency]
