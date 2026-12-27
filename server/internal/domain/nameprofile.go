@@ -15,6 +15,11 @@ type NameProfile struct {
 	NameOrderPreference string `bson:"name_order_preference,omitempty" json:"name_order_preference,omitempty"` // given_family or family_given
 }
 
+// HasName reports whether there is a name to show; the preferences alone are none.
+func (p NameProfile) HasName() bool {
+	return p.Name != "" || p.GivenName != "" || p.FamilyName != "" || p.Nickname != ""
+}
+
 // SearchNames returns the forms a client may show the name in, without spaces, so that a search
 // for a name as it is shown finds the person whichever order they chose.
 func (p NameProfile) SearchNames() []string {

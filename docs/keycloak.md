@@ -44,14 +44,14 @@ Add these mappers to the dedicated scope of `procurement-hub-web` (*Client scope
 | **Audience** | *Included Client Audience* = `procurement-hub-api`, *Add to access token* = on. This puts `procurement-hub-api` in `aud`; set `OIDC_AUDIENCE=procurement-hub-api`. |
 | **Group Membership** | *Token Claim Name* = `groups` (the same as `OIDC_GROUPS_CLAIM`), *Full group path* = on, *Add to access token* = on. Needed only if role-mapping rules match groups. |
 
-People's names are read from the access token too: `name`, `given_name`, `family_name`, `middle_name` and `nickname`, which Keycloak's default `profile` client scope adds, and two optional user attributes that say how the person wants to be shown. To support those, define them in the realm's user profile and add two **User Attribute** mappers to a client scope that all the realm's SPAs share, such as `profile` (*Client scopes → profile → Mappers*):
+People's names are read from the access token too: `name`, `given_name`, `family_name`, `middle_name` and `nickname`, which Keycloak's default `profile` client scope adds, and two optional user attributes that say how the person wants to be shown. To support those, define them in the realm's user profile (and `nickname` and `middle_name`, if they are not defined there yet) and add two **User Attribute** mappers to a client scope that all the realm's SPAs share, such as `profile` (*Client scopes → profile → Mappers*):
 
 | User attribute and token claim name | Values | Settings |
 |---|---|---|
 | `name_preference` | `full_name`, `nickname` | *Claim JSON Type* = String, *Multivalued* = off, *Add to access token* = on |
 | `name_order_preference` | `given_family`, `family_given` | the same |
 
-The API returns these claims as `profile` with every person; clients build the shown name from it. Any other value of the two attributes is treated as not set. The server keeps the claims of the newest token it has seen from **any** client, so other people see a changed name after that person's next use of the service, and someone who has not used it since this was introduced has no `profile` yet.
+The API returns these claims as `profile` with every person; clients build the shown name from it. Any other value of the two attributes is treated as not set. The server keeps the claims of the newest token with a name it has seen from **any** client, replacing all of them at once, so every client's token should carry the same name claims; otherwise a preference comes and goes with the client used last. Other people see a changed name after that person's next use of the service, and someone who has not used it since this was introduced has no `profile` yet.
 
 Another SPA in the realm may also call this API by adding the same Audience mapper (`procurement-hub-api`) to its own client. Its users are signed in and authorized from the roles in its token, but only tokens issued to the clients in `MEMBERSHIP_SYNC_CLIENTS` (normally just `procurement-hub-web`) update team memberships, because the other client's token usually lacks the `groups` claim and this application's roles. See *Membership sync* in [`configuration.md`](configuration.md#authentication-and-authorization).
 

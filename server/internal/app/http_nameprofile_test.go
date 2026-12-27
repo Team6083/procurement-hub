@@ -36,8 +36,9 @@ func TestHTTPNameProfile(t *testing.T) {
 	want("me", signIn("appr", time.Minute, claims), appr)
 	// Neither an older token nor one without name claims changes it.
 	for where, m := range map[string]map[string]any{
-		"older token":    signIn("appr", 30*time.Second, map[string]any{"name": "Old"}),
-		"no name claims": signIn("appr", 2*time.Minute, nil),
+		"older token":       signIn("appr", 30*time.Second, map[string]any{"name": "Old"}),
+		"no name claims":    signIn("appr", 2*time.Minute, nil),
+		"only a preference": signIn("appr", 3*time.Minute, map[string]any{"name_preference": "full_name"}),
 	} {
 		want(where, m, appr)
 		if m["displayName"] != appr["name"] {
@@ -47,10 +48,15 @@ func TestHTTPNameProfile(t *testing.T) {
 
 	id, items := w.confirmedBatch(t, "Round 1", "motor")
 	want("approver", w.item(t, id, items[0])["approver"], appr)
+	found := false
 	for _, m := range w.do(t, call{token: w.adm, method: "GET", path: w.path("/teams/{}", w.teamID) + "/members"}).expect(200).Items() {
 		if m.(map[string]any)["userId"] == w.apprID {
 			want("member", m, appr)
+			found = true
 		}
+	}
+	if !found {
+		t.Error("approver not in the member list")
 	}
 	// Found by the nickname and by the full name as shown, family name first.
 	for _, q := range []string{"ming", "王小明"} {

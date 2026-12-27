@@ -48,8 +48,8 @@ func (s *Identity) Provision(ctx context.Context, p *auth.Principal) (*domain.Us
 	if err != nil {
 		return nil, err
 	}
-	// A token without any name claim (no profile scope) says nothing about the name.
-	if p.IssuedAt.After(u.ProfileTokenIat) && p.Profile != (domain.NameProfile{}) {
+	// A token without a name (no profile scope), even with a preference, must not blank the stored one.
+	if p.IssuedAt.After(u.ProfileTokenIat) && p.Profile.HasName() {
 		if err := s.st.SetNameProfile(ctx, u.ID, p.IssuedAt, p.Profile); err != nil {
 			return nil, err
 		}
