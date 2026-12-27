@@ -55,10 +55,10 @@ The part-finder provider calls `GET {PARTFINDER_URL}/api/v1/lookup?q=...` withou
 
 - `404` is "no result", and so is `400` (input that no supported store handles). `504` (the store timed out) or exceeding `LOOKUP_TIMEOUT` is a timeout. `429` is rate limited. Any other non-2xx status, a connection failure or an unexpected body is an upstream error.
 - The body is `{"items": [...]}`. A product URL returns one item per variant; the first one is used. Unknown fields are ignored.
-- `name`, `sku`, `url`, `inStock`, `fetchedAt` and `stale` are taken as they are. part-finder reports no store name, so the vendor is the host of `url` without `www.` (for example `store.example.com`): add that host as an alias of the vendor to have it matched.
-- `price` is a decimal string; an empty one gives no unit price. part-finder sends no currency, so the price is in `PARTFINDER_PRICE_CURRENCY` (a `currency` field would take precedence).
-- The bare array that part-finder answered with before `items` is still accepted, so the two services can be upgraded in either order. It has no `fetchedAt` or `stale`.
+- `name`, `sku`, `url`, `inStock`, `fetchedAt` and `stale` are taken as they are. part-finder reports no store name, so the vendor is the lowercase host of `url` without `www.` (for example `store.example.com`): add that host as an alias of the vendor to have it matched.
+- `price` is a decimal string; an empty or unusable one gives no unit price (an unusable one is logged). part-finder sends no currency, so the price is in `PARTFINDER_PRICE_CURRENCY` (a `currency` field would take precedence).
+- The bare array that part-finder answered with before `items` is still accepted, so upgrade this service first, then part-finder: a version of this service from before `items` reads the new response as a product with empty fields. The bare array has no `fetchedAt` or `stale`.
 
-A barcode (UPC/EAN) lookup asks several stores and may take up to part-finder's `UPC_BUDGET` (default `30s`), longer than the default `LOOKUP_TIMEOUT` of `10s`.
+**Timeouts.** part-finder waits up to 10 seconds for each request to a store, may try more than one request, and falls back to an older answer (`stale: true`) only after they have failed. With the default `LOOKUP_TIMEOUT` of `10s`, a store that hangs therefore usually ends in `504 upstream_timeout` here instead of a stale answer; a store that fails fast (for example with a `429`) still gives one. A larger `LOOKUP_TIMEOUT` (about `35s` covers the chained requests) returns more stale answers but makes users wait longer. A barcode (UPC/EAN) lookup asks several stores: part-finder stops starting new requests after its `UPC_BUDGET` (default `30s`), which is also longer than the default.
 
 SSRF protection for user-supplied product URLs is part-finder's responsibility; this service only connects to `PARTFINDER_URL`.

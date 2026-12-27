@@ -46,6 +46,8 @@ func TestInstrumentedLookup(t *testing.T) {
 			return serve(t, 200, `{"items":[{"status":"ok","name":"Motor"}]}`, 0)
 		}, ""},
 		{"not found", func(t *testing.T) ProductLookupProvider { return serve(t, 404, `{}`, 0) }, ""},
+		{"unsupported input", func(t *testing.T) ProductLookupProvider { return serve(t, 400, `{}`, 0) }, ""},
+		{"store timeout", func(t *testing.T) ProductLookupProvider { return serve(t, 504, `{}`, 0) }, ReasonTimeout},
 		{"provider error", func(t *testing.T) ProductLookupProvider { return serve(t, 500, `boom`, 0) }, ReasonUpstreamError},
 		{"bad JSON", func(t *testing.T) ProductLookupProvider { return serve(t, 200, `<html>`, 0) }, ReasonUpstreamError},
 		{"rate limited", func(t *testing.T) ProductLookupProvider { return serve(t, 429, `slow down`, 0) }, ReasonRateLimited},

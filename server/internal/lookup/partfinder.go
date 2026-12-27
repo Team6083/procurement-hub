@@ -70,15 +70,17 @@ func parsePartfinder(body []byte) ([]partfinderItem, error) {
 	return resp.Items, nil
 }
 
-// vendor is the host of the product URL; part-finder reports no store name.
+// vendor is the lowercase host of the product URL; part-finder reports no store name.
 func (p partfinderItem) vendor() string {
 	if u, err := url.Parse(p.URL); err == nil {
-		return strings.TrimPrefix(u.Hostname(), "www.")
+		return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 	}
 	return ""
 }
 
-func (p partfinderItem) toResult(defaultCurrency string) (*LookupResult, error) {
+// toResult leaves the unit price empty when the price is missing or unusable:
+// the rest of the product is still worth returning.
+func (p partfinderItem) toResult(ctx context.Context, defaultCurrency string) *LookupResult {
 	inStock := p.InStock
 	if inStock == nil {
 		inStock = p.OldInStock
@@ -86,18 +88,19 @@ func (p partfinderItem) toResult(defaultCurrency string) (*LookupResult, error) 
 	res := &LookupResult{Name: p.Name, Vendor: p.vendor(), SKU: p.SKU, URL: p.URL, InStock: inStock, FetchedAt: p.FetchedAt, Stale: p.Stale}
 	raw := strings.Trim(strings.TrimSpace(string(p.Price)), `"`)
 	if raw == "" || raw == "null" {
-		return res, nil
+		return res
 	}
 	amt, err := decimal.NewFromString(raw)
 	if err != nil || amt.IsNegative() {
-		return nil, fmt.Errorf("%w: unusable price %q", ErrUpstream, raw)
+		slog.WarnContext(ctx, "part-finder lookup: unusable price", "price", truncate(raw, 100))
+		return res
 	}
 	cur := strings.ToUpper(strings.TrimSpace(p.Currency))
 	if cur == "" {
 		cur = defaultCurrency
 	}
 	res.UnitPrice = &domain.Money{Amount: domain.Decimal{Decimal: amt}, Currency: cur}
-	return res, nil
+	return res
 }
 
 func (p *Partfinder) Lookup(ctx context.Context, query string) (*LookupResult, error) {
@@ -148,10 +151,18 @@ func (p *Partfinder) Lookup(ctx context.Context, query string) (*LookupResult, e
 		slog.WarnContext(ctx, "part-finder lookup: bad response", "error", err, "body", truncate(string(body), 500))
 		return nil, fmt.Errorf("%w: unexpected response body", ErrUpstream)
 	}
-	if len(items) == 0 || (items[0].Status != "" && items[0].Status != "ok") {
+	if len(items) == 0 {
 		return nil, ErrNotFound
 	}
-	return items[0].toResult(p.DefaultCurrency)
+	switch items[0].Status {
+	case "ok":
+		return items[0].toResult(ctx, p.DefaultCurrency), nil
+	case "": // always sent, so this is not an item
+		slog.WarnContext(ctx, "part-finder lookup: item without a status", "body", truncate(string(body), 500))
+		return nil, fmt.Errorf("%w: unexpected response body", ErrUpstream)
+	default: // failures in the bare array of older versions
+		return nil, ErrNotFound
+	}
 }
 
 func truncate(s string, n int) string {
