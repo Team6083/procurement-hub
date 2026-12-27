@@ -632,8 +632,13 @@ func (s *Items) Delete(ctx context.Context, actor authz.Actor, id bson.ObjectID,
 		if err := s.st.DeleteItem(ctx, it.ID, version); err != nil {
 			return mapStore(err)
 		}
-		if err := s.audit.Record(ctx, s.event(actor.UserID.Hex(), b, it, "item.deleted", "",
-			domain.AuditChange{Field: "item", From: it, To: nil})); err != nil {
+		evs := []domain.AuditEvent{s.event(actor.UserID.Hex(), b, it, "item.deleted", "",
+			domain.AuditChange{Field: "item", From: it, To: nil})}
+		cleared, err := s.clearRelations(ctx, actor, b, map[bson.ObjectID]bool{it.ID: true})
+		if err != nil {
+			return err
+		}
+		if err := s.audit.Record(ctx, append(evs, cleared...)...); err != nil {
 			return err
 		}
 		return s.st.BumpBatch(ctx, b.ID)

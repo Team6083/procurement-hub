@@ -184,24 +184,24 @@ func (s *Items) Move(ctx context.Context, actor authz.Actor, sourceID bson.Objec
 	return &MoveResult{Batch: b, Items: moved}, nil
 }
 
-// clearRelations removes the relation of the items left in src that relate to a moved one: a relation
-// never leaves its batch. It returns their audit events.
-func (s *Items) clearRelations(ctx context.Context, actor authz.Actor, src *domain.Batch, moved map[bson.ObjectID]bool) ([]domain.AuditEvent, error) {
-	items, err := s.st.ListItems(ctx, src.ID)
+// clearRelations removes the relation of the items left in b that relate to one of gone, the items just
+// moved out or deleted: a relation stays within its batch. It returns their audit events.
+func (s *Items) clearRelations(ctx context.Context, actor authz.Actor, b *domain.Batch, gone map[bson.ObjectID]bool) ([]domain.AuditEvent, error) {
+	items, err := s.st.ListItems(ctx, b.ID)
 	if err != nil {
 		return nil, err
 	}
 	var evs []domain.AuditEvent
 	for i := range items {
 		it := &items[i]
-		if it.RelatedItemID == nil || !moved[*it.RelatedItemID] {
+		if it.RelatedItemID == nil || !gone[*it.RelatedItemID] {
 			continue
 		}
 		ni, err := s.st.UpdateItem(ctx, it.ID, it.Version, notAnEdit(it, bson.D{{Key: "relatedItemId", Value: nil}}))
 		if err != nil {
 			return nil, mapStore(err)
 		}
-		evs = append(evs, s.event(actor.UserID.Hex(), src, ni, "item.relation_cleared", "", ch("relatedItemId", it.RelatedItemID.Hex(), nil)))
+		evs = append(evs, s.event(actor.UserID.Hex(), b, ni, "item.relation_cleared", "", ch("relatedItemId", it.RelatedItemID.Hex(), nil)))
 	}
 	return evs, nil
 }

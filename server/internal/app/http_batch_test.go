@@ -695,3 +695,26 @@ func TestHTTPReviewItemVersions(t *testing.T) {
 	// Current versions: applied.
 	w.do(t, call{token: w.appr, method: "POST", path: rp, body: map[string]any{"decisions": []map[string]any{d(a, va), d(b, vb)}}}).expect(200)
 }
+
+// Deleting an item clears the relation of the items that relate to it (#192).
+func TestHTTPDeleteRelatedItem(t *testing.T) {
+	w := setup(t)
+	id, _ := w.openBatch(t, "Round 1")
+	items := w.path("/batches/{}/items", id)
+	a := w.do(t, call{token: w.mem, method: "POST", path: items, body: itemBody("a")}).expect(201)
+	body := itemBody("b")
+	body["relatedItemId"] = a.String("id")
+	b := w.do(t, call{token: w.mem, method: "POST", path: items, body: body}).expect(201)
+
+	w.do(t, call{token: w.mem, method: "DELETE", path: w.path("/items/{}", a.String("id")), ifMatch: a.ETag()}).expect(204)
+	if left := w.item(t, id, b.String("id")); left["relatedItemId"] != nil || left["version"] != b.JSON()["version"].(float64)+1 {
+		t.Errorf("related item = %v", left)
+	}
+	found := map[string]any{}
+	for _, ev := range w.do(t, call{token: w.mem, method: "GET", path: "/api/v1/audit?objectType=batch&objectId=" + id}).expect(200).Items() {
+		found[ev.(map[string]any)["action"].(string)] = ev.(map[string]any)["objectId"]
+	}
+	if found["item.deleted"] != a.String("id") || found["item.relation_cleared"] != b.String("id") {
+		t.Errorf("audit events = %v", found)
+	}
+}
