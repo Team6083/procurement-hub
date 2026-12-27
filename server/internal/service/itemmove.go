@@ -161,6 +161,11 @@ func (s *Items) Move(ctx context.Context, actor authz.Actor, sourceID bson.Objec
 			out = append(out, s.event(actor.UserID.Hex(), src, ni, "item.moved_out", "", changes...))
 			into = append(into, s.event(actor.UserID.Hex(), target, ni, "item.moved_in", "", changes...))
 		}
+		cleared, err := s.clearRelations(ctx, actor, src, moving)
+		if err != nil {
+			return err
+		}
+		out = append(out, cleared...)
 		for _, id := range []bson.ObjectID{src.ID, target.ID} {
 			if err := s.st.BumpBatch(ctx, id); err != nil {
 				return mapStore(err)
@@ -177,6 +182,28 @@ func (s *Items) Move(ctx context.Context, actor authz.Actor, sourceID bson.Objec
 		return nil, err
 	}
 	return &MoveResult{Batch: b, Items: moved}, nil
+}
+
+// clearRelations removes the relation of the items left in src that relate to a moved one: a relation
+// never leaves its batch. It returns their audit events.
+func (s *Items) clearRelations(ctx context.Context, actor authz.Actor, src *domain.Batch, moved map[bson.ObjectID]bool) ([]domain.AuditEvent, error) {
+	items, err := s.st.ListItems(ctx, src.ID)
+	if err != nil {
+		return nil, err
+	}
+	var evs []domain.AuditEvent
+	for i := range items {
+		it := &items[i]
+		if it.RelatedItemID == nil || !moved[*it.RelatedItemID] {
+			continue
+		}
+		ni, err := s.st.UpdateItem(ctx, it.ID, it.Version, notAnEdit(it, bson.D{{Key: "relatedItemId", Value: nil}}))
+		if err != nil {
+			return nil, mapStore(err)
+		}
+		evs = append(evs, s.event(actor.UserID.Hex(), src, ni, "item.relation_cleared", "", ch("relatedItemId", it.RelatedItemID.Hex(), nil)))
+	}
+	return evs, nil
 }
 
 // movableItems loads the items to move, by number, and checks their versions and whether the actor may move them.

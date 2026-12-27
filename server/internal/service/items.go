@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -249,12 +250,6 @@ func (s *Items) add(ctx context.Context, actor authz.Actor, batchID bson.ObjectI
 	if err != nil {
 		return nil, err
 	}
-	if in.RelatedItemID != nil {
-		rel, err := s.st.GetItem(ctx, *in.RelatedItemID)
-		if err != nil || rel.BatchID != b.ID {
-			return nil, Invalid("relatedItemId", "must be an item of this batch")
-		}
-	}
 	in.Name, in.Purpose = strings.TrimSpace(in.Name), strings.TrimSpace(in.Purpose)
 	if in.SubgroupID == "" {
 		in.SubgroupID = s.defaultSubgroup(ctx, actor, t)
@@ -362,6 +357,17 @@ func (s *Items) insert(ctx context.Context, actor authz.Actor, b *domain.Batch, 
 		evs := make([]domain.AuditEvent, 0, len(items))
 		for i, it := range items {
 			it.SeqNo = last - len(items) + 1 + i
+			// Checked here, not before the transaction: a concurrent move of the related item writes the
+			// batch as NextItemSeqs does, so one of the two retries and sees the other.
+			if it.RelatedItemID != nil {
+				rel, err := s.st.GetItem(ctx, *it.RelatedItemID)
+				if errors.Is(err, store.ErrNotFound) || (err == nil && rel.BatchID != b.ID) {
+					return Invalid("relatedItemId", "must be an item of this batch")
+				}
+				if err != nil {
+					return err
+				}
+			}
 			if err := s.st.InsertItem(ctx, it); err != nil {
 				return err
 			}
@@ -1195,6 +1201,15 @@ type MatchVendorsResult struct {
 	UnmatchedCount int             `json:"unmatchedCount"`
 }
 
+// notAnEdit completes the fields of a write to it that is not an edit by the requester: a returned
+// item not edited since must still count as not edited, although the write bumps its version.
+func notAnEdit(it *domain.Item, set bson.D) bson.D {
+	if it.Review != nil && it.Version <= it.Review.AtVersion {
+		set = append(set, bson.E{Key: "review.atVersion", Value: it.Version + 1})
+	}
+	return set
+}
+
 // MatchVendors matches the typed vendor names of a batch's items to the vendor list again, for vendors
 // and aliases added after the items were written. Items that already have a vendor, are withdrawn or rejected,
 // or are on a vendor order stay as they are. Team admins and purchasers.
@@ -1251,11 +1266,7 @@ func (s *Items) MatchVendors(ctx context.Context, actor authz.Actor, batchID bso
 			if len(lines) > 0 {
 				continue
 			}
-			set := bson.D{{Key: "vendorId", Value: v.ID}, {Key: "vendorName", Value: v.Name}}
-			// This is not an edit by the requester: a returned item not edited since must still count as not edited.
-			if it.Review != nil && it.Version <= it.Review.AtVersion {
-				set = append(set, bson.E{Key: "review.atVersion", Value: it.Version + 1})
-			}
+			set := notAnEdit(it, bson.D{{Key: "vendorId", Value: v.ID}, {Key: "vendorName", Value: v.Name}})
 			ni, err := s.st.UpdateItem(ctx, it.ID, it.Version, set)
 			if err != nil {
 				return mapStore(err)
