@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/team6083/procurement-hub/server/internal/domain"
 )
 
 func TestStringsAtPath(t *testing.T) {
@@ -50,6 +52,20 @@ func TestPrincipalFromClaims(t *testing.T) {
 	}
 	if _, err := PrincipalFromClaims(map[string]any{}, "groups", RoleLists{Admin: []string{"x"}}); err == nil {
 		t.Fatal("expected error for missing sub")
+	}
+}
+
+func TestPrincipalNameProfile(t *testing.T) {
+	p, err := PrincipalFromClaims(map[string]any{
+		"sub": "u1", "name": "Kai Lin", "given_name": "Kai", "family_name": "Lin", "nickname": "K",
+		"name_preference": "nickname", "name_order_preference": "other",
+	}, "groups", RoleLists{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.NameProfile{Name: "Kai Lin", GivenName: "Kai", FamilyName: "Lin", Nickname: "K", NamePreference: "nickname"}
+	if p.Profile != want {
+		t.Fatalf("profile = %+v, want %+v", p.Profile, want)
 	}
 }
 

@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+
+	"github.com/team6083/procurement-hub/server/internal/domain"
 )
 
 // Principal is the authenticated caller, derived from a verified access token.
@@ -21,6 +24,7 @@ type Principal struct {
 	PreferredUsername string
 	Email             string
 	Name              string
+	Profile           domain.NameProfile
 	Groups            []string
 	Roles             []string
 	IssuedAt          time.Time
@@ -112,8 +116,15 @@ func PrincipalFromClaims(claims map[string]any, groupsClaim string, rl RoleLists
 		PreferredUsername: str("preferred_username"),
 		Email:             str("email"),
 		Name:              str("name"),
-		Groups:            StringsAtPath(claims, groupsClaim),
-		Roles:             append(realmRoles(claims), ClientRoles(claims)...),
+		Profile: domain.NameProfile{
+			Name: str("name"), GivenName: str("given_name"), FamilyName: str("family_name"),
+			MiddleName: str("middle_name"), Nickname: str("nickname"),
+			// Free-text user attributes in the provider: any other value counts as not set.
+			NamePreference:      oneOf(str("name_preference"), "full_name", "nickname"),
+			NameOrderPreference: oneOf(str("name_order_preference"), "given_family", "family_given"),
+		},
+		Groups: StringsAtPath(claims, groupsClaim),
+		Roles:  append(realmRoles(claims), ClientRoles(claims)...),
 	}
 	if iat, ok := claims["iat"].(float64); ok {
 		p.IssuedAt = time.Unix(int64(iat), 0).UTC()
@@ -125,6 +136,14 @@ func PrincipalFromClaims(claims map[string]any, groupsClaim string, rl RoleLists
 	p.IsPurchaser = HasAnyRole(p.Roles, rl.Purchaser)
 	p.IsReceiver = HasAnyRole(p.Roles, rl.Receiver)
 	return p, nil
+}
+
+// oneOf returns v if it is one of allowed, else "".
+func oneOf(v string, allowed ...string) string {
+	if slices.Contains(allowed, v) {
+		return v
+	}
+	return ""
 }
 
 // realmRoles returns realm_access.roles. Names containing ":" are dropped:

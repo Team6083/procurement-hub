@@ -169,7 +169,7 @@ func approverRef(it *domain.Item, users map[bson.ObjectID]domain.User) *PersonRe
 	if it.Status != domain.ItemApproved || it.Review == nil {
 		return nil
 	}
-	return &PersonRef{ID: it.Review.By, DisplayName: personName(users[it.Review.By], it.Review.By)}
+	return personRef(it.Review.By, users)
 }
 
 // approvers loads the users approverRef needs, in one query.

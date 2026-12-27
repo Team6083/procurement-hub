@@ -94,10 +94,11 @@ func (a *MeAPI) patchMe(w http.ResponseWriter, r *http.Request) {
 }
 
 type userResp struct {
-	ID          bson.ObjectID `json:"id"`
-	Username    string        `json:"username"`
-	DisplayName string        `json:"displayName"`
-	Email       string        `json:"email"`
+	ID          bson.ObjectID       `json:"id"`
+	Username    string              `json:"username"`
+	DisplayName string              `json:"displayName"`
+	Profile     *domain.NameProfile `json:"profile,omitempty"`
+	Email       string              `json:"email"`
 }
 
 func (a *MeAPI) users(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +109,7 @@ func (a *MeAPI) users(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]userResp, 0, len(us))
 	for _, u := range us {
-		out = append(out, userResp{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Email: u.Email})
+		out = append(out, userResp{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Profile: u.Profile, Email: u.Email})
 	}
 	WriteJSON(w, http.StatusOK, wholeList(out))
 }

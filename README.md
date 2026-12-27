@@ -12,6 +12,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 |---|---|
 | Sign-in with OIDC (Keycloak), access-token validation, `ADMIN_ROLES`, `PURCHASER_ROLES`, `RECEIVER_ROLES`, `ALLOWED_ROLES` | Works |
 | Teams, members, subgroups, role-mapping rules (from `ROLE_MAPPINGS_FILE` or the API) that sync team membership from token claims | Works (API and web UI) |
+| Each person's name parts, nickname and name preference (`profile`), so clients can show names the way the person chose | Works (API only; the web UI shows `displayName`) |
 | Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy), items with an optional needed-by date and the name of who approved them (both API only, not shown in the web UI yet), moving undecided items to another or a new batch (API only); a member's new batch starts as a private proposal draft that its proposer fills with items and then submits as a proposal or deletes | Works (API and web UI) |
 | Vendors and reference exchange rates; matching a batch's items to vendors added later | Works (API and web UI) |
 | Purchasing queue: approved items waiting to be ordered, marking items unpurchasable | Works (API and web UI) |

@@ -41,11 +41,22 @@ func NewIdentity(st *store.Store, a *audit.Log, syncClients []string) *Identity 
 // A token issued to another client (one that adds this API's audience) may
 // lack the groups and roles the role mappings match, so it must not remove
 // memberships: it leaves memberships, the role snapshot and
-// lastSyncedTokenIat untouched.
+// lastSyncedTokenIat untouched. The name profile is refreshed from every
+// client's tokens, since it only affects how the person is shown.
 func (s *Identity) Provision(ctx context.Context, p *auth.Principal) (*domain.User, error) {
 	u, err := s.st.UpsertUser(ctx, p.Sub, p.PreferredUsername, p.Email, p.Name)
 	if err != nil {
 		return nil, err
+	}
+	// A token without a name (no profile scope), even with a preference, must not blank the stored one.
+	if p.IssuedAt.After(u.ProfileTokenIat) && p.Profile.HasName() {
+		if err := s.st.SetNameProfile(ctx, u.ID, p.IssuedAt, p.Profile); err != nil {
+			return nil, err
+		}
+		u.Profile, u.ProfileTokenIat = &p.Profile, p.IssuedAt
+		if p.Name != "" {
+			u.DisplayName = p.Name
+		}
 	}
 	if !s.syncClients[p.ClientID] {
 		slog.Debug("membership sync skipped: token not issued to a sync client", "client", p.ClientID)
@@ -63,12 +74,12 @@ func (s *Identity) Provision(ctx context.Context, p *auth.Principal) (*domain.Us
 	if err := s.SyncMemberships(ctx, u, p); err != nil {
 		return nil, err
 	}
-	if err := s.st.MarkSynced(ctx, u.ID, p.IssuedAt, p.PreferredUsername, p.Email, p.Name,
+	if err := s.st.MarkSynced(ctx, u.ID, p.IssuedAt, p.PreferredUsername, p.Email,
 		domain.RoleSnapshot{Purchaser: p.IsPurchaser, Receiver: p.IsReceiver, At: time.Now().UTC()}); err != nil {
 		return nil, err
 	}
 	s.cache.put(p.Sub, p.IssuedAt)
-	u.Username, u.Email, u.DisplayName = p.PreferredUsername, p.Email, p.Name
+	u.Username, u.Email = p.PreferredUsername, p.Email
 	return u, nil
 }
 

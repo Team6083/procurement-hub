@@ -23,7 +23,7 @@ func TestVendorOrderOwnersAndProblemRecipients(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := e.st.MarkSynced(ctx, u.ID, u.UpdatedAt, sub, sub+"@example.org", sub, domain.RoleSnapshot{Purchaser: purchaser}); err != nil {
+		if err := e.st.MarkSynced(ctx, u.ID, u.UpdatedAt, sub, sub+"@example.org", domain.RoleSnapshot{Purchaser: purchaser}); err != nil {
 			t.Fatal(err)
 		}
 		return authz.Actor{UserID: u.ID, IsPurchaser: purchaser}
@@ -67,17 +67,17 @@ func TestVendorOrderOwnersAndProblemRecipients(t *testing.T) {
 		t.Fatalf("owners: %v", rs)
 	}
 	// isPurchaser follows roleSnapshot: false after the role is lost; the name stays.
-	if err := e.st.MarkSynced(ctx, buyer.UserID, d.UpdatedAt, "buyer", "buyer@example.org", "buyer", domain.RoleSnapshot{}); err != nil {
+	if err := e.st.MarkSynced(ctx, buyer.UserID, d.UpdatedAt, "buyer", "buyer@example.org", domain.RoleSnapshot{}); err != nil {
 		t.Fatal(err)
 	}
 	if o := owners(); len(o) != 1 || o[0].IsPurchaser || o[0].DisplayName != "buyer" {
 		t.Fatalf("owners view after role loss: %+v", o)
 	}
-	if err := e.st.MarkSynced(ctx, buyer.UserID, d.UpdatedAt, "buyer", "buyer@example.org", "buyer", domain.RoleSnapshot{Purchaser: true}); err != nil {
+	if err := e.st.MarkSynced(ctx, buyer.UserID, d.UpdatedAt, "buyer", "buyer@example.org", domain.RoleSnapshot{Purchaser: true}); err != nil {
 		t.Fatal(err)
 	}
 	// An owner who lost the role does not count; no batch purchasers: everyone.
-	if err := e.st.MarkSynced(ctx, buyer.UserID, d.UpdatedAt, "buyer", "buyer@example.org", "buyer", domain.RoleSnapshot{}); err != nil {
+	if err := e.st.MarkSynced(ctx, buyer.UserID, d.UpdatedAt, "buyer", "buyer@example.org", domain.RoleSnapshot{}); err != nil {
 		t.Fatal(err)
 	}
 	if rs := rec(); len(rs) != 0 {

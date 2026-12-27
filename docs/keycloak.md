@@ -44,6 +44,15 @@ Add these mappers to the dedicated scope of `procurement-hub-web` (*Client scope
 | **Audience** | *Included Client Audience* = `procurement-hub-api`, *Add to access token* = on. This puts `procurement-hub-api` in `aud`; set `OIDC_AUDIENCE=procurement-hub-api`. |
 | **Group Membership** | *Token Claim Name* = `groups` (the same as `OIDC_GROUPS_CLAIM`), *Full group path* = on, *Add to access token* = on. Needed only if role-mapping rules match groups. |
 
+People's names are read from the access token too: `name`, `given_name`, `family_name`, `middle_name` and `nickname`, which Keycloak's default `profile` client scope adds, and two optional user attributes that say how the person wants to be shown. To support those, define them in the realm's user profile (and `nickname` and `middle_name`, if they are not defined there yet) and add two **User Attribute** mappers to a client scope that all the realm's SPAs share, such as `profile` (*Client scopes → profile → Mappers*):
+
+| User attribute and token claim name | Values | Settings |
+|---|---|---|
+| `name_preference` | `full_name`, `nickname` | *Claim JSON Type* = String, *Multivalued* = off, *Add to access token* = on |
+| `name_order_preference` | `given_family`, `family_given` | the same |
+
+The API returns these claims as `profile` with every person; clients build the shown name from it. Any other value of the two attributes is treated as not set. The server keeps the claims of the newest token with a name it has seen from **any** client, replacing all of them at once, so every client's token should carry the same name claims; otherwise a preference comes and goes with the client used last. Other people see a changed name after that person's next use of the service, and someone who has not used it since this was introduced has no `profile` yet.
+
 Another SPA in the realm may also call this API by adding the same Audience mapper (`procurement-hub-api`) to its own client. Its users are signed in and authorized from the roles in its token, but only tokens issued to the clients in `MEMBERSHIP_SYNC_CLIENTS` (normally just `procurement-hub-web`) update team memberships, because the other client's token usually lacks the `groups` claim and this application's roles. See *Membership sync* in [`configuration.md`](configuration.md#authentication-and-authorization).
 
 With *Full group path* on, a group `members` under `teams/alpha` appears as `/teams/alpha/members`, which matches the role-mapping pattern `/teams/*/members` (`ROLE_MAPPINGS_FILE` or the admin UI).
@@ -115,7 +124,7 @@ Only needed when `PARTBOOK_URL` is set (see [`configuration.md`](configuration.m
 
 ## Reference realm
 
-The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycloak/realm-example.json`](../web/e2e/keycloak/realm-example.json) (Keycloak's realm export format, for plain-http localhost origins and with test users). It shows the settings as JSON keys: `fullScopeAllowed: false`, the two mappers under the client's `protocolMappers` (its dedicated scope), the role assignments to the dedicated scope under `clientScopeMappings`, `pkce.code.challenge.method` and `post.logout.redirect.uris` under `attributes`, and `accessTokenLifespan`, `revokeRefreshToken` and `refreshTokenMaxReuse` on the realm. It also contains the partbook clients described above (with test-only secrets) and a test fixture client, `partbook-e2e-seed`, whose maintainer role lets the end-to-end tests create companies in partbook.
+The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycloak/realm-example.json`](../web/e2e/keycloak/realm-example.json) (Keycloak's realm export format, for plain-http localhost origins and with test users). It leaves out the optional name preference mappers. It shows the settings as JSON keys: `fullScopeAllowed: false`, the two mappers under the client's `protocolMappers` (its dedicated scope), the role assignments to the dedicated scope under `clientScopeMappings`, `pkce.code.challenge.method` and `post.logout.redirect.uris` under `attributes`, and `accessTokenLifespan`, `revokeRefreshToken` and `refreshTokenMaxReuse` on the realm. It also contains the partbook clients described above (with test-only secrets) and a test fixture client, `partbook-e2e-seed`, whose maintainer role lets the end-to-end tests create companies in partbook.
 
 ## Checklist
 
@@ -125,6 +134,7 @@ The end-to-end tests import a realm configured exactly as above: [`web/e2e/keycl
 - [ ] Audience mapper adds `procurement-hub-api` to the access token; `OIDC_AUDIENCE=procurement-hub-api`
 - [ ] `MEMBERSHIP_SYNC_CLIENTS=procurement-hub-web`; the SPA's access token has `azp` (or `client_id`) set to that client ID
 - [ ] Group Membership mapper adds `groups` to the access token (if role-mapping rules use groups)
+- [ ] Optional: `name_preference` and `name_order_preference` mappers on a shared client scope, added to the access token
 - [ ] `ADMIN_ROLES` (and optionally `PURCHASER_ROLES`, `RECEIVER_ROLES`, `ALLOWED_ROLES`) name roles that appear in the access token
 - [ ] With `PARTBOOK_URL`: service-account client `procurement-hub-partbook` with an Audience mapper for `partbook-api`, Full scope allowed off
 - [ ] Access token lifespan 5 minutes; refresh token rotation on; **no** `offline_access`
