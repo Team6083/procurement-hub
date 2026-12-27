@@ -88,12 +88,19 @@ func TestHTTPMoveItems(t *testing.T) {
 	w.do(t, call{token: w.appr, method: "POST", path: fp + "/reviews", body: map[string]any{"decisions": []map[string]any{
 		{"itemId": f["id"], "decision": "return", "comment": "why?", "version": f["version"]}}}}).expect(200)
 	f = w.item(t, from, f["id"].(string))
-	got = move(w.adm, from, map[string]any{"title": "Next"}, c, d).expect(200).JSON()
-	if got["batch"].(map[string]any)["status"] != "draft" || len(got["items"].([]any)) != 2 {
+	// g relates to d too, but moves with it.
+	gb := itemBody("g")
+	gb["relatedItemId"] = d["id"]
+	g := w.do(t, call{token: w.mem, method: "POST", path: fp + "/items", body: gb}).expect(201).JSON()
+	got = move(w.adm, from, map[string]any{"title": "Next"}, c, d, g).expect(200).JSON()
+	if got["batch"].(map[string]any)["status"] != "draft" || len(got["items"].([]any)) != 3 {
 		t.Fatalf("postponed = %v", got)
 	}
 	if it := got["items"].([]any)[1].(map[string]any); it["id"] != d["id"] || it["status"] != "pending" || it["review"] != nil || it["requesterId"] != w.memID {
 		t.Errorf("returned item after the move = %v", it)
+	}
+	if it := got["items"].([]any)[2].(map[string]any); it["id"] != g["id"] || it["relatedItemId"] != d["id"] {
+		t.Errorf("item moved with the one it relates to = %v", it)
 	}
 	if n := count(from); n != 2 {
 		t.Errorf("%d items left, want the approved one and f", n)

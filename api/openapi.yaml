@@ -3461,7 +3461,7 @@ components:
         atVersion:
           type: integer
           format: int64
-          description: Item version produced by this decision. A returned item may be resubmitted only once item.version is greater than this (i.e. it was edited since).
+          description: "Item version produced by this decision, or by a later write that is no edit (matching its vendor, clearing its relation). A returned item counts as edited once item.version is greater than this; resubmitting it without an edit needs a reply note."
     LookupInfo:
       type: object
       required: [provider, fetchedAt, autoFilledFields]

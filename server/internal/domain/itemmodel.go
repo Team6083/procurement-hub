@@ -17,7 +17,8 @@ type Review struct {
 	At       time.Time     `bson:"at" json:"at"`
 	Comment  string        `bson:"comment,omitempty" json:"comment"`
 	Forced   bool          `bson:"forced" json:"forced"`
-	// AtVersion is the item version this decision produced. Any later edit
+	// AtVersion is the item version this decision produced, or a later write
+	// that is no edit (see notAnEdit in package service). Any later edit
 	// raises item.version above it, which is how "edited since returned" is
 	// detected (timestamps are unreliable: the decision's own write is later).
 	AtVersion int64 `bson:"atVersion" json:"atVersion"`

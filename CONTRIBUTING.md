@@ -137,7 +137,7 @@ In addition to the [API contract rules](#api-contract-rules):
 ## Gotchas
 
 - **Amounts are strings without fixed decimals** (`"12.5"`, `"100"`). Never compare them as strings; only CSV export uses a fixed number of decimals.
-- **"Edited since it was returned"** is `item.version > review.atVersion`. Do not compare timestamps: the review write itself is a few microseconds later than `review.at`, so the comparison is always true. A write to an item that is not an edit by its requester passes its fields through `notAnEdit`, so the version bump does not make a returned item look edited.
+- **"Edited since it was returned"** is `item.version > review.atVersion`. Do not compare timestamps: the review write itself is a few microseconds later than `review.at`, so the comparison is always true. A write that can hit a returned item without changing what was requested (matching its vendor, clearing its relation) passes its fields through `notAnEdit`, which moves `review.atVersion` along, so the item does not look edited.
 - **`omitempty` has no effect on `bson.ObjectID`**: an unset id is written as `"000000000000000000000000"`.
 
 ## Repository rules
