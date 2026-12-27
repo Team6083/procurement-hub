@@ -1,6 +1,6 @@
 # Product lookup
 
-Product lookup fills an item's name, vendor, SKU, price and URL from a SKU or a product URL. The browser never calls the provider; it calls this service, which calls the provider from the server.
+Product lookup fills an item's name, vendor, SKU, price and URL from a SKU or a product URL. Clients never call the provider; they call this service, which calls the provider from the server.
 
 ## Endpoint
 
@@ -31,7 +31,7 @@ The operations server's `/metrics` (`METRICS_LISTEN_ADDR`) exports, next to the 
 | `procurement_hub_lookup_duration_seconds` | histogram (Prometheus default buckets, 5 ms to 10 s, plus 15 s and 30 s so timeouts at the default `LOOKUP_TIMEOUT` stay below `+Inf`) | none | Time of each completed provider lookup: found, not found and failed alike. Its `_count` is the number of lookups. |
 | `procurement_hub_lookup_failures_total` | counter | `reason`: `upstream_error`, `timeout`, `rate_limited` | Failed lookups. "No result" is not a failure. Any error outside the provider contract counts as `upstream_error`. |
 
-Only lookups that reach the provider are measured: requests refused by this service's own per-user limit (`429 rate_limited`) or with `LOOKUP_PROVIDER=none` are not. A lookup that fails because the caller cancelled it (for example the browser disconnected) is neither timed nor counted, since it says nothing about the provider; `timeout` means `LOOKUP_TIMEOUT` ran out or the provider reported a store timeout. The query, URLs and provider responses are never used as labels. There is no lookup cache.
+Only lookups that reach the provider are measured: requests refused by this service's own per-user limit (`429 rate_limited`) or with `LOOKUP_PROVIDER=none` are not. A lookup that fails because the caller cancelled it (for example the client disconnected) is neither timed nor counted, since it says nothing about the provider; `timeout` means `LOOKUP_TIMEOUT` ran out or the provider reported a store timeout. The query, URLs and provider responses are never used as labels. There is no lookup cache.
 
 ## Configuration
 

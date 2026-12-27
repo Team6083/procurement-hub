@@ -23,7 +23,7 @@ env:
 
 jobs:
   scan:
-    name: govulncheck and npm audit
+    name: govulncheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,16 +36,3 @@ jobs:
       - name: govulncheck
         working-directory: server
         run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
-      # Runs even when govulncheck finds something, so both results are reported.
-      - uses: actions/setup-node@v7
-        if: ${{ !cancelled() }}
-        with:
-          node-version-file: web/package.json
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: npm audit
-        if: ${{ !cancelled() }}
-        working-directory: web
-        run: |
-          npm ci
-          npm audit --audit-level=high

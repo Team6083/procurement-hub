@@ -7,17 +7,16 @@ Thanks for helping with procurement-hub. This guide covers the development setup
 You need:
 
 - **Go**: the version in [`server/go.mod`](server/go.mod). It is the only place the Go version is written; CI and the Dockerfile read it from there.
-- **Node.js**: the version range in [`web/package.json`](web/package.json) `engines` (currently Node 26). There is no `.nvmrc`; use your version manager's support for `engines`, or install it directly.
 - **Docker**: the server's integration tests start MongoDB in a container.
 - For running the app: a MongoDB replica set and an OIDC provider. [`examples/docker-compose.yml`](examples/docker-compose.yml) gives you MongoDB; [`docs/keycloak.md`](docs/keycloak.md) describes the provider setup.
 
-The [README](README.md#development) shows how to start the backend and the SPA. [`docs/configuration.md`](docs/configuration.md) lists every environment variable.
+The [README](README.md#development) shows how to start the backend. [`docs/configuration.md`](docs/configuration.md) lists every environment variable.
 
 ## Checks
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the following on every pull request and push to `main`. [`docker-publish.yml`](.github/workflows/docker-publish.yml) builds the container image the same way for both: a pull request only builds it, `main` and release tags also publish it. Run them locally before opening a pull request.
 
-Vulnerability checks are split in two. A pull request fails only on vulnerabilities it introduces (`actions/dependency-review-action`, high severity and above). `govulncheck` and `npm audit --audit-level=high` scan the whole dependency tree on pushes to `main` and weekly ([`vulnerabilities.yml`](.github/workflows/vulnerabilities.yml)), so a newly published advisory does not block unrelated pull requests. Run them locally when you change dependencies.
+Vulnerability checks are split in two. A pull request fails only on vulnerabilities it introduces (`actions/dependency-review-action`, high severity and above). `govulncheck` scans the whole dependency tree on pushes to `main` and weekly ([`vulnerabilities.yml`](.github/workflows/vulnerabilities.yml)), so a newly published advisory does not block unrelated pull requests. Run it locally when you change dependencies.
 
 ### Server (`server/`)
 
@@ -33,34 +32,6 @@ Use the golangci-lint version pinned in `ci.yml` (`GOLANGCI_LINT_VERSION`), for 
 
 **Tests need Docker.** Integration and HTTP tests start a `mongo:8` single-node replica set per package with testcontainers-go and fail with a clear message when Docker is unavailable. `TEST_MONGODB_URI` points them at an existing replica set instead (they create and drop `ph_*` databases there), and `SKIP_INTEGRATION=1` skips them; do not rely on skipping for a pull request.
 
-### Web (`web/`)
-
-```sh
-npm ci                 # also generates the API client (postinstall: npm run gen:api)
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm audit --audit-level=high      # main and weekly CI only
-```
-
-**`package-lock.json` is the source of truth for versions.** `package.json` uses caret ranges (`^`), so always install with `npm ci`, never `npm install`, and commit the lockfile with any dependency change. Two exceptions stay pinned: `@team6083/ui` is an exact version (see "Web UI package" below), and `typescript` is `~6.0.x` (see `.github/dependabot.yml`).
-
-End-to-end tests (Playwright against Keycloak, MongoDB, the server image and the production build; needs Docker):
-
-```sh
-npx playwright install chromium   # once
-npm run e2e:ci                    # start the environment, run the tests, tear it down
-```
-
-`npm run e2e` runs the tests against an environment already started with `npm run e2e:up` (stop it with `npm run e2e:down`). [`web/README.md`](web/README.md#end-to-end-tests) describes the environment and the test users. CI runs the suite ([`e2e.yml`](.github/workflows/e2e.yml)) on `main`, and on a pull request only when it has the `e2e` label (it is slow, so other pull requests skip it; add the label to run it, for example on a Dependabot update of Playwright or a runtime dependency) and uploads the HTML report, traces and service logs when it fails. Add a flow to `web/e2e/` when a change affects sign-in, permissions or a multi-user workflow; keep tests independent of run order across files, use unique names per run, and wait with Playwright assertions instead of sleeps.
-
-**Keep the e2e tests in step with the UI.** Selectors use visible labels, button names and status text, so renaming a label, changing a button or reworking a filter breaks them; update `web/e2e` in the same pull request. The tests inside one file run serially and build on each other, so one failure makes the rest report "did not run": fix the first failure and rerun to see the next. Selector conventions: the page title is the `h1` (`TitleBar` level 1); match text with `exact: true`, because an `EmptyState` title is also a heading (for example "No batches found." matches `name: 'Batches'`); the update banner has the test id `app-outdated-banner`; the account menu button is named after the user.
-
-`npm run build:cloudflare` additionally needs `APP_CONFIG` (see [`web/README.md`](web/README.md)). Lint is ESLint with typescript-eslint and the full `eslint-plugin-react-hooks` recommended set; `react-hooks/exhaustive-deps` is an error.
-
-A production build (`NODE_ENV=production` or `CI=true`) fails when no commit SHA can be found; it uses the first of `APP_COMMIT`, `CF_PAGES_COMMIT_SHA`, `WORKERS_CI_COMMIT_SHA` and `git rev-parse HEAD`.
-
 ### Image
 
 CI also builds the image from [`server/Dockerfile`](server/Dockerfile) without pushing it, and checks that the Dockerfile's `GO_VERSION` default matches `server/go.mod`. When you bump Go in `go.mod`, update that default too.
@@ -72,20 +43,8 @@ CI also builds the image from [`server/Dockerfile`](server/Dockerfile) without p
 1. **Change the contract first.** Every new or changed endpoint, parameter, request or response field, status code and error code goes into `openapi.yaml` in the same pull request.
 2. **Route coverage.** A test fails if a registered route is missing from `openapi.yaml` or an operation in `openapi.yaml` has no route.
 3. **HTTP-level tests.** Add tests in `server/internal/app/http_*_test.go`. They go through the real router and middleware with JWTs signed by the test JWKS, and validate every request and response against `openapi.yaml` with kin-openapi. With `HTTP_COVERAGE_STRICT=1` an operation that no HTTP test exercises fails the run. Service-level tests alone do not cover an endpoint. A test that deliberately sends an invalid request sets `skipRequestValidation`.
-4. **Regenerate the frontend client.** Run `npm run gen:api` in `web/` and update the web code to the new client. The generated files (`web/src/api/schema.d.ts`, `web/src/api/generated/`) are not committed; `npm ci`, `npm run dev` and `npm run build` generate them.
-5. **OpenAPI 3.1 nullability.** Write nullable fields as `type: [string, "null"]` or with `oneOf: [..., {type: "null"}]`; an empty schema `{}` is not treated as nullable.
-6. **Error codes** are lowercase `snake_case` and listed in the `ErrorCode` enum; add frontend translations for new codes in both `en` and `zh-TW` (field codes are under `fieldCodes` in `errors.json`).
-
-## Web UI package
-
-The web app's frame, theme and standard pages come from the package `@team6083/ui` on npm. Its design rules are in the package README (`node_modules/@team6083/ui/README.md`):
-
-- One `TitleBar` level 1 per page, with the status as its badge; sections use `TitleBar` level 2 with the count as a badge and actions on the right; inside cards and dialogs use level 3 or 4.
-- An empty list is an `EmptyState`, never a line of grey text; the first load shows skeletons, not a spinner.
-- Grey by default; `brand` only for emphasis. Use semantic tokens (`fg.muted`, `brand.solid`), never hard-coded colours.
-- One solid button per card or dialog.
-
-Do not edit shared components inside this repository or in `node_modules`, and do not point the dependency at a local tarball (CI cannot install it). Change the package in its own repository, publish a prerelease, and update the exact version here. Needs specific to this app go in `web/src`.
+4. **OpenAPI 3.1 nullability.** Write nullable fields as `type: [string, "null"]` or with `oneOf: [..., {type: "null"}]`; an empty schema `{}` is not treated as nullable.
+5. **Error codes** are lowercase `snake_case` and listed in the `ErrorCode` enum. Clients translate them by code, so name new codes in the pull request description.
 
 ## Design rules
 
@@ -127,13 +86,6 @@ In addition to the [API contract rules](#api-contract-rules):
 - A computed value is null only when the data **it** needs is missing, never the whole order at once; `totals.incomplete` names what is missing. A restricted viewer gets one generic reason (`not_visible`) for anything they cannot see.
 - **The API returns only values with a meaning in the domain**, computed by the server: line amounts, order totals, each separately paid entry's base amount, each line's `costBase`, `sharedBase`, `separateBase`, `totalBase` and the provisional flags. It does not return intermediate allocations (an entry's share of one line). Clients never recompute the cost split; only the estimates on request and review screens are computed in the client from the public reference rates.
 
-### Web UI
-
-- New API calls use the generated client (`web/src/api/generated`, see [`web/README.md`](web/README.md#api-client)), not the untyped `api.get/post/...` helpers.
-- Every text goes through an i18n key in both `en` and `zh-TW`; no hard-coded strings.
-- User content is shown as plain text; never use `dangerouslySetInnerHTML`.
-- The whole app uses one page width; do not change the width for one page or section.
-
 ## Gotchas
 
 - **Amounts are strings without fixed decimals** (`"12.5"`, `"100"`). Never compare them as strings; only CSV export uses a fixed number of decimals.
@@ -150,10 +102,10 @@ In addition to the [API contract rules](#api-contract-rules):
 
 ## Releases
 
-Maintainers release by publishing a GitHub Release in the web UI, not by pushing a tag:
+Maintainers release by publishing a GitHub Release on github.com, not by pushing a tag:
 
 1. Releases > Draft a new release > create the tag `vX.Y.Z` on `main` (strict semver, no leading zeros; the workflow rejects anything else). For a pre-release use `vX.Y.Z-rc.N` and tick "Set as a pre-release".
 2. Press "Generate release notes", then add breaking changes and upgrade notes (for example "run `migrate` before `serve`") to the description. The project keeps no `CHANGELOG.md`.
-3. Publish. The tag starts [`docker-publish.yml`](.github/workflows/docker-publish.yml), which publishes the image (`X.Y.Z`, `X.Y`, `latest`; a pre-release gets only `X.Y.Z-rc.N`) and, for a release that is not a pre-release, force-updates the `release` branch to the tagged commit so Git-integrated frontend hosting builds the released code. Do not create a branch named `release/...`: it cannot coexist with the `release` branch.
+3. Publish. The tag starts [`docker-publish.yml`](.github/workflows/docker-publish.yml), which publishes the image (`X.Y.Z`, `X.Y`, `latest`; a pre-release gets only `X.Y.Z-rc.N`).
 
 Image signing and SBOMs are enabled by setting the repository variable `ENABLE_SIGNING` to `true`.

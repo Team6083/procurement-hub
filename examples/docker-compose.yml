@@ -6,7 +6,7 @@
 #   docker compose up -d
 #
 # `serve` needs a reachable OIDC issuer (OIDC_ISSUER) at startup; see the
-# README in the repository root. The SPA is built and hosted separately.
+# README in the repository root. The web frontend is a separate project.
 #
 # Optional partbook (the `partbook` profile): `docker compose --profile partbook
 # up -d` also starts a partbook server on the same MongoDB (database `partbook`)

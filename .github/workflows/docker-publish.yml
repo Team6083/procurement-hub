@@ -109,19 +109,3 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
-
-  release-branch:
-    name: release branch
-    # The tag comes from a GitHub Release published in the web UI. Pre-release tags (vX.Y.Z-rc.1) leave the branch alone.
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
-    needs: image
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Point the release branch at the tag
-        # Lets Git-integrated frontend hosting build exactly the released commit.
-        run: git push --force origin "${GITHUB_SHA}:refs/heads/release"

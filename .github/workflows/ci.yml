@@ -1,8 +1,7 @@
 name: ci
 
-# Checks every pull request and push to main. The end-to-end tests are in
-# e2e.yml, the scan of the whole dependency tree in vulnerabilities.yml and the
-# image build in docker-publish.yml.
+# Checks every pull request and push to main. The scan of the whole dependency
+# tree is in vulnerabilities.yml and the image build in docker-publish.yml.
 on:
   pull_request:
   push:
@@ -73,36 +72,3 @@ jobs:
         env:
           HTTP_COVERAGE_STRICT: "1"
         run: go test -race -count=1 ./...
-
-  web:
-    name: web (Node)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    env:
-      # Production builds fail without a commit SHA.
-      APP_COMMIT: ${{ github.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: web/package.json
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      # Later steps use !cancelled() so one failing check does not hide the others.
-      - name: typecheck
-        if: ${{ !cancelled() }}
-        run: npm run typecheck
-      - name: lint
-        if: ${{ !cancelled() }}
-        run: npm run lint
-      - name: test
-        if: ${{ !cancelled() }}
-        run: npm test -- --run
-      - name: build
-        if: ${{ !cancelled() }}
-        run: npm run build
