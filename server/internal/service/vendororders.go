@@ -87,15 +87,17 @@ type LineView struct {
 
 // PersonRef is a user as shown in responses.
 type PersonRef struct {
-	ID          bson.ObjectID `json:"id"`
-	DisplayName string        `json:"displayName"`
+	ID          bson.ObjectID       `json:"id"`
+	DisplayName string              `json:"displayName"`
+	Profile     *domain.NameProfile `json:"profile,omitempty"`
 }
 
 // OwnerRef is an order owner; IsPurchaser comes from users.roleSnapshot.
 type OwnerRef struct {
-	ID          bson.ObjectID `json:"id"`
-	DisplayName string        `json:"displayName"`
-	IsPurchaser bool          `json:"isPurchaser"`
+	ID          bson.ObjectID       `json:"id"`
+	DisplayName string              `json:"displayName"`
+	Profile     *domain.NameProfile `json:"profile,omitempty"`
+	IsPurchaser bool                `json:"isPurchaser"`
 }
 
 // personName is the user's display name, falling back to username, email, then the id.
@@ -121,16 +123,21 @@ func ownerRefs(owners []bson.ObjectID, users map[bson.ObjectID]domain.User) []Ow
 	out := make([]OwnerRef, 0, len(owners))
 	for _, id := range owners {
 		u := users[id]
-		out = append(out, OwnerRef{ID: id, DisplayName: personName(u, id), IsPurchaser: u.RoleSnapshot.Purchaser})
+		out = append(out, OwnerRef{ID: id, DisplayName: personName(u, id), Profile: u.Profile, IsPurchaser: u.RoleSnapshot.Purchaser})
 	}
 	return out
+}
+
+func personRef(id bson.ObjectID, users map[bson.ObjectID]domain.User) *PersonRef {
+	u := users[id]
+	return &PersonRef{ID: id, DisplayName: personName(u, id), Profile: u.Profile}
 }
 
 func requesterRef(it itemInfo, users map[bson.ObjectID]domain.User) *PersonRef {
 	if it.requesterID == nil {
 		return nil
 	}
-	return &PersonRef{ID: *it.requesterID, DisplayName: personName(users[*it.requesterID], *it.requesterID)}
+	return personRef(*it.requesterID, users)
 }
 
 // itemInfo is what a line view shows of its item.

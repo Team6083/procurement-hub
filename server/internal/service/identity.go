@@ -41,11 +41,22 @@ func NewIdentity(st *store.Store, a *audit.Log, syncClients []string) *Identity 
 // A token issued to another client (one that adds this API's audience) may
 // lack the groups and roles the role mappings match, so it must not remove
 // memberships: it leaves memberships, the role snapshot and
-// lastSyncedTokenIat untouched.
+// lastSyncedTokenIat untouched. The name profile is refreshed from every
+// client's tokens, since it only affects how the person is shown.
 func (s *Identity) Provision(ctx context.Context, p *auth.Principal) (*domain.User, error) {
 	u, err := s.st.UpsertUser(ctx, p.Sub, p.PreferredUsername, p.Email, p.Name)
 	if err != nil {
 		return nil, err
+	}
+	// A token without any name claim (no profile scope) says nothing about the name.
+	if p.IssuedAt.After(u.ProfileTokenIat) && p.Profile != (domain.NameProfile{}) {
+		if err := s.st.SetNameProfile(ctx, u.ID, p.IssuedAt, p.Profile); err != nil {
+			return nil, err
+		}
+		u.Profile, u.ProfileTokenIat = &p.Profile, p.IssuedAt
+		if p.Name != "" {
+			u.DisplayName = p.Name
+		}
 	}
 	if !s.syncClients[p.ClientID] {
 		slog.Debug("membership sync skipped: token not issued to a sync client", "client", p.ClientID)

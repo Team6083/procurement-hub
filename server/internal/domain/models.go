@@ -31,6 +31,11 @@ type User struct {
 	Username    string        `bson:"username" json:"username"`
 	Email       string        `bson:"email" json:"email"`
 	DisplayName string        `bson:"displayName" json:"displayName"`
+	// Profile is the snapshot of the token's name claims; nil until a token with any was seen.
+	Profile *NameProfile `bson:"profile,omitempty" json:"profile,omitempty"`
+	// ProfileTokenIat is the iat of the token Profile came from. Unlike
+	// LastSyncedTokenIat it advances with tokens of every client.
+	ProfileTokenIat time.Time `bson:"profileTokenIat,omitempty" json:"-"`
 	// Locale is nil until the user chooses one: clients then follow
 	// the browser language; server-side rendering (notifications) must fall
 	// back to the team locale or en.

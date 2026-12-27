@@ -91,6 +91,23 @@ func (s *Store) UpsertUser(ctx context.Context, sub, username, email, displayNam
 	return &u, nil
 }
 
+// SetNameProfile stores the name claims of a token issued at iat, unless a token at least as new
+// was stored before. It also refreshes displayName when the token has a name.
+func (s *Store) SetNameProfile(ctx context.Context, userID bson.ObjectID, iat time.Time, p domain.NameProfile) error {
+	set := bson.D{
+		{Key: "profile", Value: p}, {Key: "searchNames", Value: p.SearchNames()},
+		{Key: "profileTokenIat", Value: iat}, {Key: "updatedAt", Value: time.Now().UTC()},
+	}
+	if p.Name != "" {
+		set = append(set, bson.E{Key: "displayName", Value: p.Name})
+	}
+	// $not also matches users stored before the field existed.
+	_, err := s.c("users").UpdateOne(ctx,
+		bson.D{{Key: "_id", Value: userID}, {Key: "profileTokenIat", Value: bson.D{{Key: "$not", Value: bson.D{{Key: "$gte", Value: iat}}}}}},
+		bson.D{{Key: "$set", Value: set}})
+	return err
+}
+
 // MarkSynced refreshes profile fields and lastSyncedTokenIat, but only moves
 // the timestamp forward.
 func (s *Store) MarkSynced(ctx context.Context, userID bson.ObjectID, iat time.Time, username, email, displayName string, snap domain.RoleSnapshot) error {
@@ -163,7 +180,8 @@ func (s *Store) PurchaserIDs(ctx context.Context, ids []bson.ObjectID) ([]bson.O
 	return out, nil
 }
 
-// SearchUsers matches username, email or display name by case-insensitive prefix/substring.
+// SearchUsers matches username, email, display name or the name in any form a client may show it
+// (nickname, either name order; spaces ignored) by case-insensitive prefix/substring.
 // role is "", "purchaser" or "receiver"; the latter two filter on roleSnapshot.
 func (s *Store) SearchUsers(ctx context.Context, q, role string, limit int64) ([]domain.User, error) {
 	if limit <= 0 || limit > 50 {
@@ -172,6 +190,7 @@ func (s *Store) SearchUsers(ctx context.Context, q, role string, limit int64) ([
 	re := bson.Regex{Pattern: regexp.QuoteMeta(q), Options: "i"}
 	filter := bson.D{{Key: "$or", Value: bson.A{
 		bson.D{{Key: "username", Value: re}}, bson.D{{Key: "email", Value: re}}, bson.D{{Key: "displayName", Value: re}},
+		bson.D{{Key: "searchNames", Value: bson.Regex{Pattern: regexp.QuoteMeta(domain.WithoutSpaces(q)), Options: "i"}}},
 	}}}
 	if q == "" {
 		filter = bson.D{}
