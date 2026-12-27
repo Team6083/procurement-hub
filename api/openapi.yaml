@@ -1108,7 +1108,8 @@ paths:
 
         A moved item keeps its id and requester, gets the next `seqNo` of the target and is `pending` there: an earlier review and reply note
         are cleared (the audit log keeps them). `relatedItemId` is cleared unless that item moves too. Both batches' timelines show the move
-        (`item.moved_out`, `item.moved_in`).
+        (`item.moved_out`, `item.moved_in`). Items that stay and relate to a moved item lose their `relatedItemId` and get a new `version`
+        (`item.relation_cleared`); a `returned` one does not count as edited.
 
         This endpoint does not use `If-Match`; each item carries its `version` instead (428 `if_match_required` without). When any version is stale nothing moves and
         the response is 412 `version_conflict` with `details.items`, in request order. `ETag` is the target batch's version.
@@ -3460,7 +3461,7 @@ components:
         atVersion:
           type: integer
           format: int64
-          description: Item version produced by this decision. A returned item may be resubmitted only once item.version is greater than this (i.e. it was edited since).
+          description: "Item version produced by this decision, or by a later write that is no edit (matching its vendor, clearing its relation). A returned item counts as edited once item.version is greater than this; resubmitting it without an edit needs a reply note."
     LookupInfo:
       type: object
       required: [provider, fetchedAt, autoFilledFields]
