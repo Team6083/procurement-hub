@@ -108,14 +108,14 @@ func (s *Store) SetNameProfile(ctx context.Context, userID bson.ObjectID, iat ti
 	return err
 }
 
-// MarkSynced refreshes profile fields and lastSyncedTokenIat, but only moves
-// the timestamp forward.
-func (s *Store) MarkSynced(ctx context.Context, userID bson.ObjectID, iat time.Time, username, email, displayName string, snap domain.RoleSnapshot) error {
+// MarkSynced refreshes username, email, the role snapshot and lastSyncedTokenIat, but only moves
+// the timestamp forward. The name belongs to SetNameProfile, which may have seen a newer token.
+func (s *Store) MarkSynced(ctx context.Context, userID bson.ObjectID, iat time.Time, username, email string, snap domain.RoleSnapshot) error {
 	_, err := s.c("users").UpdateOne(ctx,
 		bson.D{{Key: "_id", Value: userID}, {Key: "lastSyncedTokenIat", Value: bson.D{{Key: "$lt", Value: iat}}}},
 		bson.D{{Key: "$set", Value: bson.D{
 			{Key: "lastSyncedTokenIat", Value: iat}, {Key: "username", Value: username},
-			{Key: "email", Value: email}, {Key: "displayName", Value: displayName},
+			{Key: "email", Value: email},
 			{Key: "roleSnapshot", Value: snap},
 			{Key: "updatedAt", Value: time.Now().UTC()},
 		}}})

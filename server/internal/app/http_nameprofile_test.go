@@ -35,8 +35,15 @@ func TestHTTPNameProfile(t *testing.T) {
 	}
 	want("me", signIn("appr", time.Minute, claims), appr)
 	// Neither an older token nor one without name claims changes it.
-	want("older token", signIn("appr", 30*time.Second, map[string]any{"name": "Old"}), appr)
-	want("no name claims", signIn("appr", 2*time.Minute, nil), appr)
+	for where, m := range map[string]map[string]any{
+		"older token":    signIn("appr", 30*time.Second, map[string]any{"name": "Old"}),
+		"no name claims": signIn("appr", 2*time.Minute, nil),
+	} {
+		want(where, m, appr)
+		if m["displayName"] != appr["name"] {
+			t.Errorf("%s: displayName = %v", where, m["displayName"])
+		}
+	}
 
 	id, items := w.confirmedBatch(t, "Round 1", "motor")
 	want("approver", w.item(t, id, items[0])["approver"], appr)

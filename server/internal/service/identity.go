@@ -74,12 +74,12 @@ func (s *Identity) Provision(ctx context.Context, p *auth.Principal) (*domain.Us
 	if err := s.SyncMemberships(ctx, u, p); err != nil {
 		return nil, err
 	}
-	if err := s.st.MarkSynced(ctx, u.ID, p.IssuedAt, p.PreferredUsername, p.Email, p.Name,
+	if err := s.st.MarkSynced(ctx, u.ID, p.IssuedAt, p.PreferredUsername, p.Email,
 		domain.RoleSnapshot{Purchaser: p.IsPurchaser, Receiver: p.IsReceiver, At: time.Now().UTC()}); err != nil {
 		return nil, err
 	}
 	s.cache.put(p.Sub, p.IssuedAt)
-	u.Username, u.Email, u.DisplayName = p.PreferredUsername, p.Email, p.Name
+	u.Username, u.Email = p.PreferredUsername, p.Email
 	return u, nil
 }
 
