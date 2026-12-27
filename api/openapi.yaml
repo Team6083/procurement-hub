@@ -4069,7 +4069,7 @@ components:
     PurchaserItem:
       type: object
       description: The purchasing fields of an approved item.
-      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, neededBy, approver, status, version]
+      required: [id, teamId, batchId, seqNo, requesterId, name, vendorId, vendorName, sku, quantity, estimatedUnitPrice, priority, purpose, productUrl, neededBy, requester, approver, status, version]
       properties:
         id: { type: string }
         teamId: { type: string }
@@ -4086,6 +4086,7 @@ components:
         purpose: { type: string }
         productUrl: { type: string }
         neededBy: { type: [string, "null"], format: date }
+        requester: { $ref: "#/components/schemas/PersonRef", description: "Who requested the item, by name: callers outside the team cannot read its member list." }
         approver: { oneOf: [{ $ref: "#/components/schemas/PersonRef" }, { type: "null" }], description: Who approved the item. }
         status: { type: string }
         version: { type: integer, format: int64 }

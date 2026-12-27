@@ -580,7 +580,7 @@ func (s *VendorOrders) Queue(ctx context.Context, actor authz.Actor, f QueueFilt
 	if err != nil {
 		return nil, err
 	}
-	users, err := approvers(ctx, s.st, items)
+	users, err := itemPeople(ctx, s.st, items)
 	if err != nil {
 		return nil, err
 	}
