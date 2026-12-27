@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/team6083/procurement-hub/server/internal/domain"
 )
@@ -15,7 +16,8 @@ import (
 var (
 	// ErrNotFound means the provider has no result for the query.
 	ErrNotFound = errors.New("lookup: not found")
-	// ErrTimeout means the provider did not answer within LOOKUP_TIMEOUT.
+	// ErrTimeout means the provider did not answer within LOOKUP_TIMEOUT, or
+	// reported that the store it asked timed out.
 	ErrTimeout = errors.New("lookup: timeout")
 	// ErrUpstream means the provider failed or could not be reached.
 	ErrUpstream = errors.New("lookup: upstream error")
@@ -34,6 +36,10 @@ type LookupResult struct {
 	UnitPrice *domain.Money
 	URL       string
 	InStock   *bool
+	// FetchedAt is when price and stock were read from the store; nil if unknown.
+	FetchedAt *time.Time
+	// Stale means the store could not be reached and this is an older answer.
+	Stale bool
 }
 
 // ProductLookupProvider looks up one product. It returns ErrNotFound when
