@@ -42,7 +42,9 @@ func TestInstrumentedLookup(t *testing.T) {
 		provider func(t *testing.T) ProductLookupProvider
 		reason   string // "" means no failure
 	}{
-		{"success", func(t *testing.T) ProductLookupProvider { return serve(t, 200, `{"items":[{"status":"ok","name":"Motor"}]}`, 0) }, ""},
+		{"success", func(t *testing.T) ProductLookupProvider {
+			return serve(t, 200, `{"items":[{"status":"ok","name":"Motor"}]}`, 0)
+		}, ""},
 		{"not found", func(t *testing.T) ProductLookupProvider { return serve(t, 404, `{}`, 0) }, ""},
 		{"provider error", func(t *testing.T) ProductLookupProvider { return serve(t, 500, `boom`, 0) }, ReasonUpstreamError},
 		{"bad JSON", func(t *testing.T) ProductLookupProvider { return serve(t, 200, `<html>`, 0) }, ReasonUpstreamError},
