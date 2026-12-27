@@ -1,6 +1,6 @@
 {
   "realm": "example",
-  "displayName": "procurement-hub e2e",
+  "displayName": "procurement-hub example",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -40,7 +40,7 @@
     },
     {
       "clientId": "procurement-hub-web",
-      "name": "procurement-hub SPA",
+      "name": "procurement-hub web frontend",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,
@@ -48,11 +48,11 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
-      "redirectUris": ["http://localhost:18173/auth/callback"],
-      "webOrigins": ["http://localhost:18173"],
+      "redirectUris": ["http://localhost:5173/auth/callback"],
+      "webOrigins": ["http://localhost:5173"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:18173/",
+        "post.logout.redirect.uris": "http://localhost:5173/",
         "use.refresh.tokens": "true"
       },
       "protocolMappers": [
@@ -101,34 +101,7 @@
       "name": "procurement-hub service account for partbook (client credentials)",
       "enabled": true,
       "publicClient": false,
-      "secret": "e2e-only-partbook-secret",
-      "clientAuthenticatorType": "client-secret",
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "fullScopeAllowed": false,
-      "protocolMappers": [
-        {
-          "name": "partbook-api audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.client.audience": "partbook-api",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    },
-    {
-      "clientId": "partbook-e2e-seed",
-      "name": "Test fixture: creates partbook companies for the e2e tests",
-      "enabled": true,
-      "publicClient": false,
-      "secret": "e2e-only-seed-secret",
+      "secret": "example-only-partbook-secret",
       "clientAuthenticatorType": "client-secret",
       "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
@@ -152,8 +125,7 @@
     }
   ],
   "clientScopeMappings": {
-    "procurement-hub-api": [{ "client": "procurement-hub-web", "roles": ["admin", "user", "purchaser", "receiver"] }],
-    "partbook-api": [{ "client": "partbook-e2e-seed", "roles": ["maintainer"] }]
+    "procurement-hub-api": [{ "client": "procurement-hub-web", "roles": ["admin", "user", "purchaser", "receiver"] }]
   },
   "users": [
     {
@@ -162,19 +134,13 @@
       "serviceAccountClientId": "procurement-hub-partbook"
     },
     {
-      "username": "service-account-partbook-e2e-seed",
-      "enabled": true,
-      "serviceAccountClientId": "partbook-e2e-seed",
-      "clientRoles": { "partbook-api": ["maintainer"] }
-    },
-    {
       "username": "sysadmin",
       "email": "sysadmin@example.org",
       "emailVerified": true,
       "firstName": "Sam",
       "lastName": "Sysadmin",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["admin"] }
     },
     {
@@ -184,7 +150,7 @@
       "firstName": "Tara",
       "lastName": "Teamadmin",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user"] }
     },
     {
@@ -194,7 +160,7 @@
       "firstName": "Alice",
       "lastName": "Member",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user"] }
     },
     {
@@ -204,7 +170,7 @@
       "firstName": "Bob",
       "lastName": "Member",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user"] }
     },
     {
@@ -214,7 +180,7 @@
       "firstName": "Carol",
       "lastName": "Reviewer",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user"] }
     },
     {
@@ -224,7 +190,7 @@
       "firstName": "Oscar",
       "lastName": "Outsider",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user"] }
     },
     {
@@ -234,7 +200,7 @@
       "firstName": "Pat",
       "lastName": "Purchaser",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user", "purchaser"] }
     },
     {
@@ -244,7 +210,7 @@
       "firstName": "Rita",
       "lastName": "Receiver",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }],
       "clientRoles": { "procurement-hub-api": ["user", "receiver"] }
     },
     {
@@ -254,7 +220,7 @@
       "firstName": "Nora",
       "lastName": "Norole",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "e2e-password", "temporary": false }]
+      "credentials": [{ "type": "password", "value": "example-password", "temporary": false }]
     }
   ]
 }
