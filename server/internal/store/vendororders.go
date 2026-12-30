@@ -44,6 +44,9 @@ func ensureOrderSlices(o *domain.VendorOrder) {
 	if o.OwnerIDs == nil {
 		o.OwnerIDs = []bson.ObjectID{}
 	}
+	if o.BuyerIDs == nil {
+		o.BuyerIDs = []bson.ObjectID{}
+	}
 	if o.TeamIDs == nil {
 		o.TeamIDs = []bson.ObjectID{}
 	}
@@ -69,6 +72,7 @@ type OrderFilter struct {
 	VendorID   bson.ObjectID
 	TeamID     bson.ObjectID
 	OwnerID    bson.ObjectID // orders that list this user as an owner
+	BuyerID    bson.ObjectID // orders that list this user as a buyer
 	Completed  *bool         // placed orders by the computed completed flag
 	Receiving  string        // receivingState
 	Accounting string        // accountingState
@@ -91,6 +95,9 @@ func (s *Store) ListVendorOrders(ctx context.Context, f OrderFilter, limit int64
 	}
 	if !f.OwnerID.IsZero() {
 		q = append(q, bson.E{Key: "ownerIds", Value: f.OwnerID})
+	}
+	if !f.BuyerID.IsZero() {
+		q = append(q, bson.E{Key: "buyerIds", Value: f.BuyerID})
 	}
 	if f.Completed != nil {
 		q = append(q, bson.E{Key: "completed", Value: *f.Completed})
@@ -174,6 +181,12 @@ func (s *Store) CountDraftOrders(ctx context.Context) (int, error) {
 // CountDraftOrdersOwnedBy counts draft vendor orders that list the user as an owner.
 func (s *Store) CountDraftOrdersOwnedBy(ctx context.Context, user bson.ObjectID) (int, error) {
 	n, err := s.c("vendorOrders").CountDocuments(ctx, bson.D{{Key: "status", Value: domain.OrderDraft}, {Key: "ownerIds", Value: user}})
+	return int(n), err
+}
+
+// CountDraftOrdersBoughtBy counts draft vendor orders that list the user as a buyer.
+func (s *Store) CountDraftOrdersBoughtBy(ctx context.Context, user bson.ObjectID) (int, error) {
+	n, err := s.c("vendorOrders").CountDocuments(ctx, bson.D{{Key: "status", Value: domain.OrderDraft}, {Key: "buyerIds", Value: user}})
 	return int(n), err
 }
 

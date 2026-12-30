@@ -153,6 +153,15 @@ func (a *VendorOrdersAPI) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
+		switch b := q.Get("buyerId"); b {
+		case "":
+		case "me":
+			in.BuyerID = CallerFrom(r.Context()).Actor.UserID
+		default:
+			in.BuyerID, err = queryID(r, "buyerId")
+		}
+	}
+	if err == nil {
 		switch c := q.Get("completed"); c {
 		case "":
 		case "true", "false":
@@ -248,6 +257,7 @@ func (a *VendorOrdersAPI) put(w http.ResponseWriter, r *http.Request) {
 		VendorID          string   `json:"vendorId"`
 		Currency          string   `json:"currency"`
 		OwnerIDs          []string `json:"ownerIds"`
+		BuyerIDs          []string `json:"buyerIds"`
 		ExternalOrderNo   string   `json:"externalOrderNo"`
 		ChargedAmountBase *string  `json:"chargedAmountBase"`
 		ExpectedDelivery  string   `json:"expectedDeliveryDate"`
@@ -276,6 +286,17 @@ func (a *VendorOrdersAPI) put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.OwnerIDs = append(f.OwnerIDs, id)
+	}
+	if req.BuyerIDs != nil {
+		f.BuyerIDs = []bson.ObjectID{}
+		for _, s := range req.BuyerIDs {
+			id, err := bson.ObjectIDFromHex(s)
+			if err != nil {
+				fail(w, r, service.Invalid("buyerIds", "must be user ids"))
+				return
+			}
+			f.BuyerIDs = append(f.BuyerIDs, id)
+		}
 	}
 	if f.ChargedAmountBase, err = optDecimal("chargedAmountBase", req.ChargedAmountBase); err != nil {
 		fail(w, r, err)

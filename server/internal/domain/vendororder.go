@@ -47,6 +47,7 @@ type VendorOrder struct {
 	Currency          string          `bson:"currency" json:"currency"`
 	Status            OrderStatus     `bson:"status" json:"status"`
 	OwnerIDs          []bson.ObjectID `bson:"ownerIds" json:"-"`
+	BuyerIDs          []bson.ObjectID `bson:"buyerIds" json:"-"`
 	ExternalOrderNo   string          `bson:"externalOrderNo" json:"externalOrderNo"`
 	PlacedAt          *time.Time      `bson:"placedAt" json:"placedAt"`
 	PlacedBy          *bson.ObjectID  `bson:"placedBy" json:"placedBy"`

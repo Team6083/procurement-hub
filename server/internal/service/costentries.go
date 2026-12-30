@@ -217,10 +217,18 @@ func (s *VendorOrders) entryEvent(actor authz.Actor, o *domain.VendorOrder, acti
 	return s.event(actor, o, "vendor_order.cost_entry_"+action, comment, changes...)
 }
 
+// separatelyPaid reports whether the input makes a separate entry, which buyers may not write.
+func separatelyPaid(in CostEntryInput) bool {
+	return in.Settlement == domain.SettleSeparate || domain.NeedsPlacedOrder(in.Type)
+}
+
 // CreateCostEntry adds a manual cost entry. Refunds and extra charges need a
 // placed order; other types also work in a draft.
 func (s *VendorOrders) CreateCostEntry(ctx context.Context, actor authz.Actor, orderID bson.ObjectID, version int64, in CostEntryInput) (*OrderDetail, error) {
-	return s.mutate(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+	return s.mutateAsBuyer(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+		if !actor.IsPurchaser && separatelyPaid(in) {
+			return nil, ErrForbidden
+		}
 		if o.Status == domain.OrderCancelled {
 			return nil, Rule("invalid_transition", "A cancelled order cannot be edited.")
 		}
@@ -241,14 +249,11 @@ func (s *VendorOrders) CreateCostEntry(ctx context.Context, actor authz.Actor, o
 	})
 }
 
-// loadEntry finds an entry and its order id for a purchaser.
+// entryOrder finds the order id of an entry.
 func (s *VendorOrders) entryOrder(ctx context.Context, actor authz.Actor, id bson.ObjectID) (bson.ObjectID, error) {
-	if !actor.IsPurchaser {
-		return bson.ObjectID{}, ErrForbidden
-	}
 	e, err := s.st.GetCostEntry(ctx, id)
 	if err != nil {
-		return bson.ObjectID{}, mapStore(err)
+		return bson.ObjectID{}, missing(actor, err)
 	}
 	return e.VendorOrderID, nil
 }
@@ -260,10 +265,13 @@ func (s *VendorOrders) ReplaceCostEntry(ctx context.Context, actor authz.Actor, 
 	if err != nil {
 		return nil, err
 	}
-	return s.mutate(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+	return s.mutateAsBuyer(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		old, err := s.st.GetCostEntry(ctx, id)
 		if err != nil {
 			return nil, mapStore(err)
+		}
+		if !actor.IsPurchaser && (old.Settlement != domain.SettleWithCheckout || separatelyPaid(in)) {
+			return nil, ErrForbidden
 		}
 		if old.Voided != nil {
 			return nil, Rule("cost_entry_voided", "A voided entry cannot be edited.")
@@ -299,13 +307,16 @@ func (s *VendorOrders) DeleteCostEntry(ctx context.Context, actor authz.Actor, i
 	if err != nil {
 		return nil, err
 	}
-	return s.mutate(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
-		if o.Status != domain.OrderDraft {
-			return nil, Rule("order_not_draft", "Entries can only be deleted while the order is a draft; void them instead.")
-		}
+	return s.mutateAsBuyer(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		e, err := s.st.GetCostEntry(ctx, id)
 		if err != nil {
 			return nil, mapStore(err)
+		}
+		if !actor.IsPurchaser && e.Settlement != domain.SettleWithCheckout {
+			return nil, ErrForbidden
+		}
+		if o.Status != domain.OrderDraft {
+			return nil, Rule("order_not_draft", "Entries can only be deleted while the order is a draft; void them instead.")
 		}
 		if err := s.st.DeleteCostEntry(ctx, id); err != nil {
 			return nil, err
@@ -325,10 +336,13 @@ func (s *VendorOrders) VoidCostEntry(ctx context.Context, actor authz.Actor, id 
 	if err != nil {
 		return nil, err
 	}
-	return s.mutate(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+	return s.mutateAsBuyer(ctx, actor, orderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		e, err := s.st.GetCostEntry(ctx, id)
 		if err != nil {
 			return nil, mapStore(err)
+		}
+		if !actor.IsPurchaser && e.Settlement != domain.SettleWithCheckout {
+			return nil, ErrForbidden
 		}
 		if e.Voided != nil {
 			return nil, Rule("cost_entry_voided", "The entry is already voided.")

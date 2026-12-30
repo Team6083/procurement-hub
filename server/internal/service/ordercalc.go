@@ -280,7 +280,7 @@ func (s *Batches) recomputeOrder(ctx context.Context, o *domain.VendorOrder, opt
 	set := bson.D{
 		{Key: "receivingState", Value: pr.Receiving}, {Key: "accountingState", Value: pr.Accounting}, {Key: "completed", Value: pr.Completed},
 		{Key: "vendorId", Value: o.VendorID}, {Key: "currency", Value: o.Currency}, {Key: "status", Value: o.Status},
-		{Key: "ownerIds", Value: o.OwnerIDs},
+		{Key: "ownerIds", Value: o.OwnerIDs}, {Key: "buyerIds", Value: buyerIDs(o)},
 		{Key: "externalOrderNo", Value: o.ExternalOrderNo}, {Key: "placedAt", Value: o.PlacedAt}, {Key: "placedBy", Value: o.PlacedBy},
 		{Key: "chargedAmountBase", Value: o.ChargedAmountBase},
 		{Key: "expectedDeliveryDate", Value: o.ExpectedDelivery}, {Key: "paymentNote", Value: o.PaymentNote},

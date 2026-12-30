@@ -1728,6 +1728,7 @@ paths:
         last group has `vendorId` and `vendor` null ("other"); `myBatches` counts those in batches where the
         caller is the assigned purchaser), `draftVendorOrders`, `openProblems`, `linesToClose`; purchasers and receivers get
         `deliveriesToMatch` (delivery lines that are unmatched or partial); `openProblems` counts unresolved problems.
+        Everyone also gets `vendorOrdersToBuy` (draft vendor orders where the caller is a buyer).
       responses:
         "200":
           description: OK
@@ -1741,7 +1742,7 @@ paths:
     get:
       operationId: getAudit
       summary: Timeline of a batch (including its items' events), an item, a vendor order or a delivery (purchasers, receivers and system admins; 404 for others)
-      description: Cursor-paginated, oldest event first by default; `order=desc` returns the newest first (the cursor then continues toward older events). A page never splits an operation (`operationId`), so it can hold more than `limit` events. Anyone who can read the object may read it; vendor order events are filtered per line and order-level money changes summarised for regular users. A malformed `objectId` yields 404; any other `objectType` yields 400; a bad `limit` or `order` 400 `invalid_request`.
+      description: Cursor-paginated, oldest event first by default; `order=desc` returns the newest first (the cursor then continues toward older events). A page never splits an operation (`operationId`), so it can hold more than `limit` events. Anyone who can read the object may read it; vendor order events are filtered per line and order-level money changes summarised for regular users, except that a buyer of the order gets its timeline unfiltered (being a buyer changes nothing on batch, item or team timelines). A malformed `objectId` yields 404; any other `objectType` yields 400; a bad `limit` or `order` 400 `invalid_request`.
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
@@ -1838,7 +1839,8 @@ paths:
       summary: "List the vendor orders the caller can see (cursor-paginated)"
       description: |
         Purchasers, receivers and system admins see every order; regular users only orders with at least one line of their teams or of a
-        batch they can read (`restricted: true`, line count and amounts limited to visible lines). `q` matches `VO-<n>`, `<n>` or the vendor's order number.
+        batch they can read (`restricted: true`, line count and amounts limited to visible lines). They also get the orders where they are a
+        buyer, with every line and amount (`restricted: false`). `q` matches `VO-<n>`, `<n>` or the vendor's order number.
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [draft, placed, cancelled] } }
         - { name: vendorId, in: query, schema: { type: string } }
@@ -1849,6 +1851,7 @@ paths:
             treated like an unknown team: the page is empty, even when an order the caller can see has a line of that team.
           schema: { type: string }
         - { name: ownerId, in: query, description: "A user id, or `me` for the caller: only orders that list that user as an owner.", schema: { type: string } }
+        - { name: buyerId, in: query, description: "A user id, or `me` for the caller: only orders that list that user as a buyer.", schema: { type: string } }
         - { name: completed, in: query, description: "`false`: placed orders that are not completed yet; `true`: completed ones. Drafts and cancelled orders match neither.", schema: { type: boolean } }
         - { name: receivingState, in: query, schema: { $ref: "#/components/schemas/ReceivingState" } }
         - { name: accountingState, in: query, schema: { $ref: "#/components/schemas/AccountingState" } }
@@ -1900,8 +1903,9 @@ paths:
       summary: "Get a vendor order as the caller may see it"
       description: |
         Regular users get only the lines they can see (404 when none); order-level money is limited to amounts allocated to those lines
-        and the rest is aggregated in `otherTeams`. `invariantOk` (purchasers, receivers, system admins) is the check
-        `netBase == sum of line totalBase`. The `ETag` is the vendor order version used by every order, line and cost entry write.
+        and the rest is aggregated in `otherTeams`. A buyer of the order sees it as a purchaser does (every line and cost entry, charged
+        amount, payment note, full totals, `restricted: false`), except that problem summaries carry `note` but no `deliveryId` or `version`.
+        `invariantOk` (purchasers, receivers, system admins, buyers) is the check `netBase == sum of line totalBase`. The `ETag` is the vendor order version used by every order, line and cost entry write.
       responses:
         "200":
           description: OK
@@ -1916,9 +1920,12 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     put:
       operationId: putVendorOrder
-      summary: "Replace the editable fields of a vendor order (purchasers)"
+      summary: "Replace the editable fields of a vendor order (purchasers, the order's buyers)"
       description: |
-        Replaces every editable field; omitted ones are cleared. `vendorId` and `currency` only change while the order is a draft (422 `order_locked`).
+        Replaces every editable field; omitted ones are cleared, except `buyerIds`: omitted keeps the buyers, `[]` clears them.
+        A buyer (without the purchaser role) may change only `externalOrderNo`, `expectedDeliveryDate`, `paymentNote` and, on a placed order,
+        `chargedAmountBase`; a different value of any other field is 403, unchanged values are accepted (`ownerIds` and `buyerIds` compare as sets).
+        A cancelled order cannot be edited (409 `invalid_transition`). `vendorId` and `currency` only change while the order is a draft (422 `order_locked`).
         Changing the currency of a draft is refused with 422 `currency_change_blocked` (`details.entries`) while a non-voided `with_checkout` cost entry exists,
         because those entries are in the order currency; the caller removes them first (nothing is converted or deleted). Otherwise the change is applied and the
         `unitPrice` of every line is cleared (the old prices are in the `vendor_order.updated` audit event's `changes`); `separate` entries keep their own currency.
@@ -2007,10 +2014,11 @@ paths:
       - $ref: "#/components/parameters/ResourceId"
     put:
       operationId: putVendorOrderLine
-      summary: "Replace the editable fields of a line (purchasers)"
+      summary: "Replace the editable fields of a line (purchasers, the order's buyers)"
       description: |
         After the order is placed only `unitPrice` (never back to null: 422 `unit_price_required`), `name` and `sku` may change;
         quantity and team are locked (422 `line_locked`). `If-Match` is the vendor order version. Returns the updated order.
+        A buyer (without the purchaser role) may change only `unitPrice`; a different name, SKU, quantity or team is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2132,10 +2140,11 @@ paths:
       - $ref: "#/components/parameters/ResourceId"
     post:
       operationId: placeVendorOrder
-      summary: "Mark the order as placed at the vendor (purchasers)"
+      summary: "Mark the order as placed at the vendor (purchasers, the order's buyers)"
       description: |
         Needs at least one line, a unit price on every line (422 `line_missing_price`), valid team cost overrides, and every linked item still approved,
         in a review-confirmed batch that is not purchased outside, and not unpurchasable (422 `item_not_purchasable`).  Takes no body.
+        The order's buyers may place it under the same conditions. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -2161,11 +2170,12 @@ paths:
       - $ref: "#/components/parameters/ResourceId"
     post:
       operationId: createCostEntry
-      summary: "Add a cost entry to a vendor order (purchasers)"
+      summary: "Add a cost entry to a vendor order (purchasers, the order's buyers)"
       description: |
         Shipping, fees, taxes, discounts, coupons used, refunds, extra charges and other adjustments. `refund` and `extra_charge` only after the order is placed
         (422 `order_not_placed`); other types also in draft. Invalid signs, currencies or fields yield 400; an allocation that does not fit yields 422 `shared_cost_allocation_invalid`.
         `If-Match` is the vendor order version. Returns the updated order.
+        A buyer (without the purchaser role) may only create `with_checkout` entries; anything that is or would become `separate` (including every `refund` and `extra_charge`) is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2196,10 +2206,11 @@ paths:
       - $ref: "#/components/parameters/ResourceId"
     put:
       operationId: putCostEntry
-      summary: "Replace a cost entry (purchasers)"
+      summary: "Replace a cost entry (purchasers, the order's buyers)"
       description: |
         Replaces every editable field, in a draft or after placing (audited, amounts recomputed). A voided entry cannot be edited (422 `cost_entry_voided`).
         `If-Match` is the vendor order version.
+        A buyer (without the purchaser role) may only edit `with_checkout` entries; anything that is or would become `separate` (including every `refund` and `extra_charge`) is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2227,9 +2238,10 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
       operationId: deleteCostEntry
-      summary: "Delete a cost entry of a draft order (purchasers)"
+      summary: "Delete a cost entry of a draft order (purchasers, the order's buyers)"
       description: |
         Only while the order is a draft (422 `order_not_draft`); after placing, void the entry instead. `If-Match` is the vendor order version.
+        A buyer (without the purchaser role) may only delete `with_checkout` entries; anything that is or would become `separate` (including every `refund` and `extra_charge`) is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -2255,10 +2267,11 @@ paths:
       - $ref: "#/components/parameters/ResourceId"
     post:
       operationId: voidCostEntry
-      summary: "Void a cost entry of a placed order (purchasers)"
+      summary: "Void a cost entry of a placed order (purchasers, the order's buyers)"
       description: |
         Needs a `reason`. Entries created by a problem resolution or a line closure can only be voided by undoing that action
         (409 `blocked_by_dependency`). `If-Match` is the vendor order version.
+        A buyer (without the purchaser role) may only void `with_checkout` entries; anything that is or would become `separate` (including every `refund` and `extra_charge`) is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -3632,7 +3645,7 @@ components:
         myBatches: { type: integer }
     MyTasks:
       type: object
-      required: [proposalDrafts, proposalsToHandle, itemsToReview, returnedItems, reviewsToConfirm]
+      required: [proposalDrafts, proposalsToHandle, itemsToReview, returnedItems, reviewsToConfirm, vendorOrdersToBuy]
       properties:
         proposalDrafts: { type: array, items: { $ref: "#/components/schemas/BatchTask" } }
         proposalsToHandle: { type: array, items: { $ref: "#/components/schemas/BatchTask" } }
@@ -3644,6 +3657,7 @@ components:
         openProblems: { $ref: "#/components/schemas/OwnedCountTask" }
         linesToClose: { $ref: "#/components/schemas/OwnedCountTask" }
         deliveriesToMatch: { $ref: "#/components/schemas/CountTask" }
+        vendorOrdersToBuy: { $ref: "#/components/schemas/CountTask" }
     Incomplete:
       type: object
       description: |
@@ -3697,7 +3711,7 @@ components:
         resolution: { type: [string, "null"], enum: [exchange, return_no_replace, accept, null] }
         version: { type: integer, format: int64, description: "Purchasers, receivers and system admins only; the problem version for If-Match." }
         deliveryId: { type: string, description: "Purchasers, receivers and system admins only." }
-        note: { type: string, description: "Purchasers, receivers and system admins only." }
+        note: { type: string, description: "Purchasers, receivers, system admins and the order's buyers only." }
     PersonRef:
       type: object
       required: [id, displayName]
@@ -3809,7 +3823,7 @@ components:
         totalBase: { type: [string, "null"] }
     VendorOrder:
       type: object
-      required: [id, number, vendorId, currency, status, owners, externalOrderNo, placedAt, placedBy, chargedAmountBase, expectedDeliveryDate, paymentNote, teamIds, batchIds, totals, receivingState, accountingState, completed, cancellation, createdBy, createdAt, updatedAt, version, vendorName, lines, costEntries, restricted, otherTeams, visibleTotalBase, invariantOk]
+      required: [id, number, vendorId, currency, status, owners, buyers, externalOrderNo, placedAt, placedBy, chargedAmountBase, expectedDeliveryDate, paymentNote, teamIds, batchIds, totals, receivingState, accountingState, completed, cancellation, createdBy, createdAt, updatedAt, version, vendorName, lines, costEntries, restricted, otherTeams, visibleTotalBase, invariantOk]
       properties:
         id: { type: string }
         number: { type: integer, description: "Displayed as VO-<number>." }
@@ -3818,6 +3832,7 @@ components:
         currency: { type: string }
         status: { type: string, enum: [draft, placed, cancelled] }
         owners: { type: array, items: { $ref: "#/components/schemas/OwnerRef" }, description: "Owners. Only drive notifications and the tasks list; they grant no permission. isPurchaser comes from users.roleSnapshot." }
+        buyers: { type: array, items: { $ref: "#/components/schemas/PersonRef" }, description: "Users who may fill in ordering and payment details of this order and place it." }
         externalOrderNo: { type: string }
         placedAt: { type: [string, "null"], format: date-time }
         placedBy: { type: [string, "null"] }
@@ -3844,15 +3859,15 @@ components:
         updatedAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
         lines: { type: array, items: { $ref: "#/components/schemas/VendorOrderLine" } }
-        costEntries: { type: array, items: { $ref: "#/components/schemas/CostEntry" }, description: "Purchasers, receivers and system admins; regular users get an empty list (their lines carry the allocated amounts)." }
-        restricted: { type: boolean, description: True for regular users; money fields then cover visible lines only. }
+        costEntries: { type: array, items: { $ref: "#/components/schemas/CostEntry" }, description: "Purchasers, receivers, system admins and the order's buyers; other users get an empty list (their lines carry the allocated amounts)." }
+        restricted: { type: boolean, description: "True for regular users who are not a buyer of the order; money fields then cover visible lines only." }
         otherTeams: { oneOf: [{ $ref: "#/components/schemas/OtherTeams" }, { type: "null" }] }
         visibleTotalBase: { type: [string, "null"], description: Regular users only. }
-        invariantOk: { type: [boolean, "null"], description: "Purchasers, receivers and system admins: netBase equals the sum of line totals (null when not computable)." }
+        invariantOk: { type: [boolean, "null"], description: "Purchasers, receivers, system admins and buyers: netBase equals the sum of line totals (null when not computable)." }
         allocationsReset: { type: boolean, description: "True when this write reset cost entries whose teams or lines disappeared to `all`." }
     VendorOrderSummary:
       type: object
-      required: [id, number, vendorId, vendorName, currency, status, owners, externalOrderNo, placedAt, expectedDeliveryDate, lineCount, teamIds, netBase, provisional, incomplete, receivingState, accountingState, completed, restricted, createdAt, version]
+      required: [id, number, vendorId, vendorName, currency, status, owners, buyers, externalOrderNo, placedAt, expectedDeliveryDate, lineCount, teamIds, netBase, provisional, incomplete, receivingState, accountingState, completed, restricted, createdAt, version]
       properties:
         id: { type: string }
         number: { type: integer }
@@ -3861,6 +3876,7 @@ components:
         currency: { type: string }
         status: { type: string, enum: [draft, placed, cancelled] }
         owners: { type: array, items: { $ref: "#/components/schemas/OwnerRef" } }
+        buyers: { type: array, items: { $ref: "#/components/schemas/PersonRef" }, description: "Users who may fill in ordering and payment details of this order and place it." }
         externalOrderNo: { type: string }
         placedAt: { type: [string, "null"], format: date-time }
         expectedDeliveryDate: { type: string }
@@ -3928,6 +3944,7 @@ components:
         vendorId: { type: string }
         currency: { type: string }
         ownerIds: { type: array, items: { type: string }, description: "Replaces the owners (purchasers by roleSnapshot); required (400 `invalid_request` when missing), `[]` clears. Newly added owners get `assignment.added`." }
+        buyerIds: { type: array, items: { type: string }, description: "Replaces the buyers (any user, no role needed; an unknown id is 400; duplicates are dropped). Omitted keeps the current buyers, `[]` clears. Newly added buyers get `assignment.added`." }
         externalOrderNo: { type: string }
         chargedAmountBase: { type: [string, "null"] }
         expectedDeliveryDate: { type: string }

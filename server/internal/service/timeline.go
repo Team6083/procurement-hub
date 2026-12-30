@@ -141,14 +141,18 @@ func (s *Timeline) ForItem(ctx context.Context, actor authz.Actor, itemID, after
 }
 
 // ForVendorOrder returns an order's timeline (lines, cost entries and problems
-// included), filtered per line for regular users.
+// included), filtered per line for regular users who are not a buyer of the order.
 func (s *Timeline) ForVendorOrder(ctx context.Context, actor authz.Actor, id, after bson.ObjectID, limit int, newestFirst bool) (*audit.Page, error) {
-	if _, err := s.orders.Get(ctx, actor, id); err != nil {
+	d, err := s.orders.Get(ctx, actor, id)
+	if err != nil {
 		return nil, err
 	}
 	pg, err := s.audit.PageForObject(ctx, "vendor_order", id.Hex(), after, limit, newestFirst)
 	if err != nil {
 		return nil, err
+	}
+	if isBuyer(actor, &d.VendorOrder) {
+		return pg, nil
 	}
 	return s.visible(ctx, actor, pg), nil
 }

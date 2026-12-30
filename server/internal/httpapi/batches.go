@@ -656,7 +656,7 @@ func (a *BatchesAPI) tasks(w http.ResponseWriter, r *http.Request) {
 	}
 	res := map[string]any{
 		"proposalDrafts": t.ProposalDrafts, "proposalsToHandle": t.ProposalsToHandle, "itemsToReview": t.ItemsToReview, "returnedItems": t.ReturnedItems,
-		"reviewsToConfirm": t.ReviewsToConfirm,
+		"reviewsToConfirm": t.ReviewsToConfirm, "vendorOrdersToBuy": t.VendorOrdersToBuy,
 	}
 	if t.ItemsToPurchase != nil || t.DraftVendorOrders != nil {
 		res["itemsToPurchase"] = t.ItemsToPurchase
