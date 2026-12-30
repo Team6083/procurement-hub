@@ -56,6 +56,7 @@ type MyTasks struct {
 	OpenProblems      *OwnedCountTask // purchasers
 	LinesToClose      *OwnedCountTask // purchasers
 	DeliveriesToMatch *CountTask      // purchasers and receivers
+	VendorOrdersToBuy CountTask       // draft orders the caller is a buyer of
 }
 
 func (s *Tasks) For(ctx context.Context, actor authz.Actor) (*MyTasks, error) {
@@ -120,6 +121,9 @@ func (s *Tasks) For(ctx context.Context, actor authz.Actor) (*MyTasks, error) {
 	}
 	if returned != nil {
 		out.ReturnedItems = returned
+	}
+	if out.VendorOrdersToBuy.Count, err = s.st.CountDraftOrdersBoughtBy(ctx, actor.UserID); err != nil {
+		return nil, err
 	}
 	if actor.IsPurchaser {
 		if out.ItemsToPurchase, err = s.itemsToPurchase(ctx, actor); err != nil {

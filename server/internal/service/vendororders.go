@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,9 @@ func NewVendorOrders(st *store.Store, a *audit.Log, b *Batches, supported []stri
 
 // privileged reports whether the caller reads every order.
 func privileged(a authz.Actor) bool { return a.IsPurchaser || a.IsReceiver || a.IsSystemAdmin }
+
+// isBuyer reports whether the caller is one of the order's buyers.
+func isBuyer(a authz.Actor, o *domain.VendorOrder) bool { return slices.Contains(o.BuyerIDs, a.UserID) }
 
 // ---- visibility ----
 
@@ -140,6 +144,15 @@ func requesterRef(it itemInfo, users map[bson.ObjectID]domain.User) *PersonRef {
 	return personRef(*it.requesterID, users)
 }
 
+// personRefs is the people in order, never nil.
+func personRefs(ids []bson.ObjectID, users map[bson.ObjectID]domain.User) []PersonRef {
+	out := make([]PersonRef, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, *personRef(id, users))
+	}
+	return out
+}
+
 // itemInfo is what a line view shows of its item.
 type itemInfo struct {
 	neededBy    *string
@@ -187,7 +200,7 @@ type ProblemSummary struct {
 	Quantity   int           `json:"quantity"`
 	Type       string        `json:"type"`
 	Resolution *string       `json:"resolution"`
-	// Version and Delivery fields are only set for purchasers, receivers and system admins.
+	// Version and Delivery fields are only set for purchasers, receivers and system admins; the order's buyers also get Note.
 	Version    int64          `json:"version,omitempty"`
 	DeliveryID *bson.ObjectID `json:"deliveryId,omitempty"`
 	Note       string         `json:"note,omitempty"`
@@ -203,6 +216,7 @@ type OtherTeams struct {
 type OrderDetail struct {
 	domain.VendorOrder
 	Owners           []OwnerRef         `json:"owners"`
+	Buyers           []PersonRef        `json:"buyers"`
 	VendorName       string             `json:"vendorName"`
 	Lines            []LineView         `json:"lines"`
 	CostEntries      []domain.CostEntry `json:"costEntries"`
@@ -222,6 +236,7 @@ type OrderSummary struct {
 	Currency         string              `json:"currency"`
 	Status           domain.OrderStatus  `json:"status"`
 	Owners           []OwnerRef          `json:"owners"`
+	Buyers           []PersonRef         `json:"buyers"`
 	ExternalOrderNo  string              `json:"externalOrderNo"`
 	PlacedAt         any                 `json:"placedAt"`
 	ExpectedDelivery string              `json:"expectedDeliveryDate"`
@@ -266,7 +281,7 @@ func lineSummaryLabel(l *domain.VendorOrderLine) string {
 }
 
 // detail builds the order as the actor may see it; nil with ErrNotFound when a
-// regular user sees no line at all.
+// regular user who is not a buyer of it sees no line at all.
 func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.VendorOrder) (*OrderDetail, error) {
 	lines, err := s.st.LinesByOrder(ctx, o.ID)
 	if err != nil {
@@ -286,12 +301,15 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 	}
 	acc := s.access(ctx, actor)
 	priv := privileged(actor)
+	// The order's buyers see all of it, but nothing of the deliveries behind its problems.
+	full := priv || isBuyer(actor, o)
+	sees := func(l *domain.VendorOrderLine) bool { return full || acc.sees(l) }
 	d := &OrderDetail{VendorOrder: *o, VendorName: s.vendorName(ctx, o.VendorID), Lines: []LineView{}, CostEntries: []domain.CostEntry{}}
 	urls := s.productURLs(ctx, lines)
-	// One user lookup covers the owners and the requesters of visible lines.
-	userIDs := append([]bson.ObjectID{}, ownerIDs(o)...)
+	// One user lookup covers the owners, the buyers and the requesters of visible lines.
+	userIDs := append(append([]bson.ObjectID{}, ownerIDs(o)...), buyerIDs(o)...)
 	for i := range lines {
-		if acc.sees(&lines[i]) {
+		if sees(&lines[i]) {
 			if r := urls.of(&lines[i]).requesterID; r != nil {
 				userIDs = append(userIDs, *r)
 			}
@@ -299,13 +317,14 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 	}
 	users := s.resolveUsers(ctx, userIDs)
 	d.Owners = ownerRefs(ownerIDs(o), users)
+	d.Buyers = personRefs(buyerIDs(o), users)
 	visible := map[bson.ObjectID]bool{}
 	hidden := 0
 	var hiddenTotal, visTotal decimal.Decimal
 	hiddenKnown, visKnown := true, true
 	for i := range lines {
 		l := lines[i]
-		if !acc.sees(&l) {
+		if !sees(&l) {
 			hidden++
 			if l.TotalBase == nil {
 				hiddenKnown = false
@@ -330,8 +349,11 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 				a := p.Resolution.Action
 				ps.Resolution = &a
 			}
+			if full {
+				ps.Note = p.Note
+			}
 			if priv {
-				ps.Version, ps.Note = p.Version, p.Note
+				ps.Version = p.Version
 				if p.DeliveryMatchID != nil {
 					if m, err := s.st.GetMatch(ctx, *p.DeliveryMatchID); err == nil {
 						ps.DeliveryID = &m.DeliveryID
@@ -342,7 +364,7 @@ func (s *VendorOrders) detail(ctx context.Context, actor authz.Actor, o *domain.
 		}
 		d.Lines = append(d.Lines, lv)
 	}
-	if !priv {
+	if !full {
 		if len(d.Lines) == 0 {
 			return nil, ErrNotFound
 		}
@@ -418,6 +440,7 @@ type ListOrdersInput struct {
 	VendorID   bson.ObjectID
 	TeamID     bson.ObjectID
 	OwnerID    bson.ObjectID // only orders owned by this user
+	BuyerID    bson.ObjectID // only orders this user is a buyer of
 	Completed  *bool
 	Receiving  string
 	Accounting string
@@ -436,18 +459,18 @@ func (s *VendorOrders) summary(ctx context.Context, actor authz.Actor, acc *line
 	if err != nil {
 		return nil, err
 	}
+	full := privileged(actor) || isBuyer(actor, o)
 	visible := 0
 	teams := map[bson.ObjectID]bool{}
 	lineNos := map[int]bool{}
 	for i := range lines {
-		if acc.sees(&lines[i]) {
+		if full || acc.sees(&lines[i]) {
 			visible++
 			lineNos[lines[i].LineNo] = true
 			teams[lines[i].TeamID] = true
 		}
 	}
-	priv := privileged(actor)
-	if !priv && visible == 0 {
+	if !full && visible == 0 {
 		return nil, ErrNotFound
 	}
 	name, ok := names[o.VendorID]
@@ -457,14 +480,14 @@ func (s *VendorOrders) summary(ctx context.Context, actor authz.Actor, acc *line
 	}
 	sm := &OrderSummary{
 		ID: o.ID, Number: o.Number, VendorID: o.VendorID, VendorName: name, Currency: o.Currency, Status: o.Status,
-		Owners: ownerRefs(ownerIDs(o), users), ExternalOrderNo: o.ExternalOrderNo, ExpectedDelivery: o.ExpectedDelivery, LineCount: visible, TeamIDs: sortedIDs(teams),
+		Owners: ownerRefs(ownerIDs(o), users), Buyers: personRefs(buyerIDs(o), users), ExternalOrderNo: o.ExternalOrderNo, ExpectedDelivery: o.ExpectedDelivery, LineCount: visible, TeamIDs: sortedIDs(teams),
 		Provisional: o.Totals.Provisional, Incomplete: o.Totals.Incomplete,
-		ReceivingState: o.ReceivingState, AccountingState: o.AccountingState, Completed: o.Completed, Restricted: !priv, CreatedAt: o.CreatedAt, Version: o.Version,
+		ReceivingState: o.ReceivingState, AccountingState: o.AccountingState, Completed: o.Completed, Restricted: !full, CreatedAt: o.CreatedAt, Version: o.Version,
 	}
 	if o.PlacedAt != nil {
 		sm.PlacedAt = *o.PlacedAt
 	}
-	if priv {
+	if full {
 		sm.NetBase = o.Totals.NetBase
 	} else {
 		sm.Incomplete = domain.RestrictIncomplete(o.Totals.Incomplete, lineNos)
@@ -483,7 +506,7 @@ func (s *VendorOrders) List(ctx context.Context, actor authz.Actor, in ListOrder
 	if limit > 100 {
 		limit = 100
 	}
-	f := store.OrderFilter{Status: in.Status, VendorID: in.VendorID, TeamID: in.TeamID, OwnerID: in.OwnerID, Completed: in.Completed, Receiving: in.Receiving, Accounting: in.Accounting, After: in.Cursor}
+	f := store.OrderFilter{Status: in.Status, VendorID: in.VendorID, TeamID: in.TeamID, OwnerID: in.OwnerID, BuyerID: in.BuyerID, Completed: in.Completed, Receiving: in.Receiving, Accounting: in.Accounting, After: in.Cursor}
 	if q := strings.TrimSpace(in.Query); q != "" {
 		f.ExtNo = q
 		if n, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(q), "VO-")); err == nil {
@@ -512,11 +535,11 @@ func (s *VendorOrders) List(ctx context.Context, actor authz.Actor, in ListOrder
 		if err != nil {
 			return nil, err
 		}
-		var ownerIDsAll []bson.ObjectID
+		var peopleIDs []bson.ObjectID
 		for i := range rows {
-			ownerIDsAll = append(ownerIDsAll, ownerIDs(&rows[i])...)
+			peopleIDs = append(append(peopleIDs, ownerIDs(&rows[i])...), buyerIDs(&rows[i])...)
 		}
-		users := s.resolveUsers(ctx, ownerIDsAll)
+		users := s.resolveUsers(ctx, peopleIDs)
 		for i := range rows {
 			sm, err := s.summary(ctx, actor, acc, &rows[i], names, users)
 			if errors.Is(err, ErrNotFound) {
@@ -713,4 +736,12 @@ func ownerIDs(o *domain.VendorOrder) []bson.ObjectID {
 		return []bson.ObjectID{}
 	}
 	return o.OwnerIDs
+}
+
+// buyerIDs is the order's buyers, never nil (older rows may lack the field).
+func buyerIDs(o *domain.VendorOrder) []bson.ObjectID {
+	if o.BuyerIDs == nil {
+		return []bson.ObjectID{}
+	}
+	return o.BuyerIDs
 }

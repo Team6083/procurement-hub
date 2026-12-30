@@ -22,21 +22,48 @@ type orderMutation struct {
 	also   []bson.ObjectID // items whose lines were removed
 }
 
-// mutate runs one write on an order in a transaction: it loads the order,
-// checks the client's If-Match against the order version, lets fn change the
-// order (in memory) and its lines or cost entries, then recomputes and persists
-// everything with a single version bump. Internal write
-// conflicts are retried by the driver; only a stale If-Match fails.
+// mutate runs one write on an order that only purchasers may do. A write the
+// order's buyers may do too uses mutateAsBuyer instead.
 func (s *VendorOrders) mutate(ctx context.Context, actor authz.Actor, id bson.ObjectID, ifMatch *int64,
 	fn func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error)) (*OrderDetail, error) {
 	if !actor.IsPurchaser {
 		return nil, ErrForbidden
 	}
+	return s.write(ctx, actor, id, ifMatch, fn)
+}
+
+// mutateAsBuyer runs a write that purchasers and the order's buyers may do.
+// When the actor is not a purchaser, fn must refuse the changes a buyer may not make.
+func (s *VendorOrders) mutateAsBuyer(ctx context.Context, actor authz.Actor, id bson.ObjectID, ifMatch *int64,
+	fn func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error)) (*OrderDetail, error) {
+	return s.write(ctx, actor, id, ifMatch, fn)
+}
+
+// missing maps a lookup error. A caller without the purchaser role gets 403 for
+// an unknown id too, so the answer does not tell whether the id exists.
+func missing(actor authz.Actor, err error) error {
+	if !actor.IsPurchaser && errors.Is(err, store.ErrNotFound) {
+		return ErrForbidden
+	}
+	return mapStore(err)
+}
+
+// write runs one write on an order in a transaction: it loads the order,
+// refuses a caller who is neither purchaser nor buyer of it, checks the client's If-Match against the order version, lets fn change the
+// order (in memory) and its lines or cost entries, then recomputes and persists
+// everything with a single version bump. Internal write
+// conflicts are retried by the driver; only a stale If-Match fails.
+func (s *VendorOrders) write(ctx context.Context, actor authz.Actor, id bson.ObjectID, ifMatch *int64,
+	fn func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error)) (*OrderDetail, error) {
 	var detail *OrderDetail
 	err := s.st.WithTx(ctx, func(ctx context.Context) error {
 		o, err := s.st.GetVendorOrder(ctx, id)
 		if err != nil {
-			return mapStore(err)
+			return missing(actor, err)
+		}
+		// Checked before If-Match: a removed buyer gets 403, not a version conflict.
+		if !actor.IsPurchaser && !isBuyer(actor, o) {
+			return ErrForbidden
 		}
 		if ifMatch != nil && o.Version != *ifMatch {
 			return ErrVersionConflict
@@ -135,8 +162,27 @@ func (s *VendorOrders) checkOwners(ctx context.Context, ids, current []bson.Obje
 	return out, nil
 }
 
-// emitOwnersAdded sends assignment.added to owners that are new on the order.
-func (s *VendorOrders) ownersAdded(actor authz.Actor, o *domain.VendorOrder, old, now []bson.ObjectID) []store.EventRecord {
+// checkBuyers validates buyer ids (any user; current buyers stay), dropping duplicates.
+func (s *VendorOrders) checkBuyers(ctx context.Context, ids, current []bson.ObjectID) ([]bson.ObjectID, error) {
+	out := make([]bson.ObjectID, 0, len(ids))
+	for _, id := range ids {
+		if slices.Contains(out, id) {
+			continue
+		}
+		if !slices.Contains(current, id) {
+			if _, err := s.st.GetUser(ctx, id); errors.Is(err, store.ErrNotFound) {
+				return nil, InvalidCode("buyerIds", CodeNotFound, id.Hex()+" is not a user")
+			} else if err != nil {
+				return nil, mapStore(err)
+			}
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// assigneesAdded sends assignment.added to the owners or buyers that are new on the order.
+func (s *VendorOrders) assigneesAdded(actor authz.Actor, o *domain.VendorOrder, old, now []bson.ObjectID) []store.EventRecord {
 	var out []store.EventRecord
 	for _, id := range now {
 		if !slices.Contains(old, id) {
@@ -199,7 +245,7 @@ func (s *VendorOrders) Create(ctx context.Context, actor authz.Actor, in CreateO
 		if err := s.audit.Record(ctx, evs...); err != nil {
 			return err
 		}
-		for _, e := range s.ownersAdded(actor, o, nil, owners) {
+		for _, e := range s.assigneesAdded(actor, o, nil, owners) {
 			if e.Recipient == actor.UserID.Hex() {
 				continue // the creator knows
 			}
@@ -390,17 +436,17 @@ func (s *VendorOrders) AddLine(ctx context.Context, actor authz.Actor, orderID b
 // ReplaceLine replaces the editable fields of a line. After placing, only the
 // unit price (never back to null), name and SKU may change.
 func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineID bson.ObjectID, version int64, f lineFields) (*OrderDetail, error) {
-	if !actor.IsPurchaser {
-		return nil, ErrForbidden
-	}
 	l0, err := s.st.GetLine(ctx, lineID)
 	if err != nil {
-		return nil, mapStore(err)
+		return nil, missing(actor, err)
 	}
-	return s.mutate(ctx, actor, l0.VendorOrderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+	return s.mutateAsBuyer(ctx, actor, l0.VendorOrderID, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		l, err := s.st.GetLine(ctx, lineID)
 		if err != nil {
 			return nil, mapStore(err)
+		}
+		if !actor.IsPurchaser && changesBeyondPrice(l, f) {
+			return nil, ErrForbidden
 		}
 		if o.Status == domain.OrderCancelled {
 			return nil, Rule("invalid_transition", "A cancelled order cannot be edited.")
@@ -439,6 +485,9 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 			}
 		}
 		name := strings.TrimSpace(*f.Name)
+		if !actor.IsPurchaser {
+			name, sku = l.Name, l.SKU // unchanged; keep the stored spelling
+		}
 		var changes []domain.AuditChange
 		if name != l.Name {
 			changes = append(changes, ch("name", l.Name, name))
@@ -468,6 +517,17 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 		}
 		return m, nil
 	})
+}
+
+// changesBeyondPrice reports whether f changes anything a buyer may not change on a line.
+// A missing name, quantity or team is left to validation.
+func changesBeyondPrice(l *domain.VendorOrderLine, f lineFields) bool {
+	differs := func(v *string, stored string) bool {
+		return v != nil && *v != stored && strings.TrimSpace(*v) != stored
+	}
+	sku := derefStr(f.SKU)
+	return differs(f.Name, l.Name) || differs(&sku, l.SKU) ||
+		(f.Quantity != nil && *f.Quantity != l.Quantity) || (f.TeamID != nil && *f.TeamID != l.TeamID)
 }
 
 // DeleteLine removes a line from a draft order.
@@ -500,11 +560,12 @@ func (s *VendorOrders) DeleteLine(ctx context.Context, actor authz.Actor, lineID
 
 // ---- order fields ----
 
-// OrderFields are the editable order fields (PUT replaces all of them).
+// OrderFields are the editable order fields (PUT replaces all of them, except that omitted buyers stay).
 type OrderFields struct {
 	VendorID          bson.ObjectID
 	Currency          string
 	OwnerIDs          []bson.ObjectID // nil: unchanged
+	BuyerIDs          []bson.ObjectID // nil: unchanged
 	ExternalOrderNo   string
 	ChargedAmountBase *domain.Decimal
 	ExpectedDelivery  string
@@ -514,11 +575,21 @@ type OrderFields struct {
 // Replace replaces the editable fields of an order. vendorId and currency only
 // change while the order is a draft.
 func (s *VendorOrders) Replace(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64, f OrderFields) (*OrderDetail, error) {
-	return s.mutate(ctx, actor, id, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+	return s.mutateAsBuyer(ctx, actor, id, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+		f := f // the transaction may run again
+		cur := strings.ToUpper(strings.TrimSpace(f.Currency))
+		if !actor.IsPurchaser {
+			if f.VendorID != o.VendorID || cur != o.Currency ||
+				(f.OwnerIDs != nil && !sameIDs(f.OwnerIDs, o.OwnerIDs)) ||
+				(f.BuyerIDs != nil && !sameIDs(f.BuyerIDs, o.BuyerIDs)) ||
+				(o.Status == domain.OrderDraft && !eqDec(f.ChargedAmountBase, o.ChargedAmountBase)) {
+				return nil, ErrForbidden
+			}
+			f.OwnerIDs, f.BuyerIDs = nil, nil // unchanged; keep the stored order
+		}
 		if o.Status == domain.OrderCancelled {
 			return nil, Rule("invalid_transition", "A cancelled order cannot be edited.")
 		}
-		cur := strings.ToUpper(strings.TrimSpace(f.Currency))
 		if o.Status != domain.OrderDraft && (f.VendorID != o.VendorID || cur != o.Currency) {
 			return nil, Rule("order_locked", "The vendor and currency cannot change once the order is placed.")
 		}
@@ -554,12 +625,24 @@ func (s *VendorOrders) Replace(ctx context.Context, actor authz.Actor, id bson.O
 				return nil, err
 			}
 		}
+		var newBuyers []bson.ObjectID
+		if f.BuyerIDs != nil {
+			var err error
+			if newBuyers, err = s.checkBuyers(ctx, f.BuyerIDs, o.BuyerIDs); err != nil {
+				return nil, err
+			}
+		}
 		var changes []domain.AuditChange
 		var emit []store.EventRecord
 		if f.OwnerIDs != nil && !slices.Equal(newOwners, o.OwnerIDs) && (len(newOwners) != 0 || len(o.OwnerIDs) != 0) {
 			changes = append(changes, ch("ownerIds", idHexes(o.OwnerIDs), idHexes(newOwners)))
-			emit = s.ownersAdded(actor, o, o.OwnerIDs, newOwners)
+			emit = append(emit, s.assigneesAdded(actor, o, o.OwnerIDs, newOwners)...)
 			o.OwnerIDs = newOwners
+		}
+		if f.BuyerIDs != nil && !slices.Equal(newBuyers, o.BuyerIDs) {
+			changes = append(changes, ch("buyerIds", idHexes(o.BuyerIDs), idHexes(newBuyers)))
+			emit = append(emit, s.assigneesAdded(actor, o, o.BuyerIDs, newBuyers)...)
+			o.BuyerIDs = newBuyers
 		}
 		if f.VendorID != o.VendorID {
 			changes = append(changes, ch("vendorId", o.VendorID.Hex(), f.VendorID.Hex()))
@@ -593,6 +676,14 @@ func (s *VendorOrders) Replace(ctx context.Context, actor authz.Actor, id bson.O
 		o.ChargedAmountBase, o.ExpectedDelivery, o.PaymentNote = f.ChargedAmountBase, f.ExpectedDelivery, f.PaymentNote
 		return &orderMutation{events: []domain.AuditEvent{s.event(actor, o, "vendor_order.updated", "", changes...)}, emit: emit}, nil
 	})
+}
+
+// sameIDs compares two id lists as sets.
+func sameIDs(a, b []bson.ObjectID) bool {
+	within := func(x, y []bson.ObjectID) bool {
+		return !slices.ContainsFunc(x, func(id bson.ObjectID) bool { return !slices.Contains(y, id) })
+	}
+	return within(a, b) && within(b, a)
 }
 
 // clearPricesForCurrency prepares a currency change of a draft order. It refuses
@@ -671,7 +762,7 @@ func itemEvent(it *domain.Item, b *domain.Batch, typ string, actor authz.Actor, 
 
 // Place marks the order as placed at the vendor.
 func (s *VendorOrders) Place(ctx context.Context, actor authz.Actor, id bson.ObjectID, version int64) (*OrderDetail, error) {
-	return s.mutate(ctx, actor, id, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
+	return s.mutateAsBuyer(ctx, actor, id, &version, func(ctx context.Context, o *domain.VendorOrder) (*orderMutation, error) {
 		if o.Status != domain.OrderDraft {
 			return nil, Rule("invalid_transition", "Only a draft order can be placed.")
 		}
