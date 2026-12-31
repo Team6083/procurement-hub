@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
 
 // packFixture has one item of 30 ready to purchase.
 type packFixture struct {
@@ -68,7 +72,7 @@ func TestHTTPUnitsPerPack(t *testing.T) {
 	linked := f.item(t, f.batchID, f.itemID)["lines"].([]any)[0].(map[string]any)
 	wantFields(t, "linked line", linked, map[string]any{"quantity": 1, "unitsPerPack": 30, "itemQuantity": 30, "receivedQuantity": 0})
 	rows := f.do(t, call{token: f.buyer, method: "GET", path: "/api/v1/reports/costs?format=csv"}).expect(200).csvRows(t)
-	if len(rows) != 1 || rows[0]["quantity"] != "1" || rows[0]["units_per_pack"] != "30" || rows[0]["total_cost"] != rows[0]["line_cost"] {
+	if len(rows) != 1 || rows[0]["quantity"] != "1" || rows[0]["units_per_pack"] != "30" || rows[0]["line_cost"] != "5.00" || rows[0]["total_cost"] != "5.00" {
 		t.Errorf("cost report = %v", rows)
 	}
 
@@ -95,10 +99,12 @@ func TestHTTPUnitsPerPackDraft(t *testing.T) {
 	o := f.draft(t, 1, 50) // more than requested
 	f.wantItem(t, "1 x 50", map[string]any{"plannedQuantity": 50, "toPurchaseQuantity": 0})
 	version := f.itemVersion(t, f.batchID, f.itemID)
-	bad := f.do(t, call{token: f.buyer, method: "PUT", path: f.path("/vendor-order-lines/{}", lineOf(o, 0)["id"].(string)), ifMatch: o.ETag(),
-		body: lineBody(lineOf(o, 0), map[string]any{"unitsPerPack": 0}), skipRequestValidation: true}).expect(400, "invalid_request")
-	if c := bad.fieldCodes()["unitsPerPack"]; c != "out_of_range" {
-		t.Errorf("unitsPerPack 0: code = %q", c)
+	for _, n := range []int{0, 1_000_001} {
+		bad := f.do(t, call{token: f.buyer, method: "PUT", path: f.path("/vendor-order-lines/{}", lineOf(o, 0)["id"].(string)), ifMatch: o.ETag(),
+			body: lineBody(lineOf(o, 0), map[string]any{"unitsPerPack": n}), skipRequestValidation: true}).expect(400, "invalid_request")
+		if c := bad.fieldCodes()["unitsPerPack"]; c != "out_of_range" {
+			t.Errorf("unitsPerPack %d: code = %q", n, c)
+		}
 	}
 	o = f.putLine(t, o, map[string]any{"unitsPerPack": 20}).expect(200)
 	f.wantItem(t, "1 x 20", map[string]any{"plannedQuantity": 20, "toPurchaseQuantity": 10})
@@ -135,4 +141,20 @@ func TestHTTPUnitsPerPackProblem(t *testing.T) {
 	f.wantItem(t, "returned", map[string]any{"receivedQuantity": 30, "fulfillment": "received"})
 	o = f.do(t, call{token: f.buyer, method: "GET", path: f.path("/vendor-orders/{}", o.String("id"))}).expect(200)
 	wantFields(t, "line", lineOf(o, 0), map[string]any{"quantity": 2, "returnedQuantity": 1, "expectedQuantity": 1, "receivedQuantity": 1, "lineC": "10"})
+}
+
+// A line that an older version stored without a pack size counts as 1 and stays editable once placed.
+func TestHTTPUnitsPerPackMissing(t *testing.T) {
+	f := setupPacks(t)
+	o := f.act(t, f.draft(t, 30, 1), "place", nil)
+	res, err := f.st.DB.Collection("vendorOrderLines").UpdateMany(t.Context(), bson.D{},
+		bson.D{{Key: "$unset", Value: bson.D{{Key: "unitsPerPack", Value: ""}}}})
+	if err != nil || res.ModifiedCount != 1 {
+		t.Fatalf("unset: %v, %v", res, err)
+	}
+	o = f.putLine(t, o, map[string]any{"unitPrice": "6"}).expect(200)
+	wantFields(t, "line", lineOf(o, 0), map[string]any{"quantity": 30, "unitsPerPack": 1})
+	f.wantItem(t, "recomputed", map[string]any{"plannedQuantity": 30, "orderedQuantity": 30, "toPurchaseQuantity": 0, "fulfillment": "ordered"})
+	linked := f.item(t, f.batchID, f.itemID)["lines"].([]any)[0].(map[string]any)
+	wantFields(t, "linked line", linked, map[string]any{"unitsPerPack": 1, "itemQuantity": 30})
 }

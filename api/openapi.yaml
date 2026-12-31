@@ -3533,7 +3533,7 @@ components:
             - { type: "null" }
         fulfillment: { oneOf: [{ $ref: "#/components/schemas/Fulfillment" }, { type: "null" }] }
         plannedQuantity: { type: integer, description: "In item units: the sum of quantity x unitsPerPack over the linked lines of draft and placed orders." }
-        toPurchaseQuantity: { type: integer, description: "In item units: quantity - plannedQuantity, never below 0." }
+        toPurchaseQuantity: { type: integer, description: "In item units: quantity - plannedQuantity, never below 0; always 0 for an item marked unpurchasable or handled outside the system, or whose batch is purchased outside." }
         orderedQuantity: { type: integer, description: "In item units: the sum of quantity x unitsPerPack over the linked lines of placed orders." }
         receivedQuantity: { type: integer, description: "In item units: the sum of receivedQuantity x unitsPerPack over the linked lines of placed orders." }
         costBase: { type: [string, "null"], description: Decimal string; placed lines only. }
@@ -3959,8 +3959,8 @@ components:
         teamId: { type: string }
         name: { type: string }
         sku: { type: string }
-        quantity: { type: integer, minimum: 1, description: "In the vendor's unit. Defaults to the item's toPurchaseQuantity (not divided by unitsPerPack), or 1 without an item." }
-        unitsPerPack: { type: integer, minimum: 1, default: 1 }
+        quantity: { type: integer, minimum: 1, description: "In the vendor's unit. Defaults to the item's toPurchaseQuantity (its full quantity when that is 0), not divided by unitsPerPack; 1 without an item." }
+        unitsPerPack: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
         unitPrice: { type: [string, "null"] }
     ReplaceLineRequest:
       type: object
@@ -3971,7 +3971,7 @@ components:
         name: { type: string }
         sku: { type: string }
         quantity: { type: integer, minimum: 1 }
-        unitsPerPack: { type: integer, minimum: 1, default: 1 }
+        unitsPerPack: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
         unitPrice: { type: [string, "null"] }
     ReasonRequest:
       type: object

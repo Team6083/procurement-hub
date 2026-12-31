@@ -113,6 +113,24 @@ type VendorOrderLine struct {
 	UpdatedAt           time.Time `bson:"updatedAt" json:"updatedAt"`
 }
 
+// MaxUnitsPerPack bounds the pack size a client may set.
+const MaxUnitsPerPack = 1_000_000
+
+// UnmarshalBSON reads a line stored without a pack size as 1. Migration 0004 sets it on the lines that existed
+// then, but a version from before the field (during a rolling update or after a rollback) still adds lines without it.
+func (l *VendorOrderLine) UnmarshalBSON(data []byte) error {
+	type plain VendorOrderLine // without this method
+	var p plain
+	if err := bson.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	if p.UnitsPerPack == 0 {
+		p.UnitsPerPack = 1
+	}
+	*l = VendorOrderLine(p)
+	return nil
+}
+
 // ItemQuantity is the ordered quantity in the linked item's unit.
 func (l *VendorOrderLine) ItemQuantity() int { return l.Quantity * l.UnitsPerPack }
 

@@ -282,8 +282,8 @@ func (f lineFields) unitsPerPack() int {
 }
 
 func (f lineFields) checkUnitsPerPack() error {
-	if f.unitsPerPack() < 1 {
-		return Invalid("unitsPerPack", "must be at least 1")
+	if n := f.unitsPerPack(); n < 1 || n > domain.MaxUnitsPerPack {
+		return Invalid("unitsPerPack", "must be between 1 and "+itoa(domain.MaxUnitsPerPack))
 	}
 	return nil
 }

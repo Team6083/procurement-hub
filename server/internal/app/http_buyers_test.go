@@ -125,6 +125,10 @@ func TestHTTPBuyerWrites(t *testing.T) {
 	forbidden("POST", op+"/cancel", map[string]any{"reason": "x"})
 
 	o = w.do(t, call{token: w.outsider, method: "PUT", path: lp, ifMatch: o.ETag(), body: lineBody(lineOf(o, 0), map[string]any{"unitPrice": "5"})}).expect(200)
+	// On a pack line the client must send the pack size back; leaving it out means 1.
+	o = w.do(t, call{token: w.pur, method: "PUT", path: lp, ifMatch: o.ETag(), body: lineBody(lineOf(o, 0), map[string]any{"unitsPerPack": 30})}).expect(200)
+	forbidden("PUT", lp, lineBody(lineOf(o, 0), map[string]any{"unitPrice": "6"}))
+	o = w.do(t, call{token: w.outsider, method: "PUT", path: lp, ifMatch: o.ETag(), body: lineBody(lineOf(o, 0), map[string]any{"unitPrice": "6", "unitsPerPack": 30})}).expect(200)
 	o = w.do(t, call{token: w.outsider, method: "PUT", path: op, ifMatch: o.ETag(),
 		body: w.body(map[string]any{"buyerIds": []string{w.buyerID}, "externalOrderNo": "A-1", "paymentNote": "card"})}).expect(200)
 	o = w.do(t, call{token: w.outsider, method: "POST", path: cp, ifMatch: o.ETag(), body: costBody("shipping", "with_checkout", "USD", "3", "", nil)}).expect(201)

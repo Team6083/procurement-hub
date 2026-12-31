@@ -108,6 +108,8 @@ Schema changes and index creation are versioned migrations (`server/internal/mig
 
 `serve` checks the records at startup and logs any pending migrations; until they are applied `/readyz` answers 503 with `"check":"migrations"`, and it turns ready on its own once `migrate` has run. Deploy a new version by running `migrate` as a one-off job with the new image, then rolling out `serve`.
 
+**Units per pack (`0004_line_units_per_pack`).** Versions up to v0.6.0 do not know `unitsPerPack` and compute item quantities without it. Stop the old `serve` before upgrading past v0.6.0. Avoid rolling back once a line has a pack size above 1: the old version writes wrong quantities to an item whenever it recomputes one of its orders. After upgrading again, recompute each order with such a line by saving it unchanged (`PUT /api/v1/vendor-orders/{id}`).
+
 ## Testing
 
 ```sh
