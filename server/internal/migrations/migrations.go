@@ -31,6 +31,7 @@ var registry = []Migration{
 	{ID: "0001_initial", Up: initial},
 	{ID: "0002_vendor_partbook_company", Up: vendorPartbookCompany},
 	{ID: "0003_batch_number_partial", Up: batchNumberPartial},
+	{ID: "0004_line_units_per_pack", Up: lineUnitsPerPack},
 }
 
 // All returns the registered migrations in order.
