@@ -307,12 +307,13 @@ func (a *VendorOrdersAPI) put(w http.ResponseWriter, r *http.Request) {
 }
 
 type lineReq struct {
-	ItemID    *string `json:"itemId"`
-	TeamID    *string `json:"teamId"`
-	Name      *string `json:"name"`
-	SKU       *string `json:"sku"`
-	Quantity  *int    `json:"quantity"`
-	UnitPrice *string `json:"unitPrice"`
+	ItemID       *string `json:"itemId"`
+	TeamID       *string `json:"teamId"`
+	Name         *string `json:"name"`
+	SKU          *string `json:"sku"`
+	Quantity     *int    `json:"quantity"`
+	UnitsPerPack *int    `json:"unitsPerPack"`
+	UnitPrice    *string `json:"unitPrice"`
 }
 
 func (a *VendorOrdersAPI) addLine(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +347,7 @@ func (a *VendorOrdersAPI) addLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := a.Orders.AddLine(r.Context(), CallerFrom(r.Context()).Actor, id, ver,
-		service.NewAddLineInput(itemID, teamID, req.Name, req.SKU, req.Quantity, price))
+		service.NewAddLineInput(itemID, teamID, req.Name, req.SKU, req.Quantity, req.UnitsPerPack, price))
 	respondOrder(w, r, http.StatusCreated, d, err)
 }
 
@@ -375,7 +376,7 @@ func (a *VendorOrdersAPI) putLine(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	d, err := a.Orders.ReplaceLine(r.Context(), CallerFrom(r.Context()).Actor, id, ver, service.NewLineFields(teamID, req.Name, req.SKU, req.Quantity, price))
+	d, err := a.Orders.ReplaceLine(r.Context(), CallerFrom(r.Context()).Actor, id, ver, service.NewLineFields(teamID, req.Name, req.SKU, req.Quantity, req.UnitsPerPack, price))
 	respondOrder(w, r, http.StatusOK, d, err)
 }
 

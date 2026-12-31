@@ -18,7 +18,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 | Batches and items with the review flow (approve, send back, reject, withdraw, resubmit, copy), items with an optional needed-by date and the name of who approved them, moving undecided items to another or a new batch; a member's new batch starts as a private proposal draft that its proposer fills with items and then submits as a proposal or deletes | Works |
 | Vendors and reference exchange rates; matching a batch's items to vendors added later | Works |
 | Purchasing queue: approved items waiting to be ordered, with the name of who requested them, marking items unpurchasable | Works |
-| Vendor orders: draft, place, cancel, lines that can mix items of several teams, cost entries (shipping, fees, discounts, refunds) allocated per team or line, cost calculation in the base currency with exact rounding; buyers a purchaser assigns to one order, who may be any user and fill in its prices, payment details and with-checkout costs and place it | Works |
+| Vendor orders: draft, place, cancel, lines that can mix items of several teams, units per pack for goods sold in packs, cost entries (shipping, fees, discounts, refunds) allocated per team or line, cost calculation in the base currency with exact rounding; buyers a purchaser assigns to one order, who may be any user and fill in its prices, payment details and with-checkout costs and place it | Works |
 | Receiving: deliveries and boxes, choosing the vendor orders a box belongs to, matching delivery lines to order lines, problems (damaged, wrong or missing goods) and their resolution, automatic batch completion, `GET /me/tasks` | Works |
 | Undo of review decisions, order placement, deliveries, matches, problem resolutions and closed lines, each with a reason | Works |
 | Audit log; timelines of batches and vendor orders | Works |
@@ -107,6 +107,8 @@ The binary (and the image) has two subcommands:
 Schema changes and index creation are versioned migrations (`server/internal/migrations`), applied by `procurement-hub migrate`, never by `serve`. `migrate` runs every migration not yet recorded in the `migrations` collection, in order, recording each one; it exits 0 when all are done and 1 naming the migration that failed. A MongoDB lease (`migrationLease` collection) lets only one `migrate` run at a time; a second one waits for it and then finds nothing to do. Every migration is safe to re-run after a failure. `migrate` reads only `MONGO_URI` and `LOG_LEVEL`.
 
 `serve` checks the records at startup and logs any pending migrations; until they are applied `/readyz` answers 503 with `"check":"migrations"`, and it turns ready on its own once `migrate` has run. Deploy a new version by running `migrate` as a one-off job with the new image, then rolling out `serve`.
+
+**Units per pack (`0004_line_units_per_pack`).** Versions up to v0.6.0 do not know `unitsPerPack` and compute item quantities without it. Stop the old `serve` before upgrading past v0.6.0. Avoid rolling back once a line has a pack size above 1: the old version writes wrong quantities to an item whenever it recomputes one of its orders. After upgrading again, recompute each order with such a line by saving it unchanged (`PUT /api/v1/vendor-orders/{id}`).
 
 ## Testing
 

@@ -58,6 +58,11 @@ These rules hold across the code; follow them in new code.
 - Conflicts inside the server (two people matching against the same line at once) are retried by the server, which re-checks the preconditions; only a stale `If-Match` from the client returns `412 version_conflict`.
 - **`auditEvents` is append-only**: no code path may update or delete it. An undo is a new event with `.undone` appended to the action and the reason as its comment. Record all events of one operation in one `audit.Log.Record` call: they then share an `operationId`, and timelines show them as one entry.
 
+### Quantities
+
+- A vendor order line counts in the **vendor's unit** (packs): its quantities, unit price and amounts, and every delivery line, match, problem and closure on it. An item counts in its own unit.
+- `unitsPerPack` converts between them, and only where line quantities roll up into the item (`Batches.linesOf`) or are shown next to it (`itemQuantity`). Never use it in cost or receiving rules.
+
 ### Undo
 
 - Undoing returns to the state before the action and deletes nothing: records are marked `voided`. The exceptions (undoing a review confirmation removes draft order lines; deleting an item that was never submitted; deleting a proposal draft with its items) write the removed content to the audit log.

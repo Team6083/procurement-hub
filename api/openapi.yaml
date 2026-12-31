@@ -2017,8 +2017,9 @@ paths:
       summary: "Replace the editable fields of a line (purchasers, the order's buyers)"
       description: |
         After the order is placed only `unitPrice` (never back to null: 422 `unit_price_required`), `name` and `sku` may change;
-        quantity and team are locked (422 `line_locked`). `If-Match` is the vendor order version. Returns the updated order.
-        A buyer (without the purchaser role) may change only `unitPrice`; a different name, SKU, quantity or team is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
+        quantity and team are locked (422 `line_locked`), and so is `unitsPerPack` (409 `invalid_transition`). An omitted `unitsPerPack` is 1,
+        so send the current value to keep it. `If-Match` is the vendor order version. Returns the updated order.
+        A buyer (without the purchaser role) may change only `unitPrice`; a different name, SKU, quantity, `unitsPerPack` or team is 403. A caller who is neither a purchaser nor a buyer of the order gets 403.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -3531,10 +3532,10 @@ components:
                 reason: { type: string }
             - { type: "null" }
         fulfillment: { oneOf: [{ $ref: "#/components/schemas/Fulfillment" }, { type: "null" }] }
-        plannedQuantity: { type: integer }
-        toPurchaseQuantity: { type: integer }
-        orderedQuantity: { type: integer }
-        receivedQuantity: { type: integer }
+        plannedQuantity: { type: integer, description: "In item units: the sum of quantity x unitsPerPack over the linked lines of draft and placed orders." }
+        toPurchaseQuantity: { type: integer, description: "In item units: quantity - plannedQuantity, never below 0; always 0 for an item marked unpurchasable or handled outside the system, or whose batch is purchased outside." }
+        orderedQuantity: { type: integer, description: "In item units: the sum of quantity x unitsPerPack over the linked lines of placed orders." }
+        receivedQuantity: { type: integer, description: "In item units: the sum of receivedQuantity x unitsPerPack over the linked lines of placed orders." }
         costBase: { type: [string, "null"], description: Decimal string; placed lines only. }
         customFields: { type: [object, "null"], additionalProperties: true, description: Reserved. }
         createdAt: { type: string, format: date-time }
@@ -3729,7 +3730,7 @@ components:
         isPurchaser: { type: boolean, description: "From users.roleSnapshot; false for an owner who lost the purchaser role." }
     VendorOrderLine:
       type: object
-      required: [requester, id, vendorOrderId, lineNo, teamId, itemId, batchId, name, sku, productUrl, neededBy, quantity, unitPrice, returnedQuantity, expectedQuantity, receivedQuantity, openProblemQuantity, closure, status, lineC, costBase, sharedBase, separateBase, totalBase, costProvisional, separateProvisional, createdAt, updatedAt, vendorOrderVersion, vendorOrderNumber, problems]
+      required: [requester, id, vendorOrderId, lineNo, teamId, itemId, batchId, name, sku, productUrl, neededBy, quantity, unitsPerPack, unitPrice, returnedQuantity, expectedQuantity, receivedQuantity, openProblemQuantity, closure, status, lineC, costBase, sharedBase, separateBase, totalBase, costProvisional, separateProvisional, createdAt, updatedAt, vendorOrderVersion, vendorOrderNumber, problems]
       properties:
         id: { type: string }
         vendorOrderId: { type: string }
@@ -3743,7 +3744,8 @@ components:
         productUrl: { type: string, description: "The linked item's current product URL (http/https), read when the order is fetched; empty when the line has no item or the item has no URL. Read-only." }
         neededBy: { type: [string, "null"], format: date, description: "The linked item's current needed-by date; null when the line has no item or the item has none. Read-only." }
         estimatedUnitPrice: { anyOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "The linked item's current estimated unit price; null when the line has no item. Read-only." }
-        quantity: { type: integer }
+        quantity: { type: integer, description: "In the vendor's unit (packs), like every other quantity and the unit price of the line." }
+        unitsPerPack: { type: integer, minimum: 1, description: "Item units in one line unit: quantity 1 and unitsPerPack 30 is one pack of 30. It only converts the line's quantities for the linked item." }
         unitPrice: { type: [string, "null"], description: Decimal string in the order currency. }
         returnedQuantity: { type: integer }
         expectedQuantity: { type: integer }
@@ -3912,7 +3914,7 @@ components:
             teamName: { type: string }
             batchNumber: { type: integer }
             batchTitle: { type: string }
-            draftQuantity: { type: integer, description: Quantity already in draft lines. }
+            draftQuantity: { type: integer, description: "Quantity already in draft lines, in item units." }
     QueueGroup:
       type: object
       required: [vendorId, vendorName, inactive, teamIds, items]
@@ -3957,7 +3959,8 @@ components:
         teamId: { type: string }
         name: { type: string }
         sku: { type: string }
-        quantity: { type: integer, minimum: 1 }
+        quantity: { type: integer, minimum: 1, description: "In the vendor's unit. Defaults to the item's toPurchaseQuantity (its full quantity when that is 0), not divided by unitsPerPack; 1 without an item." }
+        unitsPerPack: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
         unitPrice: { type: [string, "null"] }
     ReplaceLineRequest:
       type: object
@@ -3968,6 +3971,7 @@ components:
         name: { type: string }
         sku: { type: string }
         quantity: { type: integer, minimum: 1 }
+        unitsPerPack: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
         unitPrice: { type: [string, "null"] }
     ReasonRequest:
       type: object
@@ -4058,14 +4062,16 @@ components:
         nextCursor: { type: [string, "null"] }
     LinkedLine:
       type: object
-      required: [id, vendorOrderId, vendorOrderNumber, orderStatus, status, quantity, receivedQuantity]
+      required: [id, vendorOrderId, vendorOrderNumber, orderStatus, status, quantity, unitsPerPack, itemQuantity, receivedQuantity]
       properties:
         id: { type: string }
         vendorOrderId: { type: string }
         vendorOrderNumber: { type: integer }
         orderStatus: { type: string, enum: [draft, placed, cancelled] }
         status: { $ref: "#/components/schemas/LineStatus" }
-        quantity: { type: integer }
+        quantity: { type: integer, description: "In line units, like receivedQuantity." }
+        unitsPerPack: { type: integer, minimum: 1, description: Item units in one line unit. }
+        itemQuantity: { type: integer, description: "quantity x unitsPerPack, in item units." }
         receivedQuantity: { type: integer }
     ItemWithLines:
       allOf:
@@ -4149,7 +4155,7 @@ components:
         incompleteRows: { type: integer, description: "Rows without a totalBase, which totalBase leaves out." }
     CostReportRow:
       type: object
-      required: [teamId, teamName, vendorId, vendorName, vendorOrderId, vendorOrderNumber, externalOrderNo, placedAt, lineNo, name, sku, quantity, currency, unitPrice, costBase, sharedBase, separateBase, totalBase, provisional, batchId, batchNumber, batchTitle, itemSeqNo, notes]
+      required: [teamId, teamName, vendorId, vendorName, vendorOrderId, vendorOrderNumber, externalOrderNo, placedAt, lineNo, name, sku, quantity, unitsPerPack, currency, unitPrice, costBase, sharedBase, separateBase, totalBase, provisional, batchId, batchNumber, batchTitle, itemSeqNo, notes]
       properties:
         teamId: { type: string }
         teamName: { type: string }
@@ -4162,7 +4168,8 @@ components:
         lineNo: { type: integer }
         name: { type: string }
         sku: { type: string }
-        quantity: { type: integer }
+        quantity: { type: integer, description: In line units. }
+        unitsPerPack: { type: integer, minimum: 1, description: Item units in one line unit. }
         currency: { type: string, description: "The order currency; `unitPrice` is in it." }
         unitPrice: { type: [string, "null"] }
         costBase: { type: [string, "null"], description: "Decimal string, base currency, like the other amounts; the line itself." }
@@ -4337,7 +4344,7 @@ components:
       enum: [unmatched, partial, matched, not_needed]
     MatchView:
       type: object
-      required: [id, vendorOrderLineId, vendorOrderId, vendorOrderNumber, lineNo, lineName, goodQuantity, problemQuantity, problemId]
+      required: [id, vendorOrderLineId, vendorOrderId, vendorOrderNumber, lineNo, lineName, unitsPerPack, goodQuantity, problemQuantity, problemId]
       properties:
         id: { type: string }
         vendorOrderLineId: { type: string }
@@ -4345,6 +4352,7 @@ components:
         vendorOrderNumber: { type: integer }
         lineNo: { type: integer }
         lineName: { type: string }
+        unitsPerPack: { type: integer, minimum: 1, description: "Item units in one unit of the order line; the matched quantities are in line units." }
         goodQuantity: { type: integer }
         problemQuantity: { type: integer }
         problemId: { type: [string, "null"], description: The open or resolved problem this match produced. }
@@ -4478,7 +4486,7 @@ components:
         lines: { type: array, minItems: 1, items: { $ref: "#/components/schemas/DeliveryLineRequest" } }
     Candidate:
       type: object
-      required: [vendorOrderLineId, vendorOrderId, vendorOrderNumber, vendorName, placedAt, lineNo, name, sku, quantity, receivedQuantity, capacity, matchedBy, score, suggestedGoodQuantity, suggestedProblemQuantity]
+      required: [vendorOrderLineId, vendorOrderId, vendorOrderNumber, vendorName, placedAt, lineNo, name, sku, quantity, unitsPerPack, receivedQuantity, capacity, matchedBy, score, suggestedGoodQuantity, suggestedProblemQuantity]
       properties:
         vendorOrderLineId: { type: string }
         vendorOrderId: { type: string }
@@ -4489,6 +4497,7 @@ components:
         name: { type: string }
         sku: { type: string }
         quantity: { type: integer }
+        unitsPerPack: { type: integer, minimum: 1, description: "Item units in one line unit; every quantity here is in line units." }
         receivedQuantity: { type: integer }
         capacity: { type: integer, description: How many more units the line can take. }
         matchedBy: { type: string, enum: [sku, name, order], description: "`order` only when candidates are listed by `vendorOrderIds` alone." }

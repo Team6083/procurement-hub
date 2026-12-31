@@ -6,10 +6,20 @@ import "testing"
 // them all and confirms the review, so the items are ready to purchase.
 func (w *world) confirmedBatch(t *testing.T, title string, names ...string) (batchID string, itemIDs []string) {
 	t.Helper()
+	var bodies []map[string]any
+	for _, n := range names {
+		bodies = append(bodies, itemBody(n))
+	}
+	return w.confirmedItems(t, title, bodies...)
+}
+
+// confirmedItems is confirmedBatch with the item bodies given.
+func (w *world) confirmedItems(t *testing.T, title string, bodies ...map[string]any) (batchID string, itemIDs []string) {
+	t.Helper()
 	id, _ := w.openBatch(t, title)
 	bp := w.path("/batches/{}", id)
-	for _, n := range names {
-		itemIDs = append(itemIDs, w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: itemBody(n)}).expect(201).String("id"))
+	for _, body := range bodies {
+		itemIDs = append(itemIDs, w.do(t, call{token: w.mem, method: "POST", path: bp + "/items", body: body}).expect(201).String("id"))
 	}
 	b := w.do(t, call{token: w.adm, method: "GET", path: bp}).expect(200)
 	w.do(t, call{token: w.adm, method: "POST", path: bp + "/transitions", ifMatch: b.ETag(), body: map[string]any{"action": "close"}}).expect(200)

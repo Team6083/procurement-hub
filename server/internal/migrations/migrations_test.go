@@ -324,3 +324,30 @@ func TestBatchNumberIndexIsPartial(t *testing.T) {
 		t.Error("a duplicate batch number was accepted")
 	}
 }
+
+// Lines from before unitsPerPack existed get 1; lines that have it keep it.
+func TestLineUnitsPerPackBackfill(t *testing.T) {
+	st := mongotest.EmptyStore(t, "ph_mig")
+	ctx := context.Background()
+	c := st.DB.Collection("vendorOrderLines")
+	if _, err := c.InsertMany(ctx, []any{
+		bson.D{{Key: "_id", Value: "old"}, {Key: "quantity", Value: 5}},
+		bson.D{{Key: "_id", Value: "pack"}, {Key: "quantity", Value: 1}, {Key: "unitsPerPack", Value: 30}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&migrations.Runner{DB: st.DB, Owner: "a"}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]int{"old": 1, "pack": 30} {
+		var l struct {
+			UnitsPerPack int `bson:"unitsPerPack"`
+		}
+		if err := c.FindOne(ctx, bson.D{{Key: "_id", Value: id}}).Decode(&l); err != nil {
+			t.Fatal(err)
+		}
+		if l.UnitsPerPack != want {
+			t.Errorf("%s: unitsPerPack = %d, want %d", id, l.UnitsPerPack, want)
+		}
+	}
+}

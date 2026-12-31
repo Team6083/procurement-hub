@@ -263,12 +263,29 @@ func (s *VendorOrders) Create(ctx context.Context, actor authz.Actor, in CreateO
 
 // lineFields are the user-editable line fields; nil pointers mean "default".
 type lineFields struct {
-	TeamID    *bson.ObjectID
-	Name      *string
-	SKU       *string
-	Quantity  *int
-	UnitPrice *domain.Decimal
-	PriceSet  bool // UnitPrice is explicit (even when nil = no price)
+	TeamID   *bson.ObjectID
+	Name     *string
+	SKU      *string
+	Quantity *int
+	// UnitsPerPack is how many item units one line unit contains; nil is 1.
+	UnitsPerPack *int
+	UnitPrice    *domain.Decimal
+	PriceSet     bool // UnitPrice is explicit (even when nil = no price)
+}
+
+// unitsPerPack is the pack size to store: 1 when omitted.
+func (f lineFields) unitsPerPack() int {
+	if f.UnitsPerPack == nil {
+		return 1
+	}
+	return *f.UnitsPerPack
+}
+
+func (f lineFields) checkUnitsPerPack() error {
+	if n := f.unitsPerPack(); n < 1 || n > domain.MaxUnitsPerPack {
+		return Invalid("unitsPerPack", "must be between 1 and "+itoa(domain.MaxUnitsPerPack))
+	}
+	return nil
 }
 
 func (s *VendorOrders) checkPrice(o *domain.VendorOrder, p *domain.Decimal) error {
@@ -348,12 +365,15 @@ func (s *VendorOrders) addItemLine(ctx context.Context, actor authz.Actor, o *do
 	if qty < 1 {
 		return nil, domain.AuditEvent{}, Invalid("quantity", "must be at least 1")
 	}
+	if err := f.checkUnitsPerPack(); err != nil {
+		return nil, domain.AuditEvent{}, err
+	}
 	if err := s.checkPrice(o, f.UnitPrice); err != nil {
 		return nil, domain.AuditEvent{}, err
 	}
 	o.LineCounter++
 	l := &domain.VendorOrderLine{VendorOrderID: o.ID, LineNo: o.LineCounter, TeamID: it.TeamID, ItemID: &it.ID, BatchID: &b.ID,
-		Name: name, SKU: sku, Quantity: qty, UnitPrice: f.UnitPrice, Status: domain.LineDraft, ExpectedQty: qty}
+		Name: name, SKU: sku, Quantity: qty, UnitsPerPack: f.unitsPerPack(), UnitPrice: f.UnitPrice, Status: domain.LineDraft, ExpectedQty: qty}
 	if err := s.st.InsertLine(ctx, l); err != nil {
 		return nil, domain.AuditEvent{}, err
 	}
@@ -365,7 +385,15 @@ func lineLabel(l *domain.VendorOrderLine) string {
 	if l.UnitPrice != nil {
 		p = l.UnitPrice.String()
 	}
-	return "#" + itoa(l.LineNo) + " " + l.Name + " x" + itoa(l.Quantity) + " @ " + p
+	return "#" + itoa(l.LineNo) + " " + l.Name + " x" + lineQty(l) + " @ " + p
+}
+
+// lineQty is a line's quantity for the audit log, with the pack size when it is not 1.
+func lineQty(l *domain.VendorOrderLine) string {
+	if l.UnitsPerPack == 1 {
+		return itoa(l.Quantity)
+	}
+	return itoa(l.Quantity) + " (" + itoa(l.UnitsPerPack) + " per pack)"
 }
 
 // ---- lines ----
@@ -383,8 +411,8 @@ type AddLineInput struct {
 }
 
 // NewAddLineInput builds the add-line input (itemId or teamId is required).
-func NewAddLineInput(itemID, teamID *bson.ObjectID, name, sku *string, qty *int, price *domain.Decimal) AddLineInput {
-	return AddLineInput{ItemID: itemID, lineFields: lineFields{TeamID: teamID, Name: name, SKU: sku, Quantity: qty, UnitPrice: price}}
+func NewAddLineInput(itemID, teamID *bson.ObjectID, name, sku *string, qty, unitsPerPack *int, price *domain.Decimal) AddLineInput {
+	return AddLineInput{ItemID: itemID, lineFields: lineFields{TeamID: teamID, Name: name, SKU: sku, Quantity: qty, UnitsPerPack: unitsPerPack, UnitPrice: price}}
 }
 
 // AddLine adds a line to a draft order: linked to an item, or standalone with a team.
@@ -413,6 +441,9 @@ func (s *VendorOrders) AddLine(ctx context.Context, actor authz.Actor, orderID b
 		if qty < 1 {
 			return nil, Invalid("quantity", "must be at least 1")
 		}
+		if err := in.checkUnitsPerPack(); err != nil {
+			return nil, err
+		}
 		if err := s.checkPrice(o, in.UnitPrice); err != nil {
 			return nil, err
 		}
@@ -425,7 +456,7 @@ func (s *VendorOrders) AddLine(ctx context.Context, actor authz.Actor, orderID b
 		}
 		o.LineCounter++
 		l := &domain.VendorOrderLine{VendorOrderID: o.ID, LineNo: o.LineCounter, TeamID: *in.TeamID, Name: strings.TrimSpace(*in.Name), SKU: sku,
-			Quantity: qty, UnitPrice: in.UnitPrice, Status: domain.LineDraft, ExpectedQty: qty}
+			Quantity: qty, UnitsPerPack: in.unitsPerPack(), UnitPrice: in.UnitPrice, Status: domain.LineDraft, ExpectedQty: qty}
 		if err := s.st.InsertLine(ctx, l); err != nil {
 			return nil, err
 		}
@@ -434,7 +465,7 @@ func (s *VendorOrders) AddLine(ctx context.Context, actor authz.Actor, orderID b
 }
 
 // ReplaceLine replaces the editable fields of a line. After placing, only the
-// unit price (never back to null), name and SKU may change.
+// unit price (never back to null), name and SKU may change. An omitted pack size is 1.
 func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineID bson.ObjectID, version int64, f lineFields) (*OrderDetail, error) {
 	l0, err := s.st.GetLine(ctx, lineID)
 	if err != nil {
@@ -457,6 +488,9 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 		if f.Quantity == nil || *f.Quantity < 1 {
 			return nil, Invalid("quantity", "must be at least 1")
 		}
+		if err := f.checkUnitsPerPack(); err != nil {
+			return nil, err
+		}
 		if f.TeamID == nil {
 			return nil, Invalid("teamId", "required")
 		}
@@ -471,6 +505,9 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 		if locked {
 			if *f.Quantity != l.Quantity || *f.TeamID != l.TeamID {
 				return nil, Rule("line_locked", "Quantity and team are locked once the order is placed.")
+			}
+			if f.unitsPerPack() != l.UnitsPerPack {
+				return nil, Rule("invalid_transition", "Units per pack cannot change once the order is placed.")
 			}
 			if f.UnitPrice == nil {
 				return nil, Rule("unit_price_required", "A placed line keeps its unit price.")
@@ -498,6 +535,9 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 		if *f.Quantity != l.Quantity {
 			changes = append(changes, ch("quantity", l.Quantity, *f.Quantity))
 		}
+		if f.unitsPerPack() != l.UnitsPerPack {
+			changes = append(changes, ch("unitsPerPack", l.UnitsPerPack, f.unitsPerPack()))
+		}
 		if *f.TeamID != l.TeamID {
 			changes = append(changes, ch("teamId", l.TeamID.Hex(), f.TeamID.Hex()))
 		}
@@ -506,6 +546,7 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 		}
 		if err := s.st.UpdateLine(ctx, l.ID, bson.D{
 			{Key: "name", Value: name}, {Key: "sku", Value: sku}, {Key: "quantity", Value: *f.Quantity},
+			{Key: "unitsPerPack", Value: f.unitsPerPack()},
 			{Key: "teamId", Value: *f.TeamID}, {Key: "unitPrice", Value: f.UnitPrice},
 		}); err != nil {
 			return nil, err
@@ -520,14 +561,14 @@ func (s *VendorOrders) ReplaceLine(ctx context.Context, actor authz.Actor, lineI
 }
 
 // changesBeyondPrice reports whether f changes anything a buyer may not change on a line.
-// A missing name, quantity or team is left to validation.
+// A missing name, quantity or team is left to validation; a missing SKU or pack size counts as its default.
 func changesBeyondPrice(l *domain.VendorOrderLine, f lineFields) bool {
 	differs := func(v *string, stored string) bool {
 		return v != nil && *v != stored && strings.TrimSpace(*v) != stored
 	}
 	sku := derefStr(f.SKU)
 	return differs(f.Name, l.Name) || differs(&sku, l.SKU) ||
-		(f.Quantity != nil && *f.Quantity != l.Quantity) || (f.TeamID != nil && *f.TeamID != l.TeamID)
+		f.unitsPerPack() != l.UnitsPerPack || (f.Quantity != nil && *f.Quantity != l.Quantity) || (f.TeamID != nil && *f.TeamID != l.TeamID)
 }
 
 // DeleteLine removes a line from a draft order.
@@ -1058,8 +1099,8 @@ func (s *VendorOrders) RecomputeCurrency(ctx context.Context, currency string) e
 var _ = authz.Actor{}
 
 // NewLineFields builds the replaceable line fields.
-func NewLineFields(teamID *bson.ObjectID, name, sku *string, qty *int, price *domain.Decimal) lineFields {
-	return lineFields{TeamID: teamID, Name: name, SKU: sku, Quantity: qty, UnitPrice: price}
+func NewLineFields(teamID *bson.ObjectID, name, sku *string, qty, unitsPerPack *int, price *domain.Decimal) lineFields {
+	return lineFields{TeamID: teamID, Name: name, SKU: sku, Quantity: qty, UnitsPerPack: unitsPerPack, UnitPrice: price}
 }
 
 func lineClosedEvent(actor authz.Actor, o *domain.VendorOrder, l *domain.VendorOrderLine, undone bool) store.EventRecord {

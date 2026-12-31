@@ -702,6 +702,8 @@ type LinkedLine struct {
 	OrderStatus       domain.OrderStatus `json:"orderStatus"`
 	Status            domain.LineStatus  `json:"status"`
 	Quantity          int                `json:"quantity"`
+	UnitsPerPack      int                `json:"unitsPerPack"`
+	ItemQuantity      int                `json:"itemQuantity"` // Quantity in item units
 	ReceivedQuantity  int                `json:"receivedQuantity"`
 }
 
@@ -724,7 +726,7 @@ func linkedLines(ctx context.Context, st *store.Store, itemIDs []bson.ObjectID) 
 				orders[l.VendorOrderID] = o
 			}
 			out[id] = append(out[id], LinkedLine{ID: l.ID, VendorOrderID: o.ID, VendorOrderNumber: o.Number, OrderStatus: o.Status,
-				Status: l.Status, Quantity: l.Quantity, ReceivedQuantity: l.ReceivedQty})
+				Status: l.Status, Quantity: l.Quantity, UnitsPerPack: l.UnitsPerPack, ItemQuantity: l.ItemQuantity(), ReceivedQuantity: l.ReceivedQty})
 		}
 	}
 	return out, nil
