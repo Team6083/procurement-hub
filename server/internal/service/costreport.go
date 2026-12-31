@@ -43,6 +43,7 @@ type CostRow struct {
 	Name            string          `json:"name"`
 	SKU             string          `json:"sku"`
 	Quantity        int             `json:"quantity"`
+	UnitsPerPack    int             `json:"unitsPerPack"`
 	Currency        string          `json:"currency"`
 	UnitPrice       *domain.Decimal `json:"unitPrice"`
 	CostBase        *domain.Decimal `json:"costBase"`
@@ -137,7 +138,7 @@ func (s *VendorOrders) CostReport(ctx context.Context, actor authz.Actor, in Cos
 		for _, l := range byOrder[o.ID] {
 			r := CostRow{TeamID: l.TeamID, TeamName: names.teams[l.TeamID], VendorID: o.VendorID, VendorName: names.vendors[o.VendorID],
 				OrderID: o.ID, OrderNumber: o.Number, ExternalOrderNo: o.ExternalOrderNo, PlacedAt: o.PlacedAt,
-				LineNo: l.LineNo, Name: l.Name, SKU: l.SKU, Quantity: l.Quantity, Currency: o.Currency, UnitPrice: l.UnitPrice,
+				LineNo: l.LineNo, Name: l.Name, SKU: l.SKU, Quantity: l.Quantity, UnitsPerPack: l.UnitsPerPack, Currency: o.Currency, UnitPrice: l.UnitPrice,
 				CostBase: l.CostBase, SharedBase: l.SharedBase, SeparateBase: l.SeparateBase, TotalBase: l.TotalBase,
 				Provisional: (l.CostBase != nil && l.CostProvisional) || (l.SeparateBase != nil && l.SeparateProvisional),
 				BatchID:     l.BatchID, Notes: costNotes(o, &l)}
@@ -228,7 +229,7 @@ func (s *VendorOrders) costReportNames(ctx context.Context, batchIDs, itemIDs []
 	return n, nil
 }
 
-var costReportColumns = []string{"team", "vendor", "vendor_order", "external_order_no", "placed_date", "line_no", "item_name", "sku", "quantity", "currency", "unit_price",
+var costReportColumns = []string{"team", "vendor", "vendor_order", "external_order_no", "placed_date", "line_no", "item_name", "sku", "quantity", "units_per_pack", "currency", "unit_price",
 	"line_cost", "shared_cost", "separate_cost", "total_cost", "cost_currency", "provisional", "batch_no", "batch_title", "item_no", "notes"}
 
 // CostReportCSV is the report as a download.
@@ -261,7 +262,7 @@ func (s *VendorOrders) CostReportCSV(rep *CostReport, in CostReportInput) *csvio
 			provisional = "yes"
 		}
 		f.Rows = append(f.Rows, []csvio.Cell{csvio.Text(r.TeamName), csvio.Text(r.VendorName), csvio.Text(fmt.Sprintf("VO-%d", r.OrderNumber)), csvio.Text(r.ExternalOrderNo),
-			csvio.Text(placed), csvio.Int(r.LineNo), csvio.Text(r.Name), csvio.Text(r.SKU), csvio.Int(r.Quantity), csvio.Text(r.Currency), amount(r.UnitPrice, r.Currency),
+			csvio.Text(placed), csvio.Int(r.LineNo), csvio.Text(r.Name), csvio.Text(r.SKU), csvio.Int(r.Quantity), csvio.Int(r.UnitsPerPack), csvio.Text(r.Currency), amount(r.UnitPrice, r.Currency),
 			amount(r.CostBase, rep.BaseCurrency), amount(r.SharedBase, rep.BaseCurrency), amount(r.SeparateBase, rep.BaseCurrency), amount(r.TotalBase, rep.BaseCurrency),
 			csvio.Text(rep.BaseCurrency), csvio.Text(provisional), number(r.BatchNumber), csvio.Text(r.BatchTitle), number(r.ItemSeqNo), csvio.Text(strings.Join(r.Notes, "; "))})
 	}

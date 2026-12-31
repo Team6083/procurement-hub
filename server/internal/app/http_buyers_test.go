@@ -115,6 +115,7 @@ func TestHTTPBuyerWrites(t *testing.T) {
 
 	forbidden("PUT", lp, lineBody(lineOf(o, 0), map[string]any{"quantity": 3}))
 	forbidden("PUT", lp, lineBody(lineOf(o, 0), map[string]any{"name": "other"}))
+	forbidden("PUT", lp, lineBody(lineOf(o, 0), map[string]any{"unitsPerPack": 2}))
 	forbidden("POST", op+"/lines", map[string]any{"teamId": w.teamID, "name": "extra", "quantity": 1})
 	forbidden("PUT", op, w.body(map[string]any{"currency": "TWD"}))
 	forbidden("PUT", op, w.body(map[string]any{"buyerIds": []string{w.buyerID, w.memID}}))

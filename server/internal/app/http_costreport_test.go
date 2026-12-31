@@ -78,7 +78,7 @@ func TestHTTPCostReport(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("csv rows = %v", rows)
 	}
-	if r := rows[0]; r["vendor"] != "WCP" || r["unit_price"] != "100.00" || r["cost_currency"] != "USD" || r["total_cost"] == "" || r["notes"] != "" || r["provisional"] != "no" {
+	if r := rows[0]; r["vendor"] != "WCP" || r["unit_price"] != "100.00" || r["units_per_pack"] != "1" || r["cost_currency"] != "USD" || r["total_cost"] == "" || r["notes"] != "" || r["provisional"] != "no" {
 		t.Errorf("complete row = %v", r)
 	}
 	if r := rows[1]; r["unit_price"] != "5.00" || r["total_cost"] != "" || r["notes"] != "no_conversion" {

@@ -16,8 +16,8 @@ type itemLine struct {
 	VendorOrderID bson.ObjectID
 	LineNo        int
 	Status        domain.LineStatus
-	Quantity      int
-	Received      int
+	Quantity      int             // in item units
+	Received      int             // in item units
 	CostBase      *domain.Decimal // nil while incomplete
 }
 
@@ -33,7 +33,7 @@ func (s *Batches) linesOf(ctx context.Context, itemID bson.ObjectID) ([]itemLine
 		if l.Status == domain.LineCancelled {
 			continue
 		}
-		out = append(out, itemLine{ID: l.ID, VendorOrderID: l.VendorOrderID, LineNo: l.LineNo, Status: l.Status, Quantity: l.Quantity, Received: l.ReceivedQty, CostBase: l.TotalBase})
+		out = append(out, itemLine{ID: l.ID, VendorOrderID: l.VendorOrderID, LineNo: l.LineNo, Status: l.Status, Quantity: l.ItemQuantity(), Received: l.ItemReceived(), CostBase: l.TotalBase})
 	}
 	return out, nil
 }
@@ -86,7 +86,7 @@ func (s *Batches) removeDraftLinesOf(ctx context.Context, b *domain.Batch, it *d
 			Action: "vendor_order.line_removed", Scope: "line", LineIDs: []string{l.ID.Hex()},
 			Comment: "review confirmation was undone",
 			Changes: []domain.AuditChange{
-				{Field: "line", From: "#" + itoa(l.LineNo) + " " + l.Name + " x" + itoa(l.Quantity) + " sku=" + l.SKU + " unitPrice=" + price, To: nil},
+				{Field: "line", From: "#" + itoa(l.LineNo) + " " + l.Name + " x" + lineQty(&l) + " sku=" + l.SKU + " unitPrice=" + price, To: nil},
 			},
 		})
 		if _, _, err := s.recomputeOrder(ctx, o, recomputeOpts{skipItems: true}); err != nil {

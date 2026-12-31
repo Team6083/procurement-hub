@@ -53,6 +53,7 @@ type MatchView struct {
 	VendorOrderNumber int            `json:"vendorOrderNumber"`
 	LineNo            int            `json:"lineNo"`
 	LineName          string         `json:"lineName"`
+	UnitsPerPack      int            `json:"unitsPerPack"`
 	GoodQuantity      int            `json:"goodQuantity"`
 	ProblemQuantity   int            `json:"problemQuantity"`
 	ProblemID         *bson.ObjectID `json:"problemId"`
@@ -146,7 +147,7 @@ func (s *Deliveries) lineViews(ctx context.Context, d *domain.Delivery, lines []
 			}
 			mv := MatchView{ID: m.ID, VendorOrderLineID: m.VendorOrderLineID, GoodQuantity: m.GoodQuantity, ProblemQuantity: m.ProblemQuantity}
 			if l := c.line(m.VendorOrderLineID); l != nil {
-				mv.VendorOrderID, mv.LineNo, mv.LineName = l.VendorOrderID, l.LineNo, l.Name
+				mv.VendorOrderID, mv.LineNo, mv.LineName, mv.UnitsPerPack = l.VendorOrderID, l.LineNo, l.Name, l.UnitsPerPack
 				if o := c.order(l.VendorOrderID); o != nil {
 					mv.VendorOrderNumber = o.Number
 				}
@@ -324,6 +325,7 @@ type Candidate struct {
 	Name              string        `json:"name"`
 	SKU               string        `json:"sku"`
 	Quantity          int           `json:"quantity"`
+	UnitsPerPack      int           `json:"unitsPerPack"`
 	ReceivedQuantity  int           `json:"receivedQuantity"`
 	// Capacity is how many more units the line can take (received + open problems + returned ≤ quantity).
 	Capacity         int     `json:"capacity"`
@@ -352,7 +354,7 @@ func (s *Deliveries) candidates(ctx context.Context, sku, name string, chosen ma
 		if capacity < 1 {
 			continue
 		}
-		cand := Candidate{LineID: l.ID, VendorOrderID: l.VendorOrderID, LineNo: l.LineNo, Name: l.Name, SKU: l.SKU, Quantity: l.Quantity,
+		cand := Candidate{LineID: l.ID, VendorOrderID: l.VendorOrderID, LineNo: l.LineNo, Name: l.Name, SKU: l.SKU, Quantity: l.Quantity, UnitsPerPack: l.UnitsPerPack,
 			ReceivedQuantity: l.ReceivedQty, Capacity: capacity}
 		switch {
 		case sku != "" && l.SKU != "" && strings.EqualFold(sku, strings.TrimSpace(l.SKU)):

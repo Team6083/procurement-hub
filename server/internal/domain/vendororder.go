@@ -79,22 +79,25 @@ type Closure struct {
 
 // VendorOrderLine is one purchased line. Version is internal.
 type VendorOrderLine struct {
-	ID             bson.ObjectID  `bson:"_id,omitempty" json:"id"`
-	VendorOrderID  bson.ObjectID  `bson:"vendorOrderId" json:"vendorOrderId"`
-	LineNo         int            `bson:"lineNo" json:"lineNo"`
-	TeamID         bson.ObjectID  `bson:"teamId" json:"teamId"`
-	ItemID         *bson.ObjectID `bson:"itemId" json:"itemId"`
-	BatchID        *bson.ObjectID `bson:"batchId" json:"batchId"`
-	Name           string         `bson:"name" json:"name"`
-	SKU            string         `bson:"sku" json:"sku"`
-	Quantity       int            `bson:"quantity" json:"quantity"`
-	UnitPrice      *Decimal       `bson:"unitPrice" json:"unitPrice"`
-	ReturnedQty    int            `bson:"returnedQuantity" json:"returnedQuantity"`
-	ExpectedQty    int            `bson:"expectedQuantity" json:"expectedQuantity"`
-	ReceivedQty    int            `bson:"receivedQuantity" json:"receivedQuantity"`
-	OpenProblemQty int            `bson:"openProblemQuantity" json:"openProblemQuantity"`
-	Closure        *Closure       `bson:"closure" json:"closure"`
-	Status         LineStatus     `bson:"status" json:"status"`
+	ID            bson.ObjectID  `bson:"_id,omitempty" json:"id"`
+	VendorOrderID bson.ObjectID  `bson:"vendorOrderId" json:"vendorOrderId"`
+	LineNo        int            `bson:"lineNo" json:"lineNo"`
+	TeamID        bson.ObjectID  `bson:"teamId" json:"teamId"`
+	ItemID        *bson.ObjectID `bson:"itemId" json:"itemId"`
+	BatchID       *bson.ObjectID `bson:"batchId" json:"batchId"`
+	Name          string         `bson:"name" json:"name"`
+	SKU           string         `bson:"sku" json:"sku"`
+	Quantity      int            `bson:"quantity" json:"quantity"`
+	// UnitsPerPack is how many item units one line unit contains (at least 1). Every quantity and amount of
+	// the line stays in line units; only the linked item's computed quantities are converted.
+	UnitsPerPack   int        `bson:"unitsPerPack" json:"unitsPerPack"`
+	UnitPrice      *Decimal   `bson:"unitPrice" json:"unitPrice"`
+	ReturnedQty    int        `bson:"returnedQuantity" json:"returnedQuantity"`
+	ExpectedQty    int        `bson:"expectedQuantity" json:"expectedQuantity"`
+	ReceivedQty    int        `bson:"receivedQuantity" json:"receivedQuantity"`
+	OpenProblemQty int        `bson:"openProblemQuantity" json:"openProblemQuantity"`
+	Closure        *Closure   `bson:"closure" json:"closure"`
+	Status         LineStatus `bson:"status" json:"status"`
 	// LineC is quantity x unitPrice in the order currency, exact; nil without a unit price.
 	LineC        *Decimal `bson:"lineC" json:"lineC"`
 	CostBase     *Decimal `bson:"costBase" json:"costBase"`
@@ -109,6 +112,12 @@ type VendorOrderLine struct {
 	CreatedAt           time.Time `bson:"createdAt" json:"createdAt"`
 	UpdatedAt           time.Time `bson:"updatedAt" json:"updatedAt"`
 }
+
+// ItemQuantity is the ordered quantity in the linked item's unit.
+func (l *VendorOrderLine) ItemQuantity() int { return l.Quantity * l.UnitsPerPack }
+
+// ItemReceived is the received quantity in the linked item's unit.
+func (l *VendorOrderLine) ItemReceived() int { return l.ReceivedQty * l.UnitsPerPack }
 
 // Void marks a record as voided (undone); records are never deleted.
 type Void struct {
