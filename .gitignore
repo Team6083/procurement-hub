@@ -2,5 +2,5 @@
 .env*
 !.env.example
 
-# Local-only compose override (builds the image from ../server)
+# Local-only compose override (builds the image from ..)
 examples/docker-compose.override.yml

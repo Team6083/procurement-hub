@@ -48,10 +48,10 @@ jobs:
       - name: Build arguments
         id: args
         run: |
-          gomod="$(sed -n 's/^go //p' server/go.mod)"
-          dockerfile="$(sed -n 's/^ARG GO_VERSION=//p' server/Dockerfile)"
+          gomod="$(sed -n 's/^go //p' go.mod)"
+          dockerfile="$(sed -n 's/^ARG GO_VERSION=//p' Dockerfile)"
           if [ "$gomod" != "$dockerfile" ]; then
-            echo "server/Dockerfile ARG GO_VERSION=$dockerfile does not match server/go.mod ($gomod)."
+            echo "Dockerfile ARG GO_VERSION=$dockerfile does not match go.mod ($gomod)."
             exit 1
           fi
           echo "go=$gomod" >> "$GITHUB_OUTPUT"
@@ -84,7 +84,7 @@ jobs:
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: server
+          context: .
           platforms: linux/amd64
           # Pull requests only build.
           push: ${{ github.event_name != 'pull_request' }}

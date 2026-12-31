@@ -6,7 +6,7 @@ Thanks for helping with procurement-hub. This guide covers the development setup
 
 You need:
 
-- **Go**: the version in [`server/go.mod`](server/go.mod). It is the only place the Go version is written; CI and the Dockerfile read it from there.
+- **Go**: the version in [`go.mod`](go.mod). It is the only place the Go version is written; CI and the Dockerfile read it from there.
 - **Docker**: the server's integration tests start MongoDB in a container.
 - For running the app: a MongoDB replica set and an OIDC provider. [`examples/docker-compose.yml`](examples/docker-compose.yml) gives you MongoDB; [`docs/keycloak.md`](docs/keycloak.md) describes the provider setup.
 
@@ -18,12 +18,12 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the following o
 
 Vulnerability checks are split in two. A pull request fails only on vulnerabilities it introduces (`actions/dependency-review-action`, high severity and above). `govulncheck` scans the whole dependency tree on pushes to `main` and weekly ([`vulnerabilities.yml`](.github/workflows/vulnerabilities.yml)), so a newly published advisory does not block unrelated pull requests. Run it locally when you change dependencies.
 
-### Server (`server/`)
+### Go
 
 ```sh
 gofmt -l .                      # must print nothing
 go vet ./...
-golangci-lint run ./...         # v2.15.0, configured in server/.golangci.yml (staticcheck enabled)
+golangci-lint run ./...         # v2.15.0, configured in .golangci.yml (staticcheck enabled)
 HTTP_COVERAGE_STRICT=1 go test -race ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...   # main and weekly CI only
 ```
@@ -34,15 +34,15 @@ Use the golangci-lint version pinned in `ci.yml` (`GOLANGCI_LINT_VERSION`), for 
 
 ### Image
 
-CI also builds the image from [`server/Dockerfile`](server/Dockerfile) without pushing it, and checks that the Dockerfile's `GO_VERSION` default matches `server/go.mod`. When you bump Go in `go.mod`, update that default too.
+CI also builds the image from [`Dockerfile`](Dockerfile) without pushing it, and checks that the Dockerfile's `GO_VERSION` default matches `go.mod`. When you bump Go in `go.mod`, update that default too.
 
 ## API contract rules
 
-[`api/openapi.yaml`](api/openapi.yaml) is the single source of truth for the HTTP API. Handlers in `server/internal/httpapi` are written by hand and tests keep them in line with it:
+[`api/openapi.yaml`](api/openapi.yaml) is the single source of truth for the HTTP API. Handlers in `internal/httpapi` are written by hand and tests keep them in line with it:
 
 1. **Change the contract first.** Every new or changed endpoint, parameter, request or response field, status code and error code goes into `openapi.yaml` in the same pull request.
 2. **Route coverage.** A test fails if a registered route is missing from `openapi.yaml` or an operation in `openapi.yaml` has no route.
-3. **HTTP-level tests.** Add tests in `server/internal/app/http_*_test.go`. They go through the real router and middleware with JWTs signed by the test JWKS, and validate every request and response against `openapi.yaml` with kin-openapi. With `HTTP_COVERAGE_STRICT=1` an operation that no HTTP test exercises fails the run. Service-level tests alone do not cover an endpoint. A test that deliberately sends an invalid request sets `skipRequestValidation`.
+3. **HTTP-level tests.** Add tests in `internal/app/http_*_test.go`. They go through the real router and middleware with JWTs signed by the test JWKS, and validate every request and response against `openapi.yaml` with kin-openapi. With `HTTP_COVERAGE_STRICT=1` an operation that no HTTP test exercises fails the run. Service-level tests alone do not cover an endpoint. A test that deliberately sends an invalid request sets `skipRequestValidation`.
 4. **OpenAPI 3.1 nullability.** Write nullable fields as `type: [string, "null"]` or with `oneOf: [..., {type: "null"}]`; an empty schema `{}` is not treated as nullable.
 5. **Error codes** are lowercase `snake_case` and listed in the `ErrorCode` enum. Clients translate them by code, so name new codes in the pull request description.
 
@@ -88,7 +88,7 @@ In addition to the [API contract rules](#api-contract-rules):
 
 ### Money
 
-- All calculations are pure functions in `server/internal/domain` with table-driven tests. The invariant "the order's `netBase` equals the sum of its lines' `totalBase`" is a test (`TestOrderCostInvariant`).
+- All calculations are pure functions in `internal/domain` with table-driven tests. The invariant "the order's `netBase` equals the sum of its lines' `totalBase`" is a test (`TestOrderCostInvariant`).
 - A computed value is null only when the data **it** needs is missing, never the whole order at once; `totals.incomplete` names what is missing. A restricted viewer gets one generic reason (`not_visible`) for anything they cannot see.
 - **The API returns only values with a meaning in the domain**, computed by the server: line amounts, order totals, each separately paid entry's base amount, each line's `costBase`, `sharedBase`, `separateBase`, `totalBase` and the provisional flags. It does not return intermediate allocations (an entry's share of one line). Clients never recompute the cost split; only the estimates on request and review screens are computed in the client from the public reference rates.
 

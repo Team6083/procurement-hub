@@ -36,17 +36,13 @@ jobs:
   server:
     name: server (Go)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          go-version-file: go.mod
       # Later steps use !cancelled() so one failing check does not hide the others.
       - name: gofmt
         run: |
@@ -64,7 +60,6 @@ jobs:
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
-          working-directory: server
       - name: go test
         if: ${{ !cancelled() }}
         # Integration and HTTP contract tests start a mongo:8 replica set with

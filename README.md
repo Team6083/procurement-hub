@@ -66,10 +66,9 @@ docker compose down -v                        # stop and delete the data
 
 ### Development
 
-Prerequisites: Go (the version in `server/go.mod`), Docker (for the integration tests), a MongoDB replica set and an OIDC provider (e.g. Keycloak) with a public client that issues tokens for the API.
+Prerequisites: Go (the version in `go.mod`), Docker (for the integration tests), a MongoDB replica set and an OIDC provider (e.g. Keycloak) with a public client that issues tokens for the API.
 
 ```sh
-cd server
 export CORS_ALLOWED_ORIGINS=http://localhost:5173   # origin of the web frontend
 export FRONTEND_URL=http://localhost:5173
 export WEBHOOK_ENCRYPTION_KEY=$(head -c 32 /dev/urandom | base64)
@@ -104,7 +103,7 @@ The binary (and the image) has two subcommands:
 
 ### Data migrations
 
-Schema changes and index creation are versioned migrations (`server/internal/migrations`), applied by `procurement-hub migrate`, never by `serve`. `migrate` runs every migration not yet recorded in the `migrations` collection, in order, recording each one; it exits 0 when all are done and 1 naming the migration that failed. A MongoDB lease (`migrationLease` collection) lets only one `migrate` run at a time; a second one waits for it and then finds nothing to do. Every migration is safe to re-run after a failure. `migrate` reads only `MONGO_URI` and `LOG_LEVEL`.
+Schema changes and index creation are versioned migrations (`internal/migrations`), applied by `procurement-hub migrate`, never by `serve`. `migrate` runs every migration not yet recorded in the `migrations` collection, in order, recording each one; it exits 0 when all are done and 1 naming the migration that failed. A MongoDB lease (`migrationLease` collection) lets only one `migrate` run at a time; a second one waits for it and then finds nothing to do. Every migration is safe to re-run after a failure. `migrate` reads only `MONGO_URI` and `LOG_LEVEL`.
 
 `serve` checks the records at startup and logs any pending migrations; until they are applied `/readyz` answers 503 with `"check":"migrations"`, and it turns ready on its own once `migrate` has run. Deploy a new version by running `migrate` as a one-off job with the new image, then rolling out `serve`.
 
@@ -113,7 +112,6 @@ Schema changes and index creation are versioned migrations (`server/internal/mig
 ## Testing
 
 ```sh
-cd server
 gofmt -l . && go vet ./... && golangci-lint run ./...
 go test -race ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
@@ -132,19 +130,19 @@ Release images are published to `ghcr.io/team6083/procurement-hub` (linux/amd64)
 
 ```sh
 docker build -t procurement-hub:local \
-  --build-arg GO_VERSION="$(sed -n 's/^go //p' server/go.mod)" \
+  --build-arg GO_VERSION="$(sed -n 's/^go //p' go.mod)" \
   --build-arg COMMIT="$(git rev-parse HEAD)" \
   --build-arg BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  server
+  .
 ```
 
-The image is distroless, runs as UID/GID `65532`, works with a read-only root filesystem, and exposes `8080` (API) and `9090` (health and metrics). It runs `serve` by default; pass `migrate` as the container command for the migration job. The build arguments `VERSION` (release tag without the `v`; leave empty for any other build), `COMMIT` and `BUILT_AT` (UTC ISO 8601) end up in `GET /api/v1/meta` as `build.version`, `build.commit` and `build.builtAt` (`null` when empty or unknown). `COMMIT` is always sent in the `X-App-Commit` response header, and `VERSION` in `X-App-Version` only when it is set. The Go version comes from `server/go.mod`; the Dockerfile's `GO_VERSION` default must match it, which CI checks.
+The image is distroless, runs as UID/GID `65532`, works with a read-only root filesystem, and exposes `8080` (API) and `9090` (health and metrics). It runs `serve` by default; pass `migrate` as the container command for the migration job. The build arguments `VERSION` (release tag without the `v`; leave empty for any other build), `COMMIT` and `BUILT_AT` (UTC ISO 8601) end up in `GET /api/v1/meta` as `build.version`, `build.commit` and `build.builtAt` (`null` when empty or unknown). `COMMIT` is always sent in the `X-App-Commit` response header, and `VERSION` in `X-App-Version` only when it is set. The Go version comes from `go.mod`; the Dockerfile's `GO_VERSION` default must match it, which CI checks.
 
 The repository ships no deployment manifests; [`examples/`](examples/) has a Docker Compose setup for local trials.
 
 ## Configuration
 
-The backend is configured only through environment variables. [`docs/configuration.md`](docs/configuration.md) lists every variable with its default and format rules, and [`server/.env.example`](server/.env.example) is a starting point. Required: `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `MONGO_URI` (the database name is the URI path), `OIDC_ISSUER`, `OIDC_AUDIENCE`, `ADMIN_ROLES`, `MEMBERSHIP_SYNC_CLIENTS` and `WEBHOOK_ENCRYPTION_KEY`. Invalid settings are all reported at once and the process exits with status 1; on success one log line shows the effective configuration with secrets masked.
+The backend is configured only through environment variables. [`docs/configuration.md`](docs/configuration.md) lists every variable with its default and format rules, and [`.env.example`](.env.example) is a starting point. Required: `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `MONGO_URI` (the database name is the URI path), `OIDC_ISSUER`, `OIDC_AUDIENCE`, `ADMIN_ROLES`, `MEMBERSHIP_SYNC_CLIENTS` and `WEBHOOK_ENCRYPTION_KEY`. Invalid settings are all reported at once and the process exits with status 1; on success one log line shows the effective configuration with secrets masked.
 
 `ADMIN_ROLES` and `ALLOWED_ROLES` use oauth2-proxy's `--allowed-role` notation: a bare name is a Keycloak **realm role**, `<client id>:<role>` is a **client role**, and any match in the comma-separated list is enough. Examples: `ADMIN_ROLES=system-admin` (realm role), `ADMIN_ROLES=procurement-hub-api:admin` (client role), `ADMIN_ROLES=system-admin,procurement-hub-api:admin` (either). When `ALLOWED_ROLES` is set, callers that are neither system admins nor hold one of its roles get `403 missing_role` and no user record is created. The role must be present in the **access token**: the frontend's client (`procurement-hub-web` in the examples) has *Full scope allowed* off and the roles are assigned to its dedicated scope; an Audience mapper adds `procurement-hub-api`. See [`docs/keycloak.md`](docs/keycloak.md).
 
@@ -169,21 +167,20 @@ A rule may also set `subgroup` (for example `subgroup: $2` with the pattern `/te
 
 ```
 api/openapi.yaml          API contract (OpenAPI 3.1); source of truth for handlers and clients
-server/                   Go module github.com/team6083/procurement-hub/server
-  cmd/procurement-hub/    entry point: serve (default) and migrate
-  internal/config/        environment variable parsing and validation
-  internal/auth/          JWT validation, principal, role matching and mapping sync
-  internal/authz/         permission checks
-  internal/domain/        entities, state machines, money (pure logic)
-  internal/store/         MongoDB repositories and transactions
-  internal/migrations/    versioned data migrations and indexes
-  internal/service/       use cases coordinating domain, store and audit
-  internal/httpapi/       hand-written chi handlers and middleware
-  internal/ops/           /healthz, /readyz, /metrics, access log, request id
-  internal/csvio/         CSV files exchanged with spreadsheets
-  internal/jobs/          lease-based background jobs
-  internal/audit/         audit records
-  Dockerfile, .env.example, .golangci.yml
+cmd/procurement-hub/      entry point: serve (default) and migrate
+internal/config/          environment variable parsing and validation
+internal/auth/            JWT validation, principal, role matching and mapping sync
+internal/authz/           permission checks
+internal/domain/          entities, state machines, money (pure logic)
+internal/store/           MongoDB repositories and transactions
+internal/migrations/      versioned data migrations and indexes
+internal/service/         use cases coordinating domain, store and audit
+internal/httpapi/         hand-written chi handlers and middleware
+internal/ops/             /healthz, /readyz, /metrics, access log, request id
+internal/csvio/           CSV files exchanged with spreadsheets
+internal/jobs/            lease-based background jobs
+internal/audit/           audit records
+Dockerfile, .env.example, .golangci.yml
 examples/                 docker-compose.yml for a local trial, Keycloak example realm
 docs/                     configuration.md, keycloak.md, partbook.md, product-lookup.md
 .github/                  CI, release and Dependabot configuration
