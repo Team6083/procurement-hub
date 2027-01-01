@@ -39,7 +39,7 @@ See [configuration.md](configuration.md): `LOOKUP_PROVIDER` (`none` or `partfind
 
 ## Provider contract
 
-A provider implements `lookup.ProductLookupProvider` (`server/internal/lookup`):
+A provider implements `lookup.ProductLookupProvider` (`internal/lookup`):
 
 ```go
 type ProductLookupProvider interface {
@@ -51,7 +51,7 @@ type ProductLookupProvider interface {
 
 ### part-finder
 
-The part-finder provider calls `GET {PARTFINDER_URL}/api/v1/lookup?q=...` without an API key, so part-finder's `API_KEY` must be unset and part-finder reachable only inside the cluster. The response is defined by part-finder's `api/openapi.yaml`; all parsing is in `server/internal/lookup/partfinder.go`. Mapping:
+The part-finder provider calls `GET {PARTFINDER_URL}/api/v1/lookup?q=...` without an API key, so part-finder's `API_KEY` must be unset and part-finder reachable only inside the cluster. The response is defined by part-finder's `api/openapi.yaml`; all parsing is in `internal/lookup/partfinder.go`. Mapping:
 
 - `404` is "no result", and so is `400` (input that no supported store handles). `504` (the store timed out) or exceeding `LOOKUP_TIMEOUT` is a timeout. `429` is rate limited. Any other non-2xx status, a connection failure or an unexpected body is an upstream error.
 - The body is `{"items": [...]}`. A product URL returns one item per variant; the first one is used. Unknown fields are ignored.

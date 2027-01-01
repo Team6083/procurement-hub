@@ -18,7 +18,7 @@ We aim to acknowledge a report within a few working days, keep you informed whil
 
 ## Scope
 
-In scope: the Go service in `server/`, the container image, and the CI and release workflows in `.github/`. Report a vulnerability in a frontend to the project that maintains it.
+In scope: the Go service, the container image, and the CI and release workflows in `.github/`. Report a vulnerability in a frontend to the project that maintains it.
 
 Out of scope: vulnerabilities in your own deployment's configuration (for example an OIDC provider, MongoDB or reverse proxy set up insecurely), and findings that need an already compromised administrator account or host.
 
